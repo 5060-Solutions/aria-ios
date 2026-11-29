@@ -60,30 +60,43 @@ extension AriaListRow where Trailing == EmptyView {
 
 extension View {
     /// List-row chrome for Aria lists: a 16 pt content-row card, 4 pt apart,
-    /// inside the 20 pt screen margin; no separators.
-    func ariaListRow(background: Color = AriaColor.surface) -> some View {
+    /// inside the 20 pt screen margin; no separators. `trailingClearance`
+    /// pulls the card's trailing edge further in, clear of a section index.
+    func ariaListRow(background: Color = AriaColor.surface, trailingClearance: CGFloat = 0) -> some View {
         self
             // The card is inset by the screen margin; the content by the
             // margin plus the card's padding.
             .listRowInsets(EdgeInsets(top: 0, leading: Space.screenMargin + Space.s, bottom: 0,
-                                      trailing: Space.screenMargin + Space.xs))
+                                      trailing: Space.screenMargin + Space.xs + trailingClearance))
             .listRowSeparator(.hidden)
             .listRowBackground(
                 RoundedRectangle(cornerRadius: Radius.contentRow, style: .continuous)
                     .fill(background)
                     .padding(.vertical, Space.rowGap / 2)
-                    .padding(.horizontal, Space.screenMargin)
+                    .padding(.leading, Space.screenMargin)
+                    .padding(.trailing, Space.screenMargin + trailingClearance)
             )
             .listRowSpacing(0)
     }
 
-    /// The list chrome the row style expects: plain, on the app background.
+    /// The list chrome the row style expects: plain, on the app background,
+    /// with room after the last row so it comes to rest clear of the tab
+    /// bar or the bottom edge, not tucked against them.
     func ariaListStyle() -> some View {
         self
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .contentMargins(.bottom, ListMetrics.bottomClearance, for: .scrollContent)
             .background(AriaColor.background)
     }
+}
+
+/// Spacing Aria lists share.
+enum ListMetrics {
+    /// Space after a list's last row, above the tab bar or the bottom edge.
+    static let bottomClearance: CGFloat = Space.xl
+    /// How far a row's card keeps from the A–Z section index beside it.
+    static let sectionIndexClearance: CGFloat = Space.m
 }
 
 // MARK: - Empty state
