@@ -15,6 +15,16 @@ protocol MessagingBackend: AnyObject {
     func eventStreamRequest() async throws -> URLRequest?
 }
 
+enum MessagingBackends {
+    /// Fixtures in fixture mode, else the PBX.
+    static var current: MessagingBackend {
+        #if DEBUG
+        if FixtureMode.isActive { return FixtureMessagingBackend() }
+        #endif
+        return PbxMessagingBackend()
+    }
+}
+
 /// The Aria PBX REST API with the stored extension-login JWT, through
 /// `PbxSession` (which logs in again once on a 401).
 final class PbxMessagingBackend: MessagingBackend {
@@ -81,7 +91,7 @@ final class PbxMessagingBackend: MessagingBackend {
 /// every 15 s underneath it, so a dropped socket costs seconds, not messages.
 @MainActor
 final class MessagingService: ObservableObject {
-    static let shared = MessagingService(backend: PbxMessagingBackend())
+    static let shared = MessagingService(backend: MessagingBackends.current)
     static let pollInterval: TimeInterval = 15
 
     typealias Inbox = PbxApiClient.MessagingInbox
@@ -353,6 +363,16 @@ final class MessagingService: ObservableObject {
         task.cancel(with: .goingAway, reason: nil)
         return heard ? .heard : .failed
     }
+
+    #if DEBUG
+    /// Fixture mode: start with canned inboxes and conversations, before the
+    /// first view is drawn.
+    func loadFixture(inboxes: [Inbox], conversations: [String: [Conversation]]) {
+        self.inboxes = inboxes
+        self.conversations = conversations
+        recount()
+    }
+    #endif
 
     // MARK: - Sign-out
 

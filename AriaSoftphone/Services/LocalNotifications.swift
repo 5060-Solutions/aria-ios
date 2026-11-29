@@ -32,6 +32,8 @@ enum LocalNotifications {
 
     /// Ask for alert, sound and badge permission if it has never been asked.
     static func requestAuthorizationIfNeeded(center: UNUserNotificationCenter = .current()) {
+        // Fixture mode never asks for anything.
+        if FixtureMode.isActive { return }
         center.getNotificationSettings { settings in
             guard settings.authorizationStatus == .notDetermined else { return }
             center.requestAuthorization(options: [.alert, .sound, .badge]) { _, error in

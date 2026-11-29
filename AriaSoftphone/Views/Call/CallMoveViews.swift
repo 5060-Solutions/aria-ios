@@ -126,6 +126,7 @@ struct MoveToView: View {
                         Label(device.displayName, systemImage: "iphone.gen3.radiowaves.left.and.right")
                     }
                     .disabled(moves.isBusy)
+                    .accessibilityIdentifier("moveTo.device")
                 }
                 if let message = moves.errorMessage {
                     Text(message).foregroundStyle(AriaColor.error)

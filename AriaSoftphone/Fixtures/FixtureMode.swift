@@ -106,6 +106,11 @@ enum FixtureScene: String, CaseIterable {
     case settings
     case forwarding
     case connectionSheet = "connection-sheet"
+    /// Messages: an inbox's conversations. Only messaging scenes give the
+    /// seat an inbox, so the others keep the five tabs.
+    case messages
+    /// Messages: one conversation's thread, opened from the inbox.
+    case messagesThread = "messages-thread"
     /// Extra: the in-call screen for a call whose media is not encrypted
     /// (the amber capsule and the one-time notice).
     case inCallUnencrypted = "in-call-unencrypted"
@@ -115,17 +120,24 @@ enum FixtureScene: String, CaseIterable {
     case holdWaiting = "hold-waiting"
     /// Extra: the incoming screen for a Hold for me ring, far party back.
     case incomingHoldReturn = "incoming-hold-return"
+    /// Extra: call waiting, a second call ringing while one is in progress.
+    case callWaiting = "call-waiting"
+    /// Extra: the in-call screen with the Move to… sheet open.
+    case moveTo = "move-to"
 
     /// The DESIGN.md §8 file number, e.g. "05". An extra takes the number of
     /// the screen it is a variant of.
     var number: String {
-        if self == .inCallUnencrypted || self == .inCallHoldForMe { return Self.inCall.number }
+        if self == .inCallUnencrypted || self == .inCallHoldForMe || self == .moveTo { return Self.inCall.number }
         if self == .holdWaiting { return Self.dialer.number }
-        if self == .incomingHoldReturn { return Self.incomingCall.number }
+        if self == .incomingHoldReturn || self == .callWaiting { return Self.incomingCall.number }
         let index = Self.allCases.firstIndex(of: self)! + 1
         return String(format: "%02d", index)
     }
 
     /// Whether the scene needs a signed-in account (all but onboarding).
     var isSignedIn: Bool { self != .onboarding }
+
+    /// Whether the seat has a number to text from (and so a Messages tab).
+    var hasMessaging: Bool { self == .messages || self == .messagesThread }
 }

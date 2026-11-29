@@ -10,6 +10,7 @@
 		00611F27FD58380C0E3A024A /* Figtree-Light.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 69917C126F3D6E94542ECD66 /* Figtree-Light.ttf */; };
 		0086502758384EC8F1F4AD56 /* Figtree-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C3091A422CF0D40BAA59CEF7 /* Figtree-Medium.ttf */; };
 		0127663218A1A20A219F5E02 /* MessagingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE49A12441ACA8CE02849B15 /* MessagingService.swift */; };
+		027F149EF906A6786B363F6E /* LayoutUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6EA1356CEA0ACA9DCF3AB6A /* LayoutUITests.swift */; };
 		02B0E2997105BA1BE223C0EC /* CallHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE93BD0B6656A5839ECC05B /* CallHistoryStore.swift */; };
 		0329E06FC3B04D474AEFEF33 /* CallNotices.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F0FEA2A9CE6E1EF4AE0CF0 /* CallNotices.swift */; };
 		03C076199F861B3C10EE74A7 /* AriaHoldActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 796CCCE8651508F6A67F3D7E /* AriaHoldActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -128,6 +129,7 @@
 		BFC368D5F03C50A0B8318FAC /* VoicemailViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 328ED2C538886F86066176F6 /* VoicemailViewTests.swift */; };
 		BFDB396080906CC7971C5BDD /* NetworkMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48B632B22EA9CBA7C639DAA8 /* NetworkMonitorTests.swift */; };
 		C0ACA95616AB1C59C2494CB3 /* PushGatewayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE483FBDA8027F4A03B49787 /* PushGatewayTests.swift */; };
+		C2AE10CAA2D13FA86B1004F9 /* ListDetailLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB18EE9A25EA3BFF1DC7B444 /* ListDetailLayout.swift */; };
 		C5E703CB1557F4AD8DBDBE66 /* DeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E64C5BF1246947DB6972B39 /* DeepLink.swift */; };
 		C83FF6A53FEE2BA978A2B9A7 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4869ED93080641E10B496E /* HistoryView.swift */; };
 		CC2A95EA71B47BEB57658186 /* CallTargetForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F35BC41BC19899BB95CFA77 /* CallTargetForm.swift */; };
@@ -313,6 +315,7 @@
 		B9DEE0E5CE91522BB4A28F2F /* SelfServiceApiTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfServiceApiTests.swift; sourceTree = "<group>"; };
 		BA09A8B3618AFA053C391608 /* PushHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushHandler.swift; sourceTree = "<group>"; };
 		BA65EE9BC777C87EE95AB48C /* DialerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialerView.swift; sourceTree = "<group>"; };
+		BB18EE9A25EA3BFF1DC7B444 /* ListDetailLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListDetailLayout.swift; sourceTree = "<group>"; };
 		BE1D86D8CDD1F53430813252 /* PbxApiDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PbxApiDecodingTests.swift; sourceTree = "<group>"; };
 		C3091A422CF0D40BAA59CEF7 /* Figtree-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Figtree-Medium.ttf"; sourceTree = "<group>"; };
 		C389781FE73853D883C56157 /* SystemDNSC.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = SystemDNSC.c; sourceTree = "<group>"; };
@@ -351,6 +354,7 @@
 		EE49A12441ACA8CE02849B15 /* MessagingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagingService.swift; sourceTree = "<group>"; };
 		EFBE7E0D5C044DD7C960B8DD /* FixtureSelfService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureSelfService.swift; sourceTree = "<group>"; };
 		F6504C587CB3B556A6F65B68 /* HoldForMeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldForMeUITests.swift; sourceTree = "<group>"; };
+		F6EA1356CEA0ACA9DCF3AB6A /* LayoutUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutUITests.swift; sourceTree = "<group>"; };
 		F853B949444400FBD15B95AE /* TranscriptionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionView.swift; sourceTree = "<group>"; };
 		F88C3F8913EA93E0A8443936 /* DialFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialFormatting.swift; sourceTree = "<group>"; };
 		F91DF635F6790BD0BEE5A8DF /* SelfService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfService.swift; sourceTree = "<group>"; };
@@ -470,6 +474,7 @@
 			isa = PBXGroup;
 			children = (
 				7D5964705C3AAA855E92E512 /* DialPadMetrics.swift */,
+				BB18EE9A25EA3BFF1DC7B444 /* ListDetailLayout.swift */,
 				52D600DB1B22F44048B170F3 /* Theme.swift */,
 				457D816EAA63A2636B9661BD /* Typography.swift */,
 				B80353E59F2A7B20E36D33FE /* Components */,
@@ -652,6 +657,7 @@
 				CCA500FB80B913001B930EA2 /* AriaUITestCase.swift */,
 				D0E1FE0C211A74E327ECD496 /* AriaUITests.swift */,
 				F6504C587CB3B556A6F65B68 /* HoldForMeUITests.swift */,
+				F6EA1356CEA0ACA9DCF3AB6A /* LayoutUITests.swift */,
 			);
 			path = AriaSoftphoneUITests;
 			sourceTree = "<group>";
@@ -1060,6 +1066,7 @@
 				827FA501CCA46B20EC446DE3 /* HoldWaitCard.swift in Sources */,
 				37F9993221BC459599D7CEF5 /* KeychainStore.swift in Sources */,
 				487A475359BFF7CA0F63E550 /* LaunchIntro.swift in Sources */,
+				C2AE10CAA2D13FA86B1004F9 /* ListDetailLayout.swift in Sources */,
 				28D6781BE0E6B406D6798509 /* LocalNotifications.swift in Sources */,
 				D4338A2D06CC2410BA2028F5 /* ManualSetup.swift in Sources */,
 				D15F4BAA0B13A594B979A82A /* ManualSetupView.swift in Sources */,
@@ -1117,6 +1124,7 @@
 				138578D6A337F430097E6B46 /* AriaUITestCase.swift in Sources */,
 				AF44B02E7060D711AB0874C1 /* AriaUITests.swift in Sources */,
 				F6494AB15D1A1CA6F8ADED84 /* HoldForMeUITests.swift in Sources */,
+				027F149EF906A6786B363F6E /* LayoutUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

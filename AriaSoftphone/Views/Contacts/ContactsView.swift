@@ -88,7 +88,8 @@ struct ContactsView: View {
                             .onTapGesture { path.append(contact.name) }
                             .accessibilityAction(named: Text("Show contact")) { path.append(contact.name) }
                             .matchedTransitionSource(id: contact.name, in: zoom)
-                            .ariaListRow()
+                            // Clear of the A–Z index at the trailing edge.
+                            .ariaListRow(trailingClearance: ListMetrics.sectionIndexClearance)
                     }
                 } header: {
                     sectionHeader(Text(section.letter))
@@ -124,12 +125,17 @@ struct ContactsView: View {
                         VStack(spacing: Space.xs) {
                             Avatar(name: contact.name, imageData: contact.thumbnailData,
                                    size: ComponentSize.avatarFavorite)
-                            Text(contact.name.split(separator: " ").first.map(String.init) ?? contact.name)
+                            // The whole name, on up to two lines: a first
+                            // name alone turns "Front Desk" into "Front".
+                            Text(contact.name)
                                 .ariaFont(.label)
                                 .foregroundStyle(AriaColor.onSurface)
-                                .lineLimit(1)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.85)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .frame(width: ComponentSize.avatarFavorite + Space.m)
+                        .frame(width: ComponentSize.avatarFavorite + Space.l)
                     }
                     .buttonStyle(.plain)
                     .matchedTransitionSource(id: contact.name, in: zoom)

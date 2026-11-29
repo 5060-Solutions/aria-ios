@@ -31,6 +31,7 @@ enum AppTab: Hashable {
         case .contacts: self = .contacts
         case .voicemail, .voicemailPlaying: self = .voicemail
         case .settings, .forwarding: self = .settings
+        case .messages, .messagesThread: self = .messages
         default: self = .dialer
         }
     }

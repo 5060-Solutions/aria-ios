@@ -8,46 +8,29 @@ struct HistoryView: View {
     @State private var filter = HistoryFilter.all
     @State private var showClearConfirmation = false
     @State private var path: [UUID] = []
+    /// The call in the detail pane at regular width.
+    @State private var selected: UUID?
     @State private var banner: BannerMessage?
     @Namespace private var zoom
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         NavigationStack(path: $path) {
-            let sections = HistoryGrouping.sections(filter.apply(history.records))
-            Group {
-                if sections.isEmpty {
-                    emptyState
-                } else {
-                    List {
-                        ForEach(sections) { section in
-                            Section {
-                                ForEach(section.records) { record in
-                                    row(record)
-                                }
-                            } header: {
-                                Text(section.title)
-                                    .ariaFont(.label)
-                                    .textCase(.uppercase)
-                                    .foregroundStyle(AriaColor.onSurfaceVariant)
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                        }
+            GeometryReader { proxy in
+                if ListDetailLayout.isSplit(width: proxy.size.width, sizeClass: horizontalSizeClass) {
+                    HStack(spacing: 0) {
+                        listColumn(isSplit: true)
+                            .frame(width: ListDetailLayout.listWidth(for: proxy.size.width))
+                        Divider()
+                        detailPane
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .ariaListStyle()
+                } else {
+                    listColumn(isSplit: false)
                 }
             }
             .background(AriaColor.background)
             .navigationTitle("History")
-            .safeAreaBar(edge: .top) {
-                Picker("Show", selection: $filter) {
-                    ForEach(HistoryFilter.allCases) { filter in
-                        Text(filter.title).tag(filter)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, Space.screenMargin)
-                .padding(.bottom, Space.xs)
-            }
             .toolbar {
                 if !history.records.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -68,6 +51,7 @@ struct HistoryView: View {
             .navigationDestination(for: UUID.self) { id in
                 if let record = history.records.first(where: { $0.id == id }) {
                     CallDetailView(record: record) { call(record) }
+                        .navigationBarTitleDisplayMode(.inline)
                         .navigationTransition(.zoom(sourceID: id, in: zoom))
                 }
             }
@@ -76,10 +60,76 @@ struct HistoryView: View {
         }
     }
 
-    private func row(_ record: CallRecord) -> some View {
-        CallHistoryRow(record: record, onCall: { call(record) }, onInfo: { path.append(record.id) })
+    private var sections: [HistoryGrouping.Section] {
+        HistoryGrouping.sections(filter.apply(history.records))
+    }
+
+    /// The call in the pane: the one chosen while it is still listed, else
+    /// the newest, so a deleted or filtered-out call never leaves it blank.
+    private var shownId: UUID? {
+        ListDetailLayout.selection(keeping: selected, in: sections.flatMap { $0.records.map(\.id) })
+    }
+
+    /// The filter over the list (or its empty state), in both layouts.
+    private func listColumn(isSplit: Bool) -> some View {
+        let sections = self.sections
+        return Group {
+            if sections.isEmpty {
+                emptyState
+            } else {
+                List {
+                    ForEach(sections) { section in
+                        Section {
+                            ForEach(section.records) { record in
+                                row(record, isSplit: isSplit)
+                            }
+                        } header: {
+                            Text(section.title)
+                                .ariaFont(.label)
+                                .textCase(.uppercase)
+                                .foregroundStyle(AriaColor.onSurfaceVariant)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+                }
+                .ariaListStyle()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaBar(edge: .top) {
+            Picker("Show", selection: $filter) {
+                ForEach(HistoryFilter.allCases) { filter in
+                    Text(filter.title).tag(filter)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, Space.screenMargin)
+            .padding(.bottom, Space.xs)
+        }
+    }
+
+    /// The chosen call, or a prompt to choose one.
+    @ViewBuilder
+    private var detailPane: some View {
+        if let id = shownId, let record = history.records.first(where: { $0.id == id }) {
+            CallDetailView(record: record, centersContent: true) { call(record) }
+                .id(record.id)
+        } else {
+            EmptyState(systemImage: "phone.arrow.up.right", title: Text("No Call Selected"),
+                       message: Text("Choose a call to see when it was and how it went."))
+                .accessibilityIdentifier("history.noSelection")
+        }
+    }
+
+    private func row(_ record: CallRecord, isSplit: Bool) -> some View {
+        // Split, Info shows the call in the pane beside the list; otherwise
+        // it zooms into it.
+        let onInfo = isSplit ? { selected = record.id } : { path.append(record.id) }
+        let isSelected = isSplit && shownId == record.id
+        return CallHistoryRow(record: record, onCall: { call(record) }, onInfo: onInfo)
             .matchedTransitionSource(id: record.id, in: zoom)
-            .ariaListRow()
+            .ariaListRow(background: isSelected ? AriaColor.surfaceContainerHigh : AriaColor.surface)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 Button { call(record) } label: {
                     Label("Call Back", systemImage: "phone.fill")
@@ -265,6 +315,8 @@ extension CallRecord {
 struct CallDetailView: View {
     @ObservedObject private var defaultCountry = DefaultCountry.shared
     let record: CallRecord
+    /// In the pane beside the list: centred in it, at a readable width.
+    var centersContent = false
     let onCall: () -> Void
 
     var body: some View {
@@ -309,8 +361,10 @@ struct CallDetailView: View {
             }
             .padding(.horizontal, Space.screenMargin)
             .padding(.bottom, Space.xl)
+            .frame(maxWidth: centersContent ? ListDetailLayout.detailMaxWidth : nil)
+            .frame(maxWidth: .infinity)
         }
+        .defaultScrollAnchor(centersContent ? .center : nil, for: .alignment)
         .background(AriaColor.background)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
