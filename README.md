@@ -121,3 +121,23 @@ AriaSoftphoneTests/            -- Unit tests
 ## License
 
 MIT
+
+## Uploading to TestFlight
+
+`scripts/testflight-release.sh` builds the core, generates the project, archives
+a signed Release build and uploads it to App Store Connect in one command:
+
+```sh
+scripts/testflight-release.sh                 # core from ../aria-mobile-core
+scripts/testflight-release.sh --skip-core     # reuse the core already built
+scripts/testflight-release.sh --dry-run       # check the setup only
+```
+
+Signing is automatic: Xcode creates and renews the distribution certificate and
+profiles through an App Store Connect API key, so nothing is installed in the
+keychain by hand. Put the key's details in `~/.config/aria/app-store/api.env`
+(`ARIA_ASC_KEY_ID`, `ARIA_ASC_ISSUER_ID`, `ARIA_ASC_KEY` pointing at the `.p8`;
+`ARIA_APPLE_TEAM` defaults to 6CF5T9S4B7). A `v1.2.0` or `v1.2.0-beta.3` tag on
+HEAD sets the version; the build number is the UTC time, so every upload is
+higher than the last. Builds appear in TestFlight for internal testers once
+Apple finishes processing them.
