@@ -87,6 +87,7 @@ struct MessagesView: View {
                             ConversationRow(conversation: conversation,
                                             isUnread: service.isUnread(didId: inbox.didId, conversation))
                         }
+                        .accessibilityIdentifier("messages.conversation")
                         .ariaListRow()
                     }
                 }

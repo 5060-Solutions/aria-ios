@@ -110,7 +110,7 @@ enum FixtureData {
             call.holdReturnId = "fx-hold-1"
             call.holdReturnName = "Acme Bank"
             return [call]
-        case .inCall, .inCallHoldForMe:
+        case .inCall, .inCallHoldForMe, .moveTo:
             return [connected(activeCaller, id: "fx-call-1", since: now.addingTimeInterval(-207))]
         case .inCallUnencrypted:
             // The phone system declined SRTP.
@@ -121,9 +121,72 @@ enum FixtureData {
             let talking = connected(incomingCaller, id: "fx-call-2", since: now.addingTimeInterval(-63),
                                     direction: .inbound)
             return [held, talking]
+        case .callWaiting:
+            // Talking to one caller when a second rings.
+            let talking = connected(activeCaller, id: "fx-call-1", since: now.addingTimeInterval(-286))
+            return [talking, incoming()]
         default:
             return []
         }
+    }
+
+    // MARK: Call move
+
+    /// The seat's devices: this phone, and two more a call can move to.
+    static let ownDevice = UserDevice(registrationId: "reg-fixture-iphone", label: "Aria on iPhone",
+                                      userAgent: nil, transport: "tls", online: true)
+    static let devices: [UserDevice] = [
+        ownDevice,
+        UserDevice(registrationId: "reg-fixture-desk", label: "Desk phone", userAgent: nil, transport: "udp", online: true),
+        UserDevice(registrationId: "reg-fixture-mac", label: "Aria on Mac", userAgent: nil, transport: "tls", online: true),
+        UserDevice(registrationId: "reg-fixture-ipad", label: "Aria on iPad", userAgent: nil, transport: "tls", online: false),
+    ]
+
+    // MARK: Messages
+
+    static let inbox = PbxApiClient.MessagingInbox(didId: "did-fixture-1", number: "+14155550100",
+                                                   lastInboundAt: nil, enabled: true)
+    /// The conversation the thread scene opens.
+    static let threadNumber = "+16285550147"
+
+    /// The inbox's conversations, newest first; the newest is unread.
+    static func conversations(now: Date = Date()) -> [PbxApiClient.MessagingConversation] {
+        func conversation(_ number: String, _ count: Int, _ body: String, _ direction: String,
+                          minutesAgo: Double, status: String = "delivered") -> PbxApiClient.MessagingConversation {
+            PbxApiClient.MessagingConversation(
+                remoteNumber: number, messageCount: count, lastBody: body, lastDirection: direction,
+                lastStatus: direction == "inbound" ? "received" : status,
+                lastAt: now.addingTimeInterval(-minutesAgo * 60), lastHasMedia: false, optedOut: false)
+        }
+        return [
+            conversation(threadNumber, 5, "Perfect, see you at 3. I'll bring the signed copy.", "inbound", minutesAgo: 4),
+            conversation("+14155550142", 3, "Thanks, contract is attached.", "outbound", minutesAgo: 52),
+            conversation("+13125550190", 8, "Rack two is in, phones all registered.", "inbound", minutesAgo: 60 * 5),
+            conversation("+12065550136", 2, "Can we move Thursday's call to 11?", "inbound", minutesAgo: 60 * 26),
+            conversation("+15035550111", 1, "Your appointment is confirmed for Thursday at 10:30.", "outbound",
+                         minutesAgo: 60 * 50),
+        ]
+    }
+
+    /// The opened conversation's messages, newest first as the server sends them.
+    static func thread(number: String, now: Date = Date()) -> PbxApiClient.MessagingThread {
+        func message(_ id: String, _ direction: String, _ body: String, minutesAgo: Double) -> PbxApiClient.MessagingMessage {
+            PbxApiClient.MessagingMessage(id: id, direction: direction, body: body,
+                                          status: direction == "inbound" ? "received" : "delivered",
+                                          createdAt: now.addingTimeInterval(-minutesAgo * 60), remoteNumber: number)
+        }
+        guard number == threadNumber else {
+            let last = conversations(now: now).first { $0.remoteNumber == number }
+            return .init(remoteNumber: number, optedOut: false,
+                         messages: last.map { [message("fx-\(number)", $0.lastDirection, $0.lastBody, minutesAgo: 60)] } ?? [])
+        }
+        return .init(remoteNumber: number, optedOut: false, messages: [
+            message("fx-m5", "inbound", "Perfect, see you at 3. I'll bring the signed copy.", minutesAgo: 4),
+            message("fx-m4", "outbound", "3 works. Room B on the second floor.", minutesAgo: 9),
+            message("fx-m3", "inbound", "Could we push it to 3? My train is running late.", minutesAgo: 14),
+            message("fx-m2", "outbound", "Hi Marcus, still on for 2 pm today?", minutesAgo: 60 + 20),
+            message("fx-m1", "inbound", "Morning! Contract is ready for review.", minutesAgo: 60 * 3),
+        ])
     }
 
     static func incoming() -> ActiveCall {

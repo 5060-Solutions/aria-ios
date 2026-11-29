@@ -67,6 +67,59 @@ final class IPadLayoutTests: XCTestCase {
         XCTAssertFalse(CallView.isSideBySide(CGSize(width: 320, height: 800)))    // Slide Over
     }
 
+    func testCallScreenUsesTheWholeIPad() {
+        // iPad Pro 13-inch upright: caller and controls kept together, centred.
+        XCTAssertEqual(CallView.layout(for: CGSize(width: 1032, height: 1376), sizeClass: .regular), .centred)
+        // On its side: caller beside the controls.
+        XCTAssertEqual(CallView.layout(for: CGSize(width: 1376, height: 1032), sizeClass: .regular), .sideBySide)
+        // iPhone and Slide Over keep the column.
+        XCTAssertEqual(CallView.layout(for: CGSize(width: 440, height: 956), sizeClass: .compact), .column)
+        XCTAssertEqual(CallView.layout(for: CGSize(width: 320, height: 800), sizeClass: .compact), .column)
+    }
+
+    func testCallControlsGrowAtRegularWidth() {
+        let compact = CallView.Metrics.forSizeClass(.compact), regular = CallView.Metrics.forSizeClass(.regular)
+        XCTAssertEqual(compact, .compact)
+        XCTAssertEqual(compact.controlCell, ComponentSize.callControlCell)
+        XCTAssertEqual(compact.controlCircle, ComponentSize.callControl)
+        XCTAssertGreaterThan(regular.controlCell, compact.controlCell)
+        XCTAssertGreaterThan(regular.controlCircle, compact.controlCircle)
+        XCTAssertGreaterThan(regular.avatar, compact.avatar)
+        // The circle still fits its cell, with room for the label beside it.
+        XCTAssertLessThan(regular.controlCircle, regular.controlCell)
+        XCTAssertEqual(CallView.Metrics.forSizeClass(nil), .compact)
+    }
+
+    // MARK: History and Voicemail
+
+    func testListAndDetailSplitOnlyOnAWideRegularPane() {
+        // iPad Pro 13-inch: the pane beside the sidebar, upright and on its side.
+        XCTAssertTrue(ListDetailLayout.isSplit(width: 772, sizeClass: .regular))
+        XCTAssertTrue(ListDetailLayout.isSplit(width: 1116, sizeClass: .regular))
+        // A narrower regular pane, an iPhone, Slide Over.
+        XCTAssertFalse(ListDetailLayout.isSplit(width: 600, sizeClass: .regular))
+        XCTAssertFalse(ListDetailLayout.isSplit(width: 956, sizeClass: .compact))
+        XCTAssertFalse(ListDetailLayout.isSplit(width: 320, sizeClass: .compact))
+        XCTAssertFalse(ListDetailLayout.isSplit(width: 1000, sizeClass: nil))
+    }
+
+    func testListColumnKeepsAPhoneWidthAndLeavesRoomForTheDetail() {
+        for width in [ListDetailLayout.minSplitWidth, 772, 1116, 2000] {
+            let list = ListDetailLayout.listWidth(for: width)
+            XCTAssertGreaterThanOrEqual(list, ListDetailLayout.minListWidth)
+            XCTAssertLessThanOrEqual(list, ListDetailLayout.maxListWidth)
+            XCTAssertGreaterThanOrEqual(width - list, 320, "the detail keeps room at \(width)")
+        }
+    }
+
+    func testDetailShowsTheChosenItemElseTheNewest() {
+        XCTAssertEqual(ListDetailLayout.selection(keeping: nil, in: ["new", "old"]), "new")
+        XCTAssertEqual(ListDetailLayout.selection(keeping: "old", in: ["new", "old"]), "old")
+        // Deleted or filtered out: back to the newest.
+        XCTAssertEqual(ListDetailLayout.selection(keeping: "gone", in: ["new", "old"]), "new")
+        XCTAssertNil(ListDetailLayout.selection(keeping: "gone", in: [String]()))
+    }
+
     // MARK: Build settings
 
     func testBundleIsUniversalAndAllowsMultitasking() {

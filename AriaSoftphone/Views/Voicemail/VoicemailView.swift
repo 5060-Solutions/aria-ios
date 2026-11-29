@@ -11,22 +11,27 @@ struct VoicemailView: View {
     @StateObject private var player = VoicemailPlayer()
     @AppStorage(AccountSettings.Key.voicemailNumber) private var voicemailNumber = ""
     @State private var expanded: String?
+    /// The message in the detail pane at regular width.
+    @State private var selected: String?
     @State private var banner: BannerMessage?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         NavigationStack {
-            Group {
+            GeometryReader { proxy in
                 if service.messages.isEmpty {
                     emptyState
-                } else {
-                    List {
-                        ForEach(service.messages) { message in
-                            row(message)
-                        }
+                } else if ListDetailLayout.isSplit(width: proxy.size.width, sizeClass: horizontalSizeClass) {
+                    HStack(spacing: 0) {
+                        list(isSplit: true)
+                            .frame(width: ListDetailLayout.listWidth(for: proxy.size.width))
+                        Divider()
+                        detailPane
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .ariaListStyle()
-                    .animation(Motion.standard(reduceMotion: reduceMotion), value: expanded)
+                } else {
+                    list(isSplit: false)
                 }
             }
             .background(AriaColor.background)
@@ -49,6 +54,7 @@ struct VoicemailView: View {
                 await service.refresh()
                 if FixtureMode.shows(.voicemailPlaying), let first = service.messages.first {
                     expanded = first.id
+                    selected = first.id
                     play(first)
                 }
             }
@@ -63,15 +69,65 @@ struct VoicemailView: View {
         }
     }
 
-    private func row(_ message: VoicemailService.Message) -> some View {
-        let caller = VoicemailCaller(message.callerId, matcher: ContactMatcher(contacts: directory.contacts, history: []))
+    private func list(isSplit: Bool) -> some View {
+        List {
+            ForEach(service.messages) { message in
+                row(message, isSplit: isSplit)
+            }
+        }
+        .ariaListStyle()
+        .animation(Motion.standard(reduceMotion: reduceMotion), value: expanded)
+    }
+
+    /// The message in the pane: the one chosen while it is still there,
+    /// else the newest, so deleting it moves on rather than leaving it blank.
+    private var shownId: String? {
+        ListDetailLayout.selection(keeping: selected, in: service.messages.map(\.id))
+    }
+
+    private func caller(for message: VoicemailService.Message) -> VoicemailCaller {
+        VoicemailCaller(message.callerId, matcher: ContactMatcher(contacts: directory.contacts, history: []))
+    }
+
+    /// The chosen message with its player, or a prompt to choose one.
+    @ViewBuilder
+    private var detailPane: some View {
+        if let id = shownId, let message = service.messages.first(where: { $0.id == id }) {
+            let caller = caller(for: message)
+            VoicemailDetail(
+                message: message,
+                caller: caller,
+                player: player,
+                canPlay: callManager.activeCall == nil,
+                onPlay: { play(message) },
+                onCallBack: { callBack(caller) },
+                onDelete: { delete(message) }
+            )
+            .id(message.id)
+        } else {
+            EmptyState(systemImage: "recordingtape", title: Text("No Message Selected"),
+                       message: Text("Choose a message to play it and read what was said."))
+                .accessibilityIdentifier("voicemail.noSelection")
+        }
+    }
+
+    private func row(_ message: VoicemailService.Message, isSplit: Bool) -> some View {
+        let caller = caller(for: message)
+        let isSelected = isSplit && shownId == message.id
         return VoicemailRow(
             message: message,
             caller: caller,
-            isExpanded: expanded == message.id,
+            // Split, the player is in the pane, not in the row.
+            isExpanded: !isSplit && expanded == message.id,
+            showsChevron: !isSplit,
             player: player,
             canPlay: callManager.activeCall == nil,
             onToggle: {
+                if isSplit {
+                    if shownId != message.id, player.currentId != nil { player.stop() }
+                    selected = message.id
+                    return
+                }
                 expanded = expanded == message.id ? nil : message.id
                 if expanded != message.id, player.currentId == message.id { player.stop() }
             },
@@ -79,7 +135,8 @@ struct VoicemailView: View {
             onCallBack: { callBack(caller) },
             onDelete: { delete(message) }
         )
-        .ariaListRow()
+        .ariaListRow(background: isSelected ? AriaColor.surfaceContainerHigh : AriaColor.surface)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { delete(message) } label: {
                 Label("Delete", systemImage: "trash")
@@ -178,6 +235,7 @@ private struct VoicemailRow: View {
     let message: VoicemailService.Message
     let caller: VoicemailCaller
     let isExpanded: Bool
+    var showsChevron = true
     @ObservedObject var player: VoicemailPlayer
     let canPlay: Bool
     let onToggle: () -> Void
@@ -235,11 +293,13 @@ private struct VoicemailRow: View {
                 }
             }
         } trailing: {
-            Image(systemName: "chevron.down")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(AriaColor.onSurfaceVariant)
-                .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                .accessibilityHidden(true)
+            if showsChevron {
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AriaColor.onSurfaceVariant)
+                    .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
         }
         .contentShape(.rect)
         .onTapGesture(perform: onToggle)
@@ -247,6 +307,73 @@ private struct VoicemailRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityValue(Text(message.read ? "" : String(localized: "Unread")))
         .accessibilityHint(Text(isExpanded ? "Collapses the message" : "Shows the player and transcription"))
+    }
+}
+
+// MARK: - Detail
+
+/// One message in the pane beside the list at regular width: who called and
+/// when, the player, what was said, Call back and Delete.
+private struct VoicemailDetail: View {
+    let message: VoicemailService.Message
+    let caller: VoicemailCaller
+    @ObservedObject var player: VoicemailPlayer
+    let canPlay: Bool
+    let onPlay: () -> Void
+    let onCallBack: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: Space.sectionGap) {
+                VStack(spacing: Space.s) {
+                    Avatar(name: caller.name ?? "", size: ComponentSize.avatarCall)
+                    Text(caller.title)
+                        .ariaFont(.headline)
+                        .foregroundStyle(AriaColor.onSurface)
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
+                    VStack(spacing: Space.hairline) {
+                        if let subtitle = caller.subtitle {
+                            Text(subtitle)
+                        }
+                        Text("\(message.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(CallClock.format(TimeInterval(message.durationSecs)))")
+                    }
+                    .ariaFont(.bodySmall)
+                    .foregroundStyle(AriaColor.onSurfaceVariant)
+                }
+                .padding(.top, Space.l)
+
+                VoicemailPlayerControls(message: message, player: player, canPlay: canPlay, onPlay: onPlay)
+                    .padding(Space.m)
+                    .background(AriaColor.surface, in: .rect(cornerRadius: Radius.card, style: .continuous))
+
+                if let transcription = message.transcription, !transcription.isEmpty {
+                    SectionCard(title: Text("Transcription")) {
+                        Text(transcription)
+                            .ariaFont(.body)
+                            .foregroundStyle(AriaColor.onSurface)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, Space.s)
+                    }
+                }
+
+                HStack(spacing: Space.s) {
+                    AriaButton("Call Back", systemImage: "phone.fill", kind: .standard, fullWidth: true,
+                               action: onCallBack)
+                        .disabled(caller.number == nil)
+                    AriaButton("Delete", systemImage: "trash", kind: .destructive, fullWidth: true,
+                               action: onDelete)
+                }
+            }
+            .padding(.horizontal, Space.screenMargin)
+            .padding(.bottom, Space.xl)
+            .frame(maxWidth: ListDetailLayout.detailMaxWidth)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.center, for: .alignment)
+        .background(AriaColor.background)
     }
 }
 

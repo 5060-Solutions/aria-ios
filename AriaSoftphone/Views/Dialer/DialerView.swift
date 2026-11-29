@@ -34,9 +34,12 @@ struct DialerView: View {
     private static let padPadding = Space.m + Space.xl + Space.xs + Space.xl
 
     private func padMetrics(in size: CGSize) -> DialPadMetrics {
-        .fitting(
+        // Centred at regular width, the pad keeps the chip's height free
+        // below it too.
+        let chipRows: CGFloat = horizontalSizeClass == .regular ? 2 : 1
+        return .fitting(
             width: size.width - 2 * Space.screenMargin,
-            height: size.height - chipHeight - numberHeight - Self.padPadding,
+            height: size.height - chipRows * chipHeight - numberHeight - Self.padPadding,
             typeScale: DialPadMetrics.typeScale(for: dynamicTypeSize),
             maxKey: horizontalSizeClass == .regular ? DialPadMetrics.maxKeyRegular : DialPadMetrics.maxKeyCompact
         )
@@ -99,9 +102,14 @@ struct DialerView: View {
                 .padding(.top, metrics.gapV + Space.xs)
                 .padding(.bottom, Space.xl)
 
-            // On a wide screen the pad floats in the middle rather than
-            // hanging off the bottom.
-            if horizontalSizeClass == .regular { Spacer(minLength: 0) }
+            // On a wide screen the number and pad sit in the middle of the
+            // pane rather than hanging off the bottom: the space below
+            // matches the chip's row above, so they centre on the pane, not
+            // on what is left under the chip.
+            if horizontalSizeClass == .regular {
+                Spacer(minLength: 0)
+                Color.clear.frame(height: chipHeight)
+            }
         }
         .environment(\.dialPadMetrics, metrics)
         .padding(.horizontal, Space.screenMargin)

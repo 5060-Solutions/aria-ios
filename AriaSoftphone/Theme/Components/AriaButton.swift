@@ -140,6 +140,8 @@ struct CallControlButton: View {
     /// The cell width; nil fills the grid column (the two-column layout at
     /// accessibility sizes).
     var cellWidth: CGFloat? = ComponentSize.callControlCell
+    /// The circle's diameter: 64 pt, larger on an iPad.
+    var circleSize: CGFloat = ComponentSize.callControl
     /// Circle with the label beneath, or a 52 pt pill with the label beside
     /// the icon: the compact form the call screen uses at accessibility
     /// sizes, so all six controls fit above Hang-up.
@@ -162,6 +164,7 @@ struct CallControlButton: View {
         namespace: Namespace.ID? = nil,
         tint: Color? = nil,
         cellWidth: CGFloat? = ComponentSize.callControlCell,
+        circleSize: CGFloat = ComponentSize.callControl,
         isPill: Bool = false,
         labelSizeCap: DynamicTypeSize = .xxxLarge,
         action: @escaping () -> Void
@@ -174,6 +177,7 @@ struct CallControlButton: View {
         self.namespace = namespace
         self.tint = tint
         self.cellWidth = cellWidth
+        self.circleSize = circleSize
         self.isPill = isPill
         self.labelSizeCap = labelSizeCap
         self.action = action
@@ -226,12 +230,13 @@ struct CallControlButton: View {
     private var circle: some View {
             VStack(spacing: Space.xs) {
                 Image(systemName: icon)
-                    .font(.title2.weight(.medium))
+                    // A larger circle gets a larger glyph.
+                    .font((circleSize > ComponentSize.callControl ? Font.title : .title2).weight(.medium))
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : taps)
                     .foregroundStyle(iconColor)
-                    .frame(width: ComponentSize.callControl, height: ComponentSize.callControl)
+                    .frame(width: circleSize, height: circleSize)
                     .glassEffect(glass, in: .circle)
                     .modifier(GlassIDModifier(id: glassID, namespace: namespace))
 

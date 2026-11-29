@@ -146,7 +146,9 @@ struct SmsNotificationTarget: Equatable {
 struct MessageReadMarks {
     private let defaults: UserDefaults
     private let key = "messagingReadMarks"
-    private let baselineKey = "messagingReadBaseline"
+    /// Conversations older than this (seconds since 1970) count as read.
+    static let baselineKey = "messagingReadBaseline"
+    private var baselineKey: String { Self.baselineKey }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

@@ -238,6 +238,16 @@ protocol CallMoveBackend {
     func eventStreamRequest() async throws -> URLRequest?
 }
 
+enum CallMoveBackends {
+    /// Fixtures in fixture mode, else the PBX.
+    static var current: CallMoveBackend {
+        #if DEBUG
+        if FixtureMode.isActive { return FixtureCallMoveBackend() }
+        #endif
+        return LiveCallMoveBackend()
+    }
+}
+
 struct LiveCallMoveBackend: CallMoveBackend {
     private func withClient<T>(_ operation: @escaping (PbxApiClient, String) async throws -> T) async throws -> T {
         let apiUrl = AccountSettings.load().apiUrl
@@ -295,7 +305,7 @@ struct MovedNotice: Identifiable, Equatable {
 /// call events.
 @MainActor
 final class CallMoveModel: ObservableObject {
-    static let shared = CallMoveModel(backend: LiveCallMoveBackend())
+    static let shared = CallMoveModel(backend: CallMoveBackends.current)
     static let pollInterval: TimeInterval = 15
     /// How often a pending move is asked about.
     static let movePollInterval: TimeInterval = 2

@@ -38,8 +38,18 @@ final class FixtureModeTests: XCTestCase {
             "01-onboarding", "02-dialer", "03-dialer-number", "04-incoming-call", "05-in-call",
             "06-in-call-two-calls", "07-history", "08-contacts", "09-voicemail",
             "10-voicemail-playing", "11-settings", "12-forwarding", "13-connection-sheet",
+            "14-messages", "15-messages-thread",
             "05-in-call-unencrypted", "05-in-call-hold-for-me", "02-hold-waiting", "04-incoming-hold-return",
+            "04-call-waiting", "05-move-to",
         ])
+    }
+
+    func testEachSceneOpensOnItsTab() {
+        XCTAssertEqual(AppTab(fixtureScene: .messages), .messages)
+        XCTAssertEqual(AppTab(fixtureScene: .messagesThread), .messages)
+        XCTAssertEqual(AppTab(fixtureScene: .callWaiting), .dialer)
+        XCTAssertEqual(AppTab(fixtureScene: .moveTo), .dialer)
+        XCTAssertEqual(AppTab(fixtureScene: .history), .history)
     }
 
     func testOnlyOnboardingIsSignedOut() {
@@ -85,6 +95,24 @@ final class FixtureModeTests: XCTestCase {
         XCTAssertNotNil(registry.attendedTransferPair)
     }
 
+    func testCallWaitingRingsASecondCallOverATalkingOne() {
+        var registry = CallRegistry()
+        FixtureData.calls(for: .callWaiting).forEach { registry.add($0) }
+        XCTAssertEqual(registry.count, 2)
+        XCTAssertEqual(registry.foreground?.state, .incoming, "the ringing call takes the screen")
+        XCTAssertEqual(registry.foreground?.remoteName, FixtureData.incomingCaller.name)
+        XCTAssertEqual(registry.background.map(\.state), [.connected])
+        XCTAssertEqual(registry.background.first?.isOnHold, false, "still talking while it rings")
+        XCTAssertNil(registry.attendedTransferPair, "plain call waiting, not a transfer")
+    }
+
+    func testMoveToSceneHasOneTalkingCall() {
+        var registry = CallRegistry()
+        FixtureData.calls(for: .moveTo).forEach { registry.add($0) }
+        XCTAssertEqual(registry.count, 1)
+        XCTAssertNotNil(registry.talking?.callId)
+    }
+
     func testOtherScenesHaveNoCalls() {
         XCTAssertTrue(FixtureData.calls(for: .dialer).isEmpty)
         XCTAssertTrue(FixtureData.calls(for: .history).isEmpty)
@@ -118,6 +146,47 @@ final class FixtureModeTests: XCTestCase {
     func testRefusedContactsAccess() async throws {
         let granted = try await FixtureContactsSource(accessGranted: false).requestAccess()
         XCTAssertFalse(granted)
+    }
+
+    // MARK: Messages
+
+    func testOnlyMessagingScenesHaveAnInbox() {
+        XCTAssertEqual(FixtureScene.allCases.filter(\.hasMessaging), [.messages, .messagesThread])
+    }
+
+    @MainActor
+    func testMessagingFixtureLoadsTheInboxAndThread() async {
+        let service = MessagingService(backend: FixtureMessagingBackend(hasInbox: true),
+                                       readMarks: MessageReadMarks(defaults: UserDefaults(suiteName: "fixture-msg-\(UUID())")!))
+        await service.refresh()
+        XCTAssertTrue(service.hasInbox)
+        let conversations = service.conversations[FixtureData.inbox.didId] ?? []
+        XCTAssertEqual(conversations.map(\.lastAt), conversations.map(\.lastAt).sorted(by: >), "newest first")
+        XCTAssertEqual(conversations.first?.remoteNumber, FixtureData.threadNumber)
+
+        let key = MessagingService.ThreadKey(didId: FixtureData.inbox.didId, remoteNumber: FixtureData.threadNumber)
+        await service.loadThread(key)
+        let messages = service.threads[key]?.messages ?? []
+        XCTAssertGreaterThan(messages.count, 2)
+        XCTAssertEqual(messages.map(\.createdAt), messages.map(\.createdAt).sorted(by: >), "newest first, as the server sends")
+        XCTAssertTrue(messages.contains { $0.isOutbound } && messages.contains { !$0.isOutbound })
+    }
+
+    @MainActor
+    func testOtherScenesHaveNoInbox() async {
+        let service = MessagingService(backend: FixtureMessagingBackend(hasInbox: false),
+                                       readMarks: MessageReadMarks(defaults: UserDefaults(suiteName: "fixture-msg-\(UUID())")!))
+        await service.refresh()
+        XCTAssertFalse(service.hasInbox, "no Messages tab outside the messaging scenes")
+    }
+
+    // MARK: Call move
+
+    func testMoveTargetsAreTheOtherOnlineDevices() async throws {
+        let backend = FixtureCallMoveBackend()
+        let own = try await backend.currentDevice(sipInstance: "x")
+        let targets = CallMoveRules.targets(try await backend.devices(), ownRegistrationId: own.registrationId)
+        XCTAssertEqual(targets.map(\.displayName), ["Desk phone", "Aria on Mac"])
     }
 
     // MARK: Voicemail

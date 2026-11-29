@@ -13,13 +13,14 @@ struct CallView: View {
     @AccessibilityFocusState private var nameFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var showKeypad = false
     /// The call the transfer sheet is for, fixed when Transfer is tapped so
     /// the sheet never moves to a call that takes the screen meanwhile.
     @State private var transferCall: ActiveCall?
     @State private var showAddCall = false
-    @State private var showMoveTo = false
+    @State private var showMoveTo = FixtureMode.shows(.moveTo)
     /// The call the Hold for me sheet is for, fixed when it is tapped.
     @State private var holdForMeCall: ActiveCall?
     @ObservedObject private var holdForMe = HoldForMeModel.shared
@@ -170,20 +171,64 @@ struct CallView: View {
 
     // MARK: - Layout
 
-    /// A wide, short window (an iPad on its side, or a wide Split View)
-    /// puts the caller beside the controls instead of above them.
+    /// How the call screen arranges the caller and the controls.
+    enum Layout: Equatable {
+        /// An iPhone: the caller above the controls, spread down the screen.
+        case column
+        /// A tall regular-width window (an iPad upright): the caller and the
+        /// controls kept together in the middle of the screen.
+        case centred
+        /// A wide, short window (an iPad on its side, or a wide Split View):
+        /// the caller beside the controls.
+        case sideBySide
+    }
+
+    /// The layout for a window `size` in `sizeClass`. Pure, so tests can
+    /// hold it.
+    static func layout(for size: CGSize, sizeClass: UserInterfaceSizeClass?) -> Layout {
+        if isSideBySide(size) { return .sideBySide }
+        return sizeClass == .regular ? .centred : .column
+    }
+
+    /// A wide, short window puts the caller beside the controls instead of
+    /// above them.
     static func isSideBySide(_ size: CGSize) -> Bool {
         size.width >= 640 && size.width > size.height * 1.1
     }
 
-    /// The widest the call's column grows on a big screen: the controls
-    /// keep their size and are not spread across an iPad.
-    private static let columnMaxWidth: CGFloat = 520
+    /// Control, avatar and gap sizes: the design sizes on an iPhone, larger
+    /// at regular width so the controls are in proportion to an iPad.
+    struct Metrics: Equatable {
+        let controlCell: CGFloat
+        let controlCircle: CGFloat
+        let avatar: CGFloat
+        /// Between the caller and the controls when they are kept together.
+        let groupGap: CGFloat
+
+        static let compact = Metrics(controlCell: ComponentSize.callControlCell,
+                                     controlCircle: ComponentSize.callControl,
+                                     avatar: ComponentSize.avatarCall, groupGap: Space.xxxl)
+        static let regular = Metrics(controlCell: 120, controlCircle: 80, avatar: 128,
+                                     groupGap: Space.xxxl + Space.xl)
+
+        static func forSizeClass(_ sizeClass: UserInterfaceSizeClass?) -> Metrics {
+            sizeClass == .regular ? .regular : .compact
+        }
+    }
+
+    private var metrics: Metrics { .forSizeClass(horizontalSizeClass) }
+
+    /// The widest the call's column grows on a big screen: the other-call
+    /// cards and the controls keep a readable width rather than spreading
+    /// across an iPad.
+    private static let columnMaxWidth: CGFloat = 560
 
     private func content(_ shown: ActiveCall?, size: CGSize) -> some View {
-        let sideBySide = Self.isSideBySide(size)
+        let layout = Self.layout(for: size, sizeClass: horizontalSizeClass)
         let showsControls = shown.map { phase(of: $0) != .incoming } ?? false
+        let controlsWidth = min(size.width, Self.columnMaxWidth + 2 * Space.screenMargin)
         return VStack(spacing: 0) {
+                // The chip and the overflow keep to the screen's edges.
                 topBar(shown)
                     .padding(.top, Space.xs)
 
@@ -200,35 +245,50 @@ struct CallView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                     }
                 }
+                .frame(maxWidth: Self.columnMaxWidth)
                 .padding(.top, Space.s)
 
                 Spacer(minLength: Space.xl)
 
-                if sideBySide {
+                switch layout {
+                case .sideBySide:
                     HStack(alignment: .center, spacing: Space.xxxl) {
                         callerHeader(shown)
                             .frame(maxWidth: .infinity)
                         if let shown, showsControls {
                             VStack(spacing: 0) {
-                                controlsAndTransfer(shown, width: Self.columnMaxWidth + 2 * Space.screenMargin)
+                                controlsAndTransfer(shown, width: controlsWidth)
                             }
                             .frame(maxWidth: Self.columnMaxWidth)
                         }
                     }
+                    .frame(maxWidth: 1100)
                     Spacer(minLength: Space.m)
-                } else {
+                case .centred:
+                    // Caller and controls as one group, in the middle: the
+                    // spacers above and below share the free height.
+                    VStack(spacing: metrics.groupGap) {
+                        callerHeader(shown)
+                        if let shown, showsControls {
+                            VStack(spacing: 0) {
+                                controlsAndTransfer(shown, width: controlsWidth)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: Self.columnMaxWidth)
+                    Spacer(minLength: Space.xl)
+                case .column:
                     callerHeader(shown)
 
                     Spacer(minLength: Space.xl)
 
                     if let shown, showsControls {
-                        controlsAndTransfer(shown, width: min(size.width, Self.columnMaxWidth + 2 * Space.screenMargin))
+                        controlsAndTransfer(shown, width: controlsWidth)
                         Spacer(minLength: Space.m)
                     }
                 }
             }
             .padding(.horizontal, Space.screenMargin)
-            .frame(maxWidth: sideBySide ? 1100 : Self.columnMaxWidth + 2 * Space.screenMargin)
             .frame(maxWidth: .infinity)
     }
 
@@ -378,7 +438,7 @@ struct CallView: View {
         VStack(spacing: Space.s) {
             // Left out at accessibility sizes, leaving room for the controls.
             if !isLargeText {
-                Avatar(name: headerName(shown), size: ComponentSize.avatarCall, onGlass: true)
+                Avatar(name: headerName(shown), size: metrics.avatar, onGlass: true)
                     .glassEffectID("avatar", in: glass)
                     .padding(.bottom, Space.xxs)
             }
@@ -498,15 +558,15 @@ struct CallView: View {
 
     private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
 
-    /// Three 96 pt cells; at accessibility sizes two columns that share the
+    /// Three 96 pt cells (120 pt at regular width); at accessibility sizes two columns that share the
     /// width, so the larger labels fit without shrinking.
     private var controlColumns: [GridItem] {
         isLargeText
             ? Array(repeating: GridItem(.flexible(), spacing: Space.m), count: 2)
-            : Array(repeating: GridItem(.fixed(ComponentSize.callControlCell), spacing: Space.l), count: 3)
+            : Array(repeating: GridItem(.fixed(metrics.controlCell), spacing: Space.l), count: 3)
     }
 
-    private var controlCellWidth: CGFloat? { isLargeText ? nil : ComponentSize.callControlCell }
+    private var controlCellWidth: CGFloat? { isLargeText ? nil : metrics.controlCell }
 
     /// The control labels, for fitting the pills.
     private func controlLabels(_ shown: ActiveCall) -> [String] {
@@ -522,30 +582,30 @@ struct CallView: View {
         return LazyVGrid(columns: controlColumns, spacing: isLargeText ? Space.m : Space.l) {
             CallControlButton(icon: shown.isMuted ? "mic.slash.fill" : "mic.fill",
                               label: String(localized: "Mute"), isActive: shown.isMuted,
-                              glassID: "answer", namespace: glass, cellWidth: controlCellWidth, isPill: isLargeText, labelSizeCap: cap) {
+                              glassID: "answer", namespace: glass, cellWidth: controlCellWidth, circleSize: metrics.controlCircle, isPill: isLargeText, labelSizeCap: cap) {
                 callManager.setMuted(uuid: shown.uuid, !shown.isMuted)
             }
             CallControlButton(icon: "circle.grid.3x3.fill", label: String(localized: "Keypad"),
-                              isActive: showKeypad, isToggle: false, glassID: "keypad", namespace: glass, cellWidth: controlCellWidth, isPill: isLargeText, labelSizeCap: cap) {
+                              isActive: showKeypad, isToggle: false, glassID: "keypad", namespace: glass, cellWidth: controlCellWidth, circleSize: metrics.controlCircle, isPill: isLargeText, labelSizeCap: cap) {
                 showKeypad = true
             }
             CallControlButton(icon: callManager.isSpeakerOn ? "speaker.wave.3.fill" : "speaker.wave.2.fill",
                               label: String(localized: "Speaker"), isActive: callManager.isSpeakerOn,
-                              glassID: "speaker", namespace: glass, cellWidth: controlCellWidth, isPill: isLargeText, labelSizeCap: cap) {
+                              glassID: "speaker", namespace: glass, cellWidth: controlCellWidth, circleSize: metrics.controlCircle, isPill: isLargeText, labelSizeCap: cap) {
                 callManager.setSpeaker(!callManager.isSpeakerOn)
             }
             CallControlButton(icon: "pause.fill", label: String(localized: "Hold"), isActive: shown.isOnHold,
-                              glassID: "hold", namespace: glass, cellWidth: controlCellWidth, isPill: isLargeText, labelSizeCap: cap) {
+                              glassID: "hold", namespace: glass, cellWidth: controlCellWidth, circleSize: metrics.controlCircle, isPill: isLargeText, labelSizeCap: cap) {
                 callManager.setHeld(uuid: shown.uuid, !shown.isOnHold)
             }
             .disabled(!connected)
             CallControlButton(icon: "plus", label: String(localized: "Add call"), isToggle: false,
-                              glassID: "add", namespace: glass, cellWidth: controlCellWidth, isPill: isLargeText, labelSizeCap: cap) {
+                              glassID: "add", namespace: glass, cellWidth: controlCellWidth, circleSize: metrics.controlCircle, isPill: isLargeText, labelSizeCap: cap) {
                 showAddCall = true
             }
             .disabled(!connected || !callManager.canAddCall)
             CallControlButton(icon: "phone.arrow.right", label: String(localized: "Transfer"), isToggle: false,
-                              glassID: "transfer", namespace: glass, cellWidth: controlCellWidth, isPill: isLargeText, labelSizeCap: cap) {
+                              glassID: "transfer", namespace: glass, cellWidth: controlCellWidth, circleSize: metrics.controlCircle, isPill: isLargeText, labelSizeCap: cap) {
                 transferCall = shown
             }
             .disabled(shown.callId == nil)
@@ -642,10 +702,12 @@ struct CallView: View {
                                      caption: String(localized: "End & Answer"), icon: "phone.arrow.down.left.fill") {
                         callManager.answerCall(uuid: shown.uuid, .endOthers)
                     }
+                    .accessibilityIdentifier("call.endAndAnswer")
                     CallActionButton(role: .answer, accessibilityLabel: String(localized: "Hold and answer"),
                                      caption: String(localized: "Hold & Answer"), glassID: "answer", namespace: glass) {
                         callManager.answerCall(uuid: shown.uuid, .holdOthers)
                     }
+                    .accessibilityIdentifier("call.holdAndAnswer")
                 }
             }
         } else {

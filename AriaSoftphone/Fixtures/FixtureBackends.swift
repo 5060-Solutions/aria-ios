@@ -18,6 +18,7 @@ enum FixtureBootstrap {
             SipEngineManager.shared.isRecovering = FixtureMode.isReconnecting
         }
         installHoldForMe(scene: scene)
+        installMessaging(scene: scene)
         AccountSession.shared.applyFixture(signedIn: scene.isSignedIn)
         CallManager.shared.loadFixture(calls: FixtureData.calls(for: scene))
     }
@@ -51,6 +52,23 @@ enum FixtureBootstrap {
                          startedAt: started, stateSince: started, maxWaitSecs: 10800, falseAlarms: 0,
                          remote: .init(number: "4155550142", name: nil), ringReason: nil, endedReason: nil),
                 transcript: []))
+        }
+    }
+
+    /// Messaging scenes start with the inbox loaded, so the Messages tab is
+    /// there from the first frame; the thread scene opens its conversation
+    /// as a notification tap would.
+    @MainActor
+    private static func installMessaging(scene: FixtureScene) {
+        guard scene.hasMessaging else { return }
+        // Anything newer than a day counts as unread.
+        UserDefaults.standard.set(Date().addingTimeInterval(-86400).timeIntervalSince1970,
+                                  forKey: MessageReadMarks.baselineKey)
+        let service = MessagingService.shared
+        service.loadFixture(inboxes: [FixtureData.inbox],
+                            conversations: [FixtureData.inbox.didId: FixtureData.conversations()])
+        if scene == .messagesThread {
+            service.pendingThread = .init(didId: FixtureData.inbox.didId, remoteNumber: FixtureData.threadNumber)
         }
     }
 
@@ -153,6 +171,61 @@ final class FixtureActivityFacade: ActivityFacade {
     }
     func update(id: String, state: HoldWaitAttributes.ContentState, staleDate: Date) {}
     func end(id: String) { live.remove(id) }
+}
+
+// MARK: - Messages
+
+/// Texting from memory: the fixture inbox in messaging scenes, none in the
+/// others (so they keep the five tabs). Sends land in the thread.
+final class FixtureMessagingBackend: MessagingBackend {
+    private let hasInbox: Bool
+    private var sent: [String: [PbxApiClient.MessagingMessage]] = [:]
+
+    init(hasInbox: Bool = FixtureMode.scene?.hasMessaging ?? false) {
+        self.hasInbox = hasInbox
+    }
+
+    func inboxes() async throws -> [PbxApiClient.MessagingInbox] {
+        hasInbox ? [FixtureData.inbox] : []
+    }
+
+    func conversations(didId: String) async throws -> [PbxApiClient.MessagingConversation] {
+        hasInbox && didId == FixtureData.inbox.didId ? FixtureData.conversations() : []
+    }
+
+    func thread(didId: String, number: String) async throws -> PbxApiClient.MessagingThread {
+        let canned = FixtureData.thread(number: number)
+        return .init(remoteNumber: number, optedOut: canned.optedOut,
+                     messages: (sent[number] ?? []) + canned.messages)
+    }
+
+    func send(didId: String, to: String, body: String, attachmentIds: [String],
+              idempotencyKey: String) async throws -> PbxApiClient.MessagingMessage {
+        let message = PbxApiClient.MessagingMessage(id: "fx-sent-\(idempotencyKey)", direction: "outbound", body: body,
+                                                    status: "delivered", createdAt: Date(), remoteNumber: to)
+        sent[to, default: []].insert(message, at: 0)
+        return message
+    }
+
+    func upload(data: Data, filename: String, contentType: String) async throws -> PbxApiClient.MessagingAttachment {
+        PbxApiClient.MessagingAttachment(id: "fx-att-\(UUID().uuidString.prefix(8))", contentType: contentType,
+                                         sizeBytes: data.count)
+    }
+
+    func attachmentData(id: String) async throws -> Data { Data() }
+    func eventStreamRequest() async throws -> URLRequest? { nil }
+}
+
+// MARK: - Call move
+
+/// The seat's devices from memory; a move is accepted and reported moved.
+struct FixtureCallMoveBackend: CallMoveBackend {
+    func activeCalls() async throws -> [UserCall] { [] }
+    func devices() async throws -> [UserDevice] { FixtureData.devices }
+    func currentDevice(sipInstance: String) async throws -> UserDevice { FixtureData.ownDevice }
+    func move(callId: String, to registrationId: String) async throws -> String { "fx-move-1" }
+    func moveStatus(moveId: String) async throws -> MoveStatus { MoveStatus(status: .moved, detail: nil) }
+    func eventStreamRequest() async throws -> URLRequest? { nil }
 }
 
 // MARK: - Voicemail

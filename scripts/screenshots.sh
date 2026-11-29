@@ -25,7 +25,8 @@ shift
 SCENES=("$@")
 if [ ${#SCENES[@]} -eq 0 ]; then
     SCENES=(onboarding dialer dialer-number incoming-call in-call in-call-two-calls
-            history contacts voicemail voicemail-playing settings forwarding connection-sheet)
+            history contacts voicemail voicemail-playing settings forwarding connection-sheet
+            messages messages-thread call-waiting move-to)
 fi
 SIM="${SIM:-iPhone 18 Pro Max}"
 APPEARANCES="${APPEARANCES:-light dark}"
@@ -36,7 +37,8 @@ APP="${APP:-$(dirname "$0")/../build/dd/Build/Products/Debug-iphonesimulator/Ari
 number() {
     local i=1
     for s in onboarding dialer dialer-number incoming-call in-call in-call-two-calls \
-             history contacts voicemail voicemail-playing settings forwarding connection-sheet; do
+             history contacts voicemail voicemail-playing settings forwarding connection-sheet \
+             messages messages-thread; do
         if [ "$s" = "$1" ]; then printf "%02d" $i; return; fi
         i=$((i + 1))
     done
@@ -46,6 +48,8 @@ number() {
         hold-waiting) printf "02b"; return ;;
         incoming-hold-return) printf "04b"; return ;;
         in-call-hold-for-me) printf "05b"; return ;;
+        call-waiting) printf "04c"; return ;;
+        move-to) printf "05c"; return ;;
     esac
     echo "unknown scene: $1" >&2
     exit 1
