@@ -134,6 +134,18 @@ final class IPadLayoutTests: XCTestCase {
         XCTAssertEqual(Set(info["UIDeviceFamily"] as? [Int] ?? []), [1, 2])
     }
 
+    /// iOS moves a sixth tab under "More", which broke the Messages thread
+    /// (two back buttons). The iPhone tab bar keeps at most five: Settings
+    /// opens from the dialer's gear instead.
+    func testTabBarHasAtMostFiveTabsAndNoSettings() {
+        XCTAssertEqual(MainTabView.tabBarTabs(hasInbox: true), [.dialer, .history, .contacts, .voicemail, .messages])
+        XCTAssertEqual(MainTabView.tabBarTabs(hasInbox: false), [.dialer, .history, .contacts, .voicemail])
+        for inbox in [true, false] {
+            XCTAssertLessThanOrEqual(MainTabView.tabBarTabs(hasInbox: inbox).count, 5)
+            XCTAssertFalse(MainTabView.tabBarTabs(hasInbox: inbox).contains(.settings))
+        }
+    }
+
     func testSidebarHasEverySection() {
         let all: [AppTab] = [.dialer, .history, .contacts, .voicemail, .messages, .settings]
         XCTAssertEqual(Set(all.map(\.systemImage)).count, all.count)

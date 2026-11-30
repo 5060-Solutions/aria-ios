@@ -61,13 +61,24 @@ final class NavigationUITests: AriaUITestCase {
     func testEveryTabOpens() {
         launch("dialer")
         XCTAssertTrue(element("dialKey.5").waitForExistence(timeout: 5))
-        XCTAssertEqual(sectionCount, 5)
-        for index in [1, 2, 3, 4, 0] {
+        // The iPhone tab bar has four tabs without an inbox (Settings opens
+        // from the dialer's gear); the iPad sidebar keeps all five sections.
+        XCTAssertEqual(sectionCount, isSidebarLayout ? 5 : 4)
+        for index in (isSidebarLayout ? [1, 2, 3, 4, 0] : [1, 2, 3, 0]) {
             tab(index).tap()
             XCTAssertTrue(tab(index).isSelected || isSidebarLayout, "tab \(index) is selected")
         }
         XCTAssertTrue(element("dialKey.5").waitForExistence(timeout: 2), "back on the dialer")
         assertNoSystemAlert()
+    }
+
+    /// On iPhone, Settings opens from the gear in the dialer's header.
+    func testDialerGearOpensSettings() throws {
+        launch("dialer")
+        XCTAssertTrue(element("dialKey.5").waitForExistence(timeout: 5))
+        try XCTSkipIf(isSidebarLayout, "the iPad sidebar has a Settings row instead")
+        element("dialer.settings").tap()
+        XCTAssertTrue(app.switches["settings.dnd"].firstMatch.waitForExistence(timeout: 5), "Settings is open")
     }
 }
 

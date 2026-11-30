@@ -36,8 +36,8 @@ class AriaUITestCase: XCTestCase {
         return false
     }
 
-    /// The tab bar's buttons in order: Dialer, History, Contacts, Voicemail,
-    /// Settings.
+    /// The tab bar's buttons in order: Dialer, History, Contacts, Voicemail
+    /// (and Messages with an inbox). Settings is not a tab on iPhone.
     /// On an iPad at regular width the sections are the sidebar's rows
     /// instead (`sidebar.<section>`).
     func tab(_ index: Int) -> XCUIElement {

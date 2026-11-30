@@ -74,7 +74,7 @@ final class HoldForMeUITests: AriaUITestCase {
         app.terminate()
 
         launch("settings", extra: ["-FixtureNoHoldForMe"])
-        XCTAssertTrue(tab(4).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["settings.dnd"].firstMatch.waitForExistence(timeout: 5), "Settings is open")
         for _ in 0..<6 { app.swipeUp() }
         XCTAssertFalse(element("settings.holdForMeGreeting").exists, "hidden without the flag")
     }
