@@ -37,20 +37,25 @@ class AriaUITestCase: XCTestCase {
     }
 
     /// The tab bar's buttons in order: Dialer, History, Contacts, Voicemail
-    /// (and Messages with an inbox). Settings is not a tab on iPhone.
-    /// On an iPad at regular width the sections are the sidebar's rows
-    /// instead (`sidebar.<section>`).
-    func tab(_ index: Int) -> XCUIElement {
-        if isSidebarLayout { return element("sidebar.\(Self.sections[index])") }
+    /// and Messages (the fixture seat has an inbox unless launched with
+    /// `-FixtureNoInbox`). Settings is not a tab on iPhone. On an iPad at
+    /// regular width the sections are the sidebar's rows instead
+    /// (`sidebar.<section>`).
+    func tab(_ index: Int, hasInbox: Bool = true) -> XCUIElement {
+        if isSidebarLayout { return element("sidebar.\(Self.sections(hasInbox: hasInbox)[index])") }
         return app.tabBars.buttons.element(boundBy: index)
     }
 
-    static let sections = ["dialer", "history", "contacts", "voicemail", "settings"]
+    static func sections(hasInbox: Bool) -> [String] {
+        ["dialer", "history", "contacts", "voicemail"] + (hasInbox ? ["messages"] : []) + ["settings"]
+    }
 
     var isSidebarLayout: Bool { app.tabBars.count == 0 }
 
-    var sectionCount: Int {
-        isSidebarLayout ? Self.sections.count : app.tabBars.buttons.count
+    /// The sidebar's rows, or the tab bar's buttons.
+    func sectionCount(hasInbox: Bool = true) -> Int {
+        guard isSidebarLayout else { return app.tabBars.buttons.count }
+        return Self.sections(hasInbox: hasInbox).filter { element("sidebar.\($0)").exists }.count
     }
 
     /// Fails if SpringBoard is showing a permission alert: fixture mode must

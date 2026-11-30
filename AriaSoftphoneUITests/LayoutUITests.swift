@@ -71,6 +71,50 @@ final class LayoutUITests: AriaUITestCase {
         XCTAssertEqual(devices.count, 2, "the desk phone and the Mac: not this phone, not the offline iPad")
     }
 
+    /// Move to… never covers the call timer: a popover from the overflow at
+    /// regular width, a half-height sheet below the caller on an iPhone.
+    func testMoveToClearsTheCallTimer() {
+        launch("move-to")
+        XCTAssertTrue(element("moveTo.device").waitForExistence(timeout: 5))
+        let list = element("moveTo.list")
+        let timer = element("call.timer")
+        XCTAssertTrue(list.exists)
+        XCTAssertTrue(timer.exists, "the timer stays on screen")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "move-to"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertFalse(list.frame.intersects(timer.frame),
+                       "Move to… (\(list.frame)) covers the call timer (\(timer.frame))")
+    }
+
+    /// At regular width the voicemail beside the list starts at the top of
+    /// its pane, not halfway down it.
+    func testVoicemailDetailStartsAtTheTopOfItsPane() throws {
+        launch("voicemail-playing")
+        XCTAssertTrue(tab(0).waitForExistence(timeout: 5))
+        try XCTSkipUnless(isSidebarLayout, "the detail pane is beside the list at regular width only")
+        assertDetailAtTop(element("voicemail.detail.title"))
+    }
+
+    /// The same for the call beside the History list.
+    func testHistoryDetailStartsAtTheTopOfItsPane() throws {
+        launch("history")
+        XCTAssertTrue(tab(0).waitForExistence(timeout: 5))
+        try XCTSkipUnless(isSidebarLayout, "the detail pane is beside the list at regular width only")
+        assertDetailAtTop(element("history.detail.title"))
+    }
+
+    private func assertDetailAtTop(_ title: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(title.waitForExistence(timeout: 5), file: file, line: line)
+        let window = app.windows.firstMatch.frame
+        // The avatar and the title sit under the navigation title: well up
+        // the pane, not around its middle.
+        XCTAssertLessThan(title.frame.minY, window.minY + window.height * 0.3,
+                          "the detail starts at \(title.frame.minY) in a \(window.height) pt window",
+                          file: file, line: line)
+    }
+
     func testMessagesSceneListsTheInbox() {
         launch("messages")
         let rows = app.descendants(matching: .any).matching(identifier: "messages.conversation")

@@ -55,12 +55,12 @@ enum FixtureBootstrap {
         }
     }
 
-    /// Messaging scenes start with the inbox loaded, so the Messages tab is
+    /// A seat with an inbox starts with it loaded, so the Messages tab is
     /// there from the first frame; the thread scene opens its conversation
     /// as a notification tap would.
     @MainActor
     private static func installMessaging(scene: FixtureScene) {
-        guard scene.hasMessaging else { return }
+        guard FixtureMode.hasInbox else { return }
         // Anything newer than a day counts as unread.
         UserDefaults.standard.set(Date().addingTimeInterval(-86400).timeIntervalSince1970,
                                   forKey: MessageReadMarks.baselineKey)
@@ -175,13 +175,13 @@ final class FixtureActivityFacade: ActivityFacade {
 
 // MARK: - Messages
 
-/// Texting from memory: the fixture inbox in messaging scenes, none in the
-/// others (so they keep the five tabs). Sends land in the thread.
+/// Texting from memory: the fixture inbox in every signed-in scene, none
+/// with `-FixtureNoInbox`. Sends land in the thread.
 final class FixtureMessagingBackend: MessagingBackend {
     private let hasInbox: Bool
     private var sent: [String: [PbxApiClient.MessagingMessage]] = [:]
 
-    init(hasInbox: Bool = FixtureMode.scene?.hasMessaging ?? false) {
+    init(hasInbox: Bool = FixtureMode.hasInbox) {
         self.hasInbox = hasInbox
     }
 
