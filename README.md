@@ -29,7 +29,7 @@ Every Hold for me surface is hidden until the PBX offers it (`features` contains
 
 Alert pushes with `data.type == "hold_wait"` and `aps.category` `HOLD_WAIT` get a "Call again" action that redials `remote_number`; a plain tap opens the app to a banner with the same button. The category is always registered and does nothing unless a PBX that supports Hold for me sends such a push.
 
-For whoever signs the build: register the App ID `com.solutions5060.aria.holdactivity` (the Live Activity extension) and give it a provisioning profile. No App Group is needed.
+For whoever signs the build: register the App ID `com.solutions5060.aria.ios.holdactivity` (the Live Activity extension) and give it a provisioning profile. No App Group is needed.
 
 ## Requirements
 

@@ -1224,7 +1224,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios.tests;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.9;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1244,7 +1244,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.holdactivity;
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios.holdactivity;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1263,7 +1263,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios.uitests;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.9;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1281,7 +1281,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios.uitests;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.9;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1299,7 +1299,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios.tests;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.9;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1319,7 +1319,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.holdactivity;
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios.holdactivity;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1348,7 +1348,7 @@
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				OTHER_LDFLAGS = "-lc++ -lresolv -framework Accelerate";
-				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria;
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "AriaSoftphone/Bridge/AriaSoftphone-Bridging-Header.h";
@@ -1377,7 +1377,7 @@
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				OTHER_LDFLAGS = "-lc++ -lresolv -framework Accelerate";
-				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria;
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "AriaSoftphone/Bridge/AriaSoftphone-Bridging-Header.h";
