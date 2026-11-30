@@ -31,7 +31,7 @@ fi
 SIM="${SIM:-iPhone 18 Pro Max}"
 APPEARANCES="${APPEARANCES:-light dark}"
 SETTLE="${SETTLE:-3}"
-BUNDLE=com.solutions5060.aria
+BUNDLE=com.solutions5060.aria.ios
 APP="${APP:-$(dirname "$0")/../build/dd/Build/Products/Debug-iphonesimulator/AriaSoftphone.app}"
 
 number() {
