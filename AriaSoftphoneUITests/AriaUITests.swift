@@ -185,15 +185,17 @@ final class CallEncryptionUITests: AriaUITestCase {
         let notice = element("banner.warning")
         XCTAssertTrue(notice.waitForExistence(timeout: 5), "the call connected unencrypted: the notice shows")
 
+        // Once per call: dismissed, it does not come back by itself. Dismissed
+        // first, because the warning hides itself after 8 seconds and the
+        // checks below can take that long on a busy simulator.
+        notice.buttons.firstMatch.tap()
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 3))
+
         let capsule = element("call.notEncrypted")
         XCTAssertTrue(capsule.waitForExistence(timeout: 3))
         XCTAssertTrue(capsule.label.hasPrefix("Call not encrypted"), capsule.label)
         XCTAssertFalse(element("call.encrypted").exists, "never the encrypted look")
-
-        // Once per call: dismissed, it does not come back by itself.
-        notice.buttons.firstMatch.tap()
-        XCTAssertTrue(notice.waitForNonExistence(timeout: 3))
-        XCTAssertFalse(notice.waitForExistence(timeout: 3))
+        XCTAssertFalse(notice.exists, "the dismissed notice has not come back")
 
         // The capsule explains it again.
         capsule.tap()
