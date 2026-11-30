@@ -71,6 +71,19 @@ enum AppTab: Hashable {
     }
 }
 
+/// Opens Settings as a sheet: the iPhone has no Settings tab, so the
+/// dialer's gear calls this. `nil` where Settings is a sidebar row instead.
+private struct ShowAppSettingsKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var showAppSettings: (() -> Void)? {
+        get { self[ShowAppSettingsKey.self] }
+        set { self[ShowAppSettingsKey.self] = newValue }
+    }
+}
+
 /// The Liquid Glass tab bar shell, with the call screen over it.
 struct MainTabView: View {
     @EnvironmentObject var callManager: CallManager
@@ -83,6 +96,15 @@ struct MainTabView: View {
     /// sidebar; compact width (an iPhone, Slide Over, a narrow Split View)
     /// shows the tab bar.
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// Settings, as a sheet over the tab bar (compact width only).
+    @State private var showSettings = false
+
+    /// The tab bar's tabs. At most five: iOS moves a sixth under "More",
+    /// which gave the Messages thread two back buttons. Settings opens from
+    /// the dialer's gear instead; the iPad sidebar keeps it as a row.
+    static func tabBarTabs(hasInbox: Bool) -> [AppTab] {
+        [.dialer, .history, .contacts, .voicemail] + (hasInbox ? [.messages] : [])
+    }
 
     var body: some View {
         ZStack {
@@ -95,12 +117,23 @@ struct MainTabView: View {
                         SidebarShell(selection: $selectedTab)
                     } else {
                         tabs
+                            .environment(\.showAppSettings) { showSettings = true }
+                            .sheet(isPresented: $showSettings) { SettingsView() }
                     }
                 }
             }
             .background(AriaColor.background)
             .tint(AriaColor.primary)
             // A text notification was tapped: open its thread.
+            // Settings is not a tab at compact width: a request for it (a
+            // fixture scene, or a sidebar selection carried over when an iPad
+            // window narrows) opens the dialer with the Settings sheet.
+            .onChange(of: horizontalSizeClass, initial: true) { _, sizeClass in
+                if sizeClass != .regular, selectedTab == .settings {
+                    selectedTab = .dialer
+                    showSettings = true
+                }
+            }
             .onChange(of: messaging.pendingThread, initial: true) { _, pending in
                 guard pending != nil else { return }
                 // No inbox, no Messages tab: nothing to open.
@@ -122,31 +155,23 @@ struct MainTabView: View {
 
     private var tabs: some View {
         TabView(selection: $selectedTab) {
-            Tab(AppTab.dialer.title, systemImage: AppTab.dialer.systemImage, value: AppTab.dialer) {
-                AppTab.dialer.screen
-            }
-            Tab(AppTab.history.title, systemImage: AppTab.history.systemImage, value: AppTab.history) {
-                AppTab.history.screen
-            }
-            Tab(AppTab.contacts.title, systemImage: AppTab.contacts.systemImage, value: AppTab.contacts) {
-                AppTab.contacts.screen
-            }
-            Tab(AppTab.voicemail.title, systemImage: AppTab.voicemail.systemImage, value: AppTab.voicemail) {
-                AppTab.voicemail.screen
-            }
-            .badge(voicemail.unreadCount)
-            // Only a seat with a number to text from has the tab.
-            if messaging.hasInbox {
-                Tab(AppTab.messages.title, systemImage: AppTab.messages.systemImage, value: AppTab.messages) {
-                    AppTab.messages.screen
+            ForEach(Self.tabBarTabs(hasInbox: messaging.hasInbox), id: \.self) { tab in
+                Tab(tab.title, systemImage: tab.systemImage, value: tab) {
+                    tab.screen
                 }
-                .badge(messaging.unreadCount)
-            }
-            Tab(AppTab.settings.title, systemImage: AppTab.settings.systemImage, value: AppTab.settings) {
-                AppTab.settings.screen
+                .badge(badge(for: tab))
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+    }
+
+    /// Unread voicemail and texts; nothing on the other tabs.
+    private func badge(for tab: AppTab) -> Int {
+        switch tab {
+        case .voicemail: return voicemail.unreadCount
+        case .messages: return messaging.unreadCount
+        default: return 0
+        }
     }
 }
 

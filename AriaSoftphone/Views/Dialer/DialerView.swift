@@ -23,6 +23,7 @@ struct DialerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.showAppSettings) private var showAppSettings
 
     /// The height of what sits above the keys (status chip, number, match
     /// line), measured, so the keys can take the rest.
@@ -83,7 +84,22 @@ struct DialerView: View {
                 ) {
                     showConnection = true
                 }
-                HStack { HeaderMark(); Spacer() }
+                HStack {
+                    HeaderMark()
+                    Spacer()
+                    // iPhone: Settings is not a tab, so it opens from here.
+                    if let showAppSettings {
+                        Button(action: showAppSettings) {
+                            Image(systemName: "gearshape")
+                                .font(.title3)
+                                .foregroundStyle(AriaColor.primary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(Text("Settings"))
+                        .accessibilityIdentifier("dialer.settings")
+                    }
+                }
             }
             .padding(.top, Space.xs)
             .onGeometryChange(for: CGFloat.self) { $0.size.height + Space.xs } action: { chipHeight = $0 }
