@@ -103,35 +103,52 @@ struct CallElsewhereBanner: View {
     }
 }
 
-/// The in-call "Move to…" sheet: the user's other online devices.
+/// The in-call "Move to…" picker: the user's other online devices.
+///
+/// It opens over the call screen's moving gradient, so it is drawn opaque
+/// (the dark app background with a surface card, as every other list is) rather
+/// than as the system's translucent partial-height sheet, through which the
+/// devices read faintly and Hang-up shows. On an iPhone it is a half-height
+/// sheet; at regular width the call screen shows it as a popover from the
+/// overflow, clear of the caller and the timer.
 struct MoveToView: View {
     @ObservedObject private var moves = CallMoveModel.shared
     @Environment(\.dismiss) private var dismiss
     @State private var loaded = false
 
+    /// The popover's size at regular width: room for a few devices.
+    static let popoverWidth: CGFloat = 400
+    static let popoverHeight: CGFloat = 320
+
     var body: some View {
         NavigationStack {
-            List {
-                if moves.devices.isEmpty {
-                    Text(loaded ? LocalizedStringKey("No other devices are online.") : LocalizedStringKey("Looking for your devices…"))
-                        .foregroundStyle(AriaColor.onSurfaceVariant)
-                        .accessibilityIdentifier("moveTo.empty")
-                }
-                ForEach(moves.devices) { device in
-                    Button {
-                        Task {
-                            if await moves.moveOwnCall(to: device) { dismiss() }
-                        }
-                    } label: {
-                        Label(device.displayName, systemImage: "iphone.gen3.radiowaves.left.and.right")
+            ScrollView {
+                SectionCard {
+                    if moves.devices.isEmpty {
+                        Text(loaded ? LocalizedStringKey("No other devices are online.") : LocalizedStringKey("Looking for your devices…"))
+                            .ariaFont(.body)
+                            .foregroundStyle(AriaColor.onSurfaceVariant)
+                            .frame(maxWidth: .infinity, minHeight: ComponentSize.row, alignment: .leading)
+                            .accessibilityIdentifier("moveTo.empty")
                     }
-                    .disabled(moves.isBusy)
-                    .accessibilityIdentifier("moveTo.device")
+                    ForEach(Array(moves.devices.enumerated()), id: \.element.id) { index, device in
+                        if index > 0 { Divider() }
+                        row(device)
+                    }
                 }
                 if let message = moves.errorMessage {
-                    Text(message).foregroundStyle(AriaColor.error)
+                    Text(message)
+                        .ariaFont(.bodySmall)
+                        .foregroundStyle(AriaColor.error)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Space.m)
+                        .padding(.top, Space.xs)
                 }
             }
+            .contentMargins(.horizontal, Space.screenMargin, for: .scrollContent)
+            .contentMargins(.vertical, Space.m, for: .scrollContent)
+            .background(AriaColor.background)
+            .accessibilityIdentifier("moveTo.list")
             .navigationTitle("Move to…")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -144,7 +161,38 @@ struct MoveToView: View {
                 loaded = true
             }
         }
+        .frame(idealWidth: Self.popoverWidth, idealHeight: Self.popoverHeight)
         .presentationDetents([.medium])
+        .presentationBackground(AriaColor.background)
+        // Dark in both appearances, as the call screen and its keypad are,
+        // whether it opens as a sheet or as a popover.
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func row(_ device: UserDevice) -> some View {
+        Button {
+            Task {
+                if await moves.moveOwnCall(to: device) { dismiss() }
+            }
+        } label: {
+            HStack(spacing: Space.s) {
+                Image(systemName: "iphone.gen3.radiowaves.left.and.right")
+                    .font(.body)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .foregroundStyle(AriaColor.primary)
+                    .frame(width: ComponentSize.rowIcon)
+                    .accessibilityHidden(true)
+                Text(device.displayName)
+                    .ariaFont(.body)
+                    .foregroundStyle(AriaColor.onSurface)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: ComponentSize.row)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(moves.isBusy)
+        .accessibilityIdentifier("moveTo.device")
     }
 }
 
