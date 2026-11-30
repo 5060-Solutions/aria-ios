@@ -333,6 +333,7 @@ private struct VoicemailDetail: View {
                         .foregroundStyle(AriaColor.onSurface)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("voicemail.detail.title")
                     VStack(spacing: Space.hairline) {
                         if let subtitle = caller.subtitle {
                             Text(subtitle)
@@ -372,7 +373,9 @@ private struct VoicemailDetail: View {
             .frame(maxWidth: ListDetailLayout.detailMaxWidth)
             .frame(maxWidth: .infinity)
         }
-        .defaultScrollAnchor(.center, for: .alignment)
+        // Top-aligned, as History's is: the caller sits under the title,
+        // not halfway down an empty pane.
+        .defaultScrollAnchor(ListDetailLayout.detailAnchor, for: .alignment)
         .background(AriaColor.background)
     }
 }
