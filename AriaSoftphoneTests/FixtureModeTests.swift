@@ -150,8 +150,22 @@ final class FixtureModeTests: XCTestCase {
 
     // MARK: Messages
 
-    func testOnlyMessagingScenesHaveAnInbox() {
-        XCTAssertEqual(FixtureScene.allCases.filter(\.hasMessaging), [.messages, .messagesThread])
+    /// The real app shows Messages whenever the account has an inbox, so the
+    /// fixture seat has one in every signed-in scene: the tab bar and the
+    /// sidebar do not change from one scene to the next.
+    func testEverySignedInSceneHasAnInbox() {
+        XCTAssertEqual(FixtureScene.allCases.filter { !$0.hasMessaging }, [.onboarding])
+        for scene in FixtureScene.allCases where scene.isSignedIn {
+            XCTAssertTrue(FixtureMode.hasInbox(scene: scene, arguments: ["-UITestMode"]), "\(scene)")
+        }
+        XCTAssertFalse(FixtureMode.hasInbox(scene: .onboarding, arguments: ["-UITestMode"]))
+    }
+
+    func testNoInboxArgumentTakesTheInboxAway() {
+        for scene in FixtureScene.allCases {
+            XCTAssertFalse(FixtureMode.hasInbox(scene: scene, arguments: ["-UITestMode", FixtureMode.noInboxArgument]),
+                           "\(scene)")
+        }
     }
 
     @MainActor
@@ -173,11 +187,11 @@ final class FixtureModeTests: XCTestCase {
     }
 
     @MainActor
-    func testOtherScenesHaveNoInbox() async {
+    func testSeatWithoutAnInboxHasNoMessages() async {
         let service = MessagingService(backend: FixtureMessagingBackend(hasInbox: false),
                                        readMarks: MessageReadMarks(defaults: UserDefaults(suiteName: "fixture-msg-\(UUID())")!))
         await service.refresh()
-        XCTAssertFalse(service.hasInbox, "no Messages tab outside the messaging scenes")
+        XCTAssertFalse(service.hasInbox, "no Messages tab with -FixtureNoInbox")
     }
 
     // MARK: Call move

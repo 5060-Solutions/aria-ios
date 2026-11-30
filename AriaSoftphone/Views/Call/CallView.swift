@@ -94,9 +94,6 @@ struct CallView: View {
                 AddCallView()
                     .environmentObject(callManager)
             }
-            .sheet(isPresented: $showMoveTo) {
-                MoveToView()
-            }
             .sheet(item: $holdForMeCall) { call in
                 HoldForMeSheet(call: call)
             }
@@ -430,6 +427,11 @@ struct CallView: View {
         }
         .accessibilityLabel(Text("More call actions"))
         .accessibilityIdentifier("call.more")
+        // A popover from the overflow at regular width, so it stays clear of
+        // the caller and the timer; a half-height sheet on an iPhone.
+        .popover(isPresented: $showMoveTo, arrowEdge: .top) {
+            MoveToView()
+        }
     }
 
     // MARK: Caller
@@ -483,6 +485,7 @@ struct CallView: View {
                         .foregroundStyle(.white)
                         .contentTransition(reduceMotion ? .identity : .numericText())
                         .accessibilityLabel(Text("Call time"))
+                        .accessibilityIdentifier("call.timer")
                         .accessibilityValue(Text(Duration.seconds(Int(shown.duration))
                             .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))))
                 }

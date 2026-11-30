@@ -61,14 +61,30 @@ final class NavigationUITests: AriaUITestCase {
     func testEveryTabOpens() {
         launch("dialer")
         XCTAssertTrue(element("dialKey.5").waitForExistence(timeout: 5))
-        // The iPhone tab bar has four tabs without an inbox (Settings opens
-        // from the dialer's gear); the iPad sidebar keeps all five sections.
-        XCTAssertEqual(sectionCount, isSidebarLayout ? 5 : 4)
-        for index in (isSidebarLayout ? [1, 2, 3, 4, 0] : [1, 2, 3, 0]) {
+        // The fixture seat texts, so Messages is a tab: five on the iPhone
+        // tab bar (Settings opens from the dialer's gear), six sidebar rows
+        // on an iPad.
+        XCTAssertTrue(tab(4).waitForExistence(timeout: 5), "Messages is there from the first frame")
+        XCTAssertEqual(sectionCount(), isSidebarLayout ? 6 : 5)
+        for index in (isSidebarLayout ? [1, 2, 3, 4, 5, 0] : [1, 2, 3, 4, 0]) {
             tab(index).tap()
             XCTAssertTrue(tab(index).isSelected || isSidebarLayout, "tab \(index) is selected")
         }
         XCTAssertTrue(element("dialKey.5").waitForExistence(timeout: 2), "back on the dialer")
+        assertNoSystemAlert()
+    }
+
+    /// A seat with no number to text from has no Messages: four tabs on the
+    /// iPhone, five sidebar rows on an iPad.
+    func testSeatWithoutAnInboxHasNoMessagesTab() {
+        launch("dialer", extra: ["-FixtureNoInbox"])
+        XCTAssertTrue(element("dialKey.5").waitForExistence(timeout: 5))
+        XCTAssertEqual(sectionCount(hasInbox: false), isSidebarLayout ? 5 : 4)
+        XCTAssertFalse(element("sidebar.messages").exists)
+        for index in (isSidebarLayout ? [1, 2, 3, 4, 0] : [1, 2, 3, 0]) {
+            tab(index, hasInbox: false).tap()
+            XCTAssertTrue(tab(index, hasInbox: false).isSelected || isSidebarLayout, "tab \(index) is selected")
+        }
         assertNoSystemAlert()
     }
 

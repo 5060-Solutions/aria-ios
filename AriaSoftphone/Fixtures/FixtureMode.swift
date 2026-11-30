@@ -11,6 +11,8 @@ import Foundation
 ///                                  scanner (review shots of its overlay)
 ///     -FixtureReconnecting         the core is recovering after a network
 ///                                  change (the amber "Reconnecting…" chip)
+///     -FixtureNoInbox              the seat has no number to text from, so
+///                                  there is no Messages tab
 ///
 /// DEBUG builds only: in Release `isActive` is always false and the fixture
 /// data is not compiled in. The data lives in `FixtureData`, the stand-in
@@ -23,6 +25,24 @@ enum FixtureMode {
     static let reconnectingArgument = "-FixtureReconnecting"
     /// Turns the Hold for me flag off; fixtures offer it otherwise.
     static let noHoldForMeArgument = "-FixtureNoHoldForMe"
+    /// Takes the seat's texting number away; fixtures have one otherwise.
+    static let noInboxArgument = "-FixtureNoInbox"
+
+    /// Whether the fixture seat has a messaging inbox, and so a Messages tab
+    /// (DEBUG only). Every signed-in scene has one, as a texting seat does,
+    /// so the tab bar and sidebar are the same in every scene.
+    static var hasInbox: Bool {
+        #if DEBUG
+        return isActive && hasInbox(scene: launch.scene, arguments: ProcessInfo.processInfo.arguments)
+        #else
+        return false
+        #endif
+    }
+
+    /// `hasInbox` for a scene and launch arguments. Separate so it can be tested.
+    static func hasInbox(scene: FixtureScene, arguments: [String]) -> Bool {
+        scene.hasMessaging && !arguments.contains(noInboxArgument)
+    }
 
     /// Whether the fixture's `/me` offers Hold for me (DEBUG only).
     static var offersHoldForMe: Bool {
@@ -106,8 +126,7 @@ enum FixtureScene: String, CaseIterable {
     case settings
     case forwarding
     case connectionSheet = "connection-sheet"
-    /// Messages: an inbox's conversations. Only messaging scenes give the
-    /// seat an inbox, so the others keep the five tabs.
+    /// Messages: an inbox's conversations.
     case messages
     /// Messages: one conversation's thread, opened from the inbox.
     case messagesThread = "messages-thread"
@@ -138,6 +157,8 @@ enum FixtureScene: String, CaseIterable {
     /// Whether the scene needs a signed-in account (all but onboarding).
     var isSignedIn: Bool { self != .onboarding }
 
-    /// Whether the seat has a number to text from (and so a Messages tab).
-    var hasMessaging: Bool { self == .messages || self == .messagesThread }
+    /// Whether the seat has a number to text from (and so a Messages tab):
+    /// every signed-in scene, as the real app shows Messages whenever the
+    /// account has an inbox. `-FixtureNoInbox` takes it away.
+    var hasMessaging: Bool { isSignedIn }
 }

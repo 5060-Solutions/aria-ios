@@ -329,6 +329,7 @@ struct CallDetailView: View {
                         .foregroundStyle(AriaColor.onSurface)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("history.detail.title")
                     if record.remoteName != nil {
                         Text(DialFormatter.format(record.remoteUri, country: defaultCountry.country))
                             .ariaFont(.bodySmall)
@@ -364,7 +365,7 @@ struct CallDetailView: View {
             .frame(maxWidth: centersContent ? ListDetailLayout.detailMaxWidth : nil)
             .frame(maxWidth: .infinity)
         }
-        .defaultScrollAnchor(centersContent ? .center : nil, for: .alignment)
+        .defaultScrollAnchor(centersContent ? ListDetailLayout.detailAnchor : nil, for: .alignment)
         .background(AriaColor.background)
     }
 }

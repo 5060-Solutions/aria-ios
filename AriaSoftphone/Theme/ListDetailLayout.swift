@@ -14,6 +14,10 @@ enum ListDetailLayout {
     static let maxListWidth: CGFloat = 440
     /// The widest the detail's content grows, centred in its pane.
     static let detailMaxWidth: CGFloat = 560
+    /// Where the detail's content sits in its pane when it is shorter than
+    /// the pane: at the top, under the title, as Mail and Phone do. Centred,
+    /// it started halfway down a tall iPad pane with nothing above it.
+    static let detailAnchor: UnitPoint = .top
 
     /// Whether a pane `width` wide, in `sizeClass`, shows list and detail
     /// side by side.

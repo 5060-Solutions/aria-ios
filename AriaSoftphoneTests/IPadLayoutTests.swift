@@ -112,6 +112,11 @@ final class IPadLayoutTests: XCTestCase {
         }
     }
 
+    func testDetailContentStartsAtTheTopOfItsPane() {
+        // Centred, a short detail started halfway down a tall iPad pane.
+        XCTAssertEqual(ListDetailLayout.detailAnchor, .top)
+    }
+
     func testDetailShowsTheChosenItemElseTheNewest() {
         XCTAssertEqual(ListDetailLayout.selection(keeping: nil, in: ["new", "old"]), "new")
         XCTAssertEqual(ListDetailLayout.selection(keeping: "old", in: ["new", "old"]), "old")
