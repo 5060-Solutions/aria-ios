@@ -168,6 +168,9 @@ struct BleReportPolicy {
     private var hasNewToken = false
     private var awaitingFresh = false
     private var hasFreshResults = false
+    /// What the report in flight carried, so a failure can put it back.
+    private var inFlightNewToken = false
+    private var inFlightFresh = false
 
     mutating func noteSighting(isNew: Bool) {
         if isNew { hasNewToken = true }
@@ -202,14 +205,34 @@ struct BleReportPolicy {
 
     mutating func didReport(at now: TimeInterval) {
         lastReportAt = now
+        inFlightNewToken = hasNewToken
+        inFlightFresh = hasFreshResults
         hasNewToken = false
         hasFreshResults = false
+    }
+
+    /// The report that was just sent failed or was refused (a 429): what it
+    /// carried is pending again, so a new token is not lost. The 10 s floor
+    /// still counts from that attempt.
+    mutating func reportFailed() {
+        hasNewToken = hasNewToken || inFlightNewToken
+        hasFreshResults = hasFreshResults || inFlightFresh
+        inFlightNewToken = false
+        inFlightFresh = false
     }
 
     mutating func reset() { self = BleReportPolicy() }
 }
 
 // MARK: - The radio
+
+/// The system's Bluetooth permission for this app, as far as the person can
+/// act on it.
+enum BlePermission: Equatable {
+    case allowed
+    /// Denied or restricted: only the iOS Settings app can change it.
+    case denied
+}
 
 /// What a scan result carries, as far as the contract reads it.
 struct BleAdvertisement {
@@ -226,6 +249,8 @@ protocol BleCentral: AnyObject {
     /// The system relaunched the app to deliver a scan result
     /// (state restoration), or the radio came on; the scan is running.
     var onWake: (() -> Void)? { get set }
+    /// The system's permission for Bluetooth became known or changed.
+    var onPermission: ((BlePermission) -> Void)? { get set }
     /// Scans for the contract's service UUID, nothing else.
     func startScan(allowDuplicates: Bool)
     func stopScan()
@@ -246,6 +271,8 @@ final class BleScanner {
     /// Called with what to put in `ble_seen`, never more than 32 entries and
     /// never more often than once per 10 s.
     var onReport: (([BleSighting]) -> Void)?
+    /// The system's Bluetooth permission became known or changed.
+    var onPermission: ((BlePermission) -> Void)?
 
     static let callRestartInterval: TimeInterval = 30
 
@@ -285,6 +312,7 @@ final class BleScanner {
             let created = makeCentral()
             created.onAdvertisement = { [weak self] in self?.heard($0) }
             created.onWake = { [weak self] in self?.wake() }
+            created.onPermission = { [weak self] in self?.onPermission?($0) }
             central = created
         }
         if !wasRunning || changed { restartScan() }
@@ -300,6 +328,12 @@ final class BleScanner {
         central?.stopScan()
         buffer.clear()
         policy.reset()
+    }
+
+    /// The report `onReport` was given did not get through (an error or a
+    /// 429): what it carried is sent again with the next sighting or wake.
+    func reportFailed() {
+        policy.reportFailed()
     }
 
     /// A wake (a restoration, the radio coming on, the app opening): the
@@ -388,6 +422,7 @@ final class CoreBluetoothCentral: NSObject, BleCentral, CBCentralManagerDelegate
 
     var onAdvertisement: ((BleAdvertisement) -> Void)?
     var onWake: (() -> Void)?
+    var onPermission: ((BlePermission) -> Void)?
 
     private var manager: CBCentralManager?
     private var wantsScan = false
@@ -422,6 +457,11 @@ final class CoreBluetoothCentral: NSObject, BleCentral, CBCentralManagerDelegate
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        switch CBManager.authorization {
+        case .denied, .restricted: onPermission?(.denied)
+        case .allowedAlways: onPermission?(.allowed)
+        default: break
+        }
         guard central.state == .poweredOn, wantsScan else { return }
         scanIfPossible()
     }

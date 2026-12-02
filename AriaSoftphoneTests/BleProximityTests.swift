@@ -11,6 +11,7 @@ import Combine
 final class FakeBleCentral: BleCentral {
     var onAdvertisement: ((BleAdvertisement) -> Void)?
     var onWake: (() -> Void)?
+    var onPermission: ((BlePermission) -> Void)?
     private(set) var scans: [Bool] = []
     private(set) var stops = 0
     private(set) var isScanning = false
@@ -232,6 +233,36 @@ final class BleReportPolicyTests: XCTestCase {
     }
 }
 
+final class BleReportFailureTests: XCTestCase {
+    func testAFailedReportKeepsTheNewTokenFlagSoItIsSentAgain() {
+        var policy = BleReportPolicy()
+        policy.noteSighting(isNew: true)
+        policy.didReport(at: 100)
+        XCTAssertFalse(policy.isDue(now: 111, mode: .foreground), "sent, nothing pending")
+        policy.reportFailed()
+        XCTAssertFalse(policy.isDue(now: 105, mode: .foreground), "the 10 second floor still holds")
+        XCTAssertTrue(policy.isDue(now: 111, mode: .background), "a lost new-token report is due again")
+    }
+
+    func testAFailedReportKeepsTheFreshBatchFlag() {
+        var policy = BleReportPolicy()
+        policy.noteRestart()
+        policy.noteSighting(isNew: false)
+        policy.didReport(at: 100)
+        policy.reportFailed()
+        XCTAssertTrue(policy.isDue(now: 111, mode: .call))
+    }
+
+    func testASuccessfulReportIsNotRestoredByALaterFailureCall() {
+        var policy = BleReportPolicy()
+        policy.noteSighting(isNew: true)
+        policy.didReport(at: 100)
+        policy.reportFailed()
+        policy.didReport(at: 111)
+        XCTAssertFalse(policy.isDue(now: 125, mode: .background))
+    }
+}
+
 final class BleScannerTests: XCTestCase {
     private let a = "00112233445566778899aabb"
     private let b = "ffeeddccbbaa998877665544"
@@ -365,6 +396,18 @@ final class BleScannerTests: XCTestCase {
         XCTAssertEqual(time.pendingTimers, 0)
     }
 
+    func testAFailedReportIsSentAgainWithTheNextSighting() {
+        let (scanner, central, time, reports) = make()
+        scanner.start(mode: .background)
+        let token = "00112233445566778899aabb"
+        central.hear(token: token)
+        XCTAssertEqual(reports.all.count, 1)
+        scanner.reportFailed()
+        time.advance(10)
+        central.hear(token: token)
+        XCTAssertEqual(reports.all.count, 2, "the new-token report was lost, so it goes again")
+    }
+
     func testTheBackgroundScanIsOneFilteredScanThatAWakeRestarts() {
         let (scanner, central, _, reports) = make()
         scanner.start(mode: .background)
@@ -419,10 +462,19 @@ final class BleGatingTests: XCTestCase {
     private final class Backend: ProximityBackend {
         var stored = CallHandoffSettings(suggestNearby: true, autoMoveOnLeave: false, ble: false)
         var reports: [(hash: String?, seen: [BleSighting])] = []
-        func settings() async throws -> CallHandoffSettings { stored }
+        /// What a report that carries sightings answers; throws to fail it.
+        var outcome: () throws -> ProximityReportResult = { ProximityReportResult(bleIgnored: 0) }
+        var settingsError: Error?
+        var settingsCalls = 0
+        func settings() async throws -> CallHandoffSettings {
+            settingsCalls += 1
+            if let settingsError { throw settingsError }
+            return stored
+        }
         func saveSettings(_ settings: CallHandoffSettings) async throws -> CallHandoffSettings { stored = settings; return settings }
-        func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws {
+        func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws -> ProximityReportResult {
             reports.append((networkHash, bleSeen))
+            return bleSeen.isEmpty ? ProximityReportResult(bleIgnored: 0) : try outcome()
         }
         func reportContext(sipInstance: String, event: String) async throws -> ContextResult {
             ContextResult(action: "none", callId: nil, moveId: nil)
@@ -515,6 +567,7 @@ final class BleGatingTests: XCTestCase {
         let f = make(optedIn: true)
         await f.proximity.becameActive()
         f.proximity.resignedActive()
+        f.proximity.enteredBackground()
         XCTAssertTrue(f.proximity.ble.isRunning)
         XCTAssertEqual(f.proximity.ble.mode, .background)
         XCTAssertEqual(f.central.scans, [true, false])
@@ -526,6 +579,7 @@ final class BleGatingTests: XCTestCase {
         f.proximity.observeCalls(calls.eraseToAnyPublisher())
         await f.proximity.becameActive()
         f.proximity.resignedActive()
+        f.proximity.enteredBackground()
         calls.send(true)
         XCTAssertEqual(f.proximity.ble.mode, .call)
         calls.send(false)
@@ -565,5 +619,142 @@ final class BleGatingTests: XCTestCase {
         f.central.hear(token: "00112233445566778899aabb")
         try? await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertTrue(f.backend.reports.allSatisfy { $0.seen.isEmpty })
+    }
+
+    // MARK: Foreground and background
+
+    func testATransientInactiveStaysInTheForeground() async {
+        // The Bluetooth permission alert, Control Center, the notification
+        // shade and banners resign the active state without backgrounding.
+        let f = make(optedIn: true)
+        await f.proximity.becameActive()
+        f.proximity.resignedActive()
+        XCTAssertEqual(f.proximity.ble.mode, .foreground)
+        await f.proximity.becameActive()
+        XCTAssertEqual(f.proximity.ble.mode, .foreground)
+        XCTAssertEqual(f.central.scans, [true], "no restart for a moment of inactivity")
+    }
+
+    func testOnlyTrulyEnteringTheBackgroundChangesTheMode() async {
+        let f = make(optedIn: true)
+        await f.proximity.becameActive()
+        f.proximity.resignedActive()
+        f.proximity.enteredBackground()
+        XCTAssertEqual(f.proximity.ble.mode, .background)
+        f.proximity.enteredForeground()
+        XCTAssertEqual(f.proximity.ble.mode, .foreground)
+        XCTAssertEqual(f.central.scans, [true, false, true])
+    }
+
+    func testBackgroundWithACallIsCallMode() async {
+        let f = make(optedIn: true)
+        let calls = PassthroughSubject<Bool, Never>()
+        f.proximity.observeCalls(calls.eraseToAnyPublisher())
+        await f.proximity.becameActive()
+        calls.send(true)
+        f.proximity.resignedActive()
+        XCTAssertEqual(f.proximity.ble.mode, .foreground)
+        f.proximity.enteredBackground()
+        XCTAssertEqual(f.proximity.ble.mode, .call)
+    }
+
+    // MARK: The PBX's answer
+
+    private func httpError(_ code: Int) -> PbxApiClient.ApiError {
+        .httpError(statusCode: code, message: "")
+    }
+
+    func testA403ToAReportStopsScanningAndClearsTheStoredChoice() async {
+        let f = make(optedIn: true)
+        await f.proximity.becameActive()
+        XCTAssertTrue(f.defaults.bool(forKey: Proximity.optInKey))
+        f.backend.outcome = { throw self.httpError(403) }
+        f.central.hear(token: "00112233445566778899aabb")
+        await settle { !f.proximity.ble.isRunning }
+        XCTAssertFalse(f.proximity.ble.isRunning)
+        XCTAssertFalse(f.central.isScanning)
+        XCTAssertFalse(f.defaults.bool(forKey: Proximity.optInKey))
+        XCTAssertEqual(f.proximity.settings?.ble, false)
+    }
+
+    func testEverySightingIgnoredAsksTheServerAndStopsWhenItIsOptedOut() async {
+        let f = make(optedIn: true)
+        await f.proximity.becameActive()
+        f.backend.stored.ble = false
+        f.backend.outcome = { ProximityReportResult(bleIgnored: 1) }
+        f.central.hear(token: "00112233445566778899aabb")
+        await settle { !f.proximity.ble.isRunning }
+        XCTAssertFalse(f.proximity.ble.isRunning)
+        XCTAssertFalse(f.defaults.bool(forKey: Proximity.optInKey))
+    }
+
+    func testIgnoredSightingsWhileStillOptedInKeepScanning() async {
+        let f = make(optedIn: true)
+        await f.proximity.becameActive()
+        let before = f.backend.settingsCalls
+        f.backend.outcome = { ProximityReportResult(bleIgnored: 1) }
+        f.central.hear(token: "00112233445566778899aabb")
+        await settle { f.backend.settingsCalls > before }
+        XCTAssertTrue(f.proximity.ble.isRunning, "an old or own token is ignored too; only the setting decides")
+        XCTAssertEqual(f.proximity.settings?.ble, true)
+    }
+
+    func testALaunchChecksTheServerAndStopsWhenThePersonTurnedItOffElsewhere() async {
+        let defaults = UserDefaults(suiteName: "BleGatingTests.off.\(UUID().uuidString)")!
+        defaults.set(true, forKey: Proximity.optInKey)
+        let f = make(defaults: defaults)
+        f.proximity.launched()
+        XCTAssertTrue(f.proximity.ble.isRunning, "it starts from the stored choice at once")
+        await settle { !f.proximity.ble.isRunning }
+        XCTAssertFalse(f.proximity.ble.isRunning)
+        XCTAssertFalse(f.central.isScanning)
+        XCTAssertFalse(defaults.bool(forKey: Proximity.optInKey))
+    }
+
+    func testALaunchKeepsScanningWhenTheServerCannotBeReached() async {
+        let defaults = UserDefaults(suiteName: "BleGatingTests.offline.\(UUID().uuidString)")!
+        defaults.set(true, forKey: Proximity.optInKey)
+        let f = make(defaults: defaults)
+        f.backend.settingsError = httpError(503)
+        f.proximity.launched()
+        await settle { f.backend.settingsCalls > 0 }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(f.proximity.ble.isRunning)
+        XCTAssertTrue(defaults.bool(forKey: Proximity.optInKey))
+    }
+
+    // MARK: Failures keep what is pending
+
+    func testAReportThatFailsOr429sIsSentAgainAtTheNextOpportunity() async {
+        for code in [429, 500] {
+            let f = make(optedIn: true)
+            await f.proximity.becameActive()
+            let token = "00112233445566778899aabb"
+            f.backend.outcome = { throw self.httpError(code) }
+            f.central.hear(token: token)
+            await settle { f.backend.reports.contains { !$0.seen.isEmpty } }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            XCTAssertTrue(f.proximity.ble.isRunning, "\(code) does not stop the scan")
+            f.backend.outcome = { ProximityReportResult(bleIgnored: 0) }
+            f.time.advance(10)
+            f.central.hear(token: token)
+            await settle { f.backend.reports.filter { !$0.seen.isEmpty }.count == 2 }
+            XCTAssertEqual(f.backend.reports.filter { !$0.seen.isEmpty }.count, 2, "\(code): the lost report is retried")
+        }
+    }
+
+    // MARK: System permission
+
+    func testADeniedBluetoothPermissionIsShownAndClearsWhenAllowed() async {
+        let f = make(optedIn: true)
+        await f.proximity.becameActive()
+        XCTAssertFalse(f.proximity.bluetoothDenied)
+        f.central.onPermission?(.denied)
+        XCTAssertTrue(f.proximity.bluetoothDenied)
+        f.central.onPermission?(.allowed)
+        XCTAssertFalse(f.proximity.bluetoothDenied)
+        f.central.onPermission?(.denied)
+        await f.proximity.update { $0.ble = false }
+        XCTAssertFalse(f.proximity.bluetoothDenied, "off means nothing to warn about")
     }
 }

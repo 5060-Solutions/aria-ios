@@ -187,11 +187,18 @@ enum ProximityEvent: Equatable {
 
 // MARK: - Backend
 
+/// What the PBX answered to a report.
+struct ProximityReportResult: Equatable {
+    /// How many `ble_seen` entries counted for nothing. All of them is what
+    /// a device the person opted out of gets, among other reasons.
+    var bleIgnored: Int
+}
+
 protocol ProximityBackend {
     func settings() async throws -> CallHandoffSettings
     func saveSettings(_ settings: CallHandoffSettings) async throws -> CallHandoffSettings
     /// Report where this phone is: its network hash, and the tokens it heard.
-    func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws
+    func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws -> ProximityReportResult
     /// Report a context event (`left_network`).
     func reportContext(sipInstance: String, event: String) async throws -> ContextResult
 }
@@ -212,7 +219,7 @@ struct LiveProximityBackend: ProximityBackend {
         try await withClient { try await $0.setCallHandoffSettings(jwt: $1, settings) }
     }
 
-    func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws {
+    func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws -> ProximityReportResult {
         try await withClient {
             try await $0.postProximity(jwt: $1, sipInstance: sipInstance, networkHash: networkHash, bleSeen: bleSeen)
         }
@@ -234,6 +241,11 @@ final class Proximity: ObservableObject {
     /// A call the server suggests continuing here.
     @Published var suggestion: UserCall?
     @Published var errorMessage: String?
+    /// What the system last said about the Bluetooth permission.
+    @Published private var systemDenied = false
+    /// The system's Bluetooth permission is denied (only the iOS Settings
+    /// app can change it) while the person has Bluetooth on here.
+    var bluetoothDenied: Bool { systemDenied && optedIn }
 
     private let backend: ProximityBackend
     private let moves: CallMoveModel
@@ -280,6 +292,9 @@ final class Proximity: ObservableObject {
         ble.onReport = { [weak self] seen in
             Task { @MainActor in await self?.reportBleSeen(seen) }
         }
+        ble.onPermission = { [weak self] permission in
+            MainActor.assumeIsolated { self?.systemDenied = permission == .denied }
+        }
     }
 
     /// Follow whether a call is up on this phone (a call keeps the app
@@ -308,12 +323,26 @@ final class Proximity: ObservableObject {
         }
     }
 
+    /// The app stopped being active. That also happens for a moment for the
+    /// Bluetooth permission alert, Control Center, the notification shade and
+    /// banners, so the scan's mode is left alone; `enteredBackground` is the
+    /// real thing.
     func resignedActive() {
         reportTimer?.invalidate()
         reportTimer = nil
-        // Bluetooth keeps listening, with the background rules: the scan is
-        // restarted on a wake, and a call keeps it going.
+    }
+
+    /// The app really went to the background (scene phase `.background`):
+    /// Bluetooth keeps listening with the background rules, the scan is
+    /// restarted on a wake, and a call keeps it going.
+    func enteredBackground() {
         isForeground = false
+        applyBleMode()
+    }
+
+    /// The app is back in front of the person.
+    func enteredForeground() {
+        isForeground = true
         applyBleMode()
     }
 
@@ -323,6 +352,20 @@ final class Proximity: ObservableObject {
     func launched() {
         guard storedOptIn, moves.isSignedIn(), moves.ownSipInstance() != nil else { return }
         ble.start(mode: bleMode)
+        // Scanning from the stored choice is a guess about what the person
+        // wants now; the PBX answers, and an opt-out elsewhere ends the scan.
+        Task { @MainActor in
+            await runInBackgroundTask { [weak self] in await self?.checkServerSetting() }
+        }
+    }
+
+    /// Asks the PBX for the setting and applies it (stops the scan when it
+    /// is off). An unreachable PBX changes nothing: the first report's
+    /// answer decides then.
+    private func checkServerSetting() async {
+        guard moves.isSignedIn(), let loaded = try? await backend.settings() else { return }
+        settings = loaded
+        await updateBle()
     }
 
     func reset() {
@@ -334,6 +377,7 @@ final class Proximity: ObservableObject {
         reportTimer = nil
         storedOptIn = false
         ble.stop()
+        systemDenied = false
     }
 
     // MARK: Settings
@@ -372,7 +416,7 @@ final class Proximity: ObservableObject {
         guard await moves.ownRegistration() != nil, let instance = moves.ownSipInstance() else { return }
         hasReportedOnce = true
         lastHash = hash
-        try? await backend.reportProximity(sipInstance: instance, networkHash: hash, bleSeen: [])
+        _ = try? await backend.reportProximity(sipInstance: instance, networkHash: hash, bleSeen: [])
     }
 
     /// A path change. When this phone left the network it was on while
@@ -466,14 +510,36 @@ final class Proximity: ObservableObject {
         ble.start(mode: bleMode)
     }
 
-    /// Sends what was heard, in the same request as the network hash. A 429
-    /// (a second report inside 10 s) drops it whole; the scanner's policy
-    /// keeps that from happening and the next report carries the rest.
+    /// The person turned Bluetooth off somewhere else (the PBX said 403):
+    /// stop at once and forget the stored choice.
+    private func turnedOffElsewhere() {
+        storedOptIn = false
+        if var current = settings {
+            current.ble = false
+            settings = current
+        }
+        ble.stop()
+    }
+
+    /// Sends what was heard, in the same request as the network hash, and
+    /// honors the answer: a 403 stops scanning; every entry ignored makes
+    /// us ask for the setting (the PBX answers 200 with all of them ignored
+    /// when the person opted out, and for other reasons too, so only the
+    /// setting decides). An error or a 429 (a second report inside 10 s,
+    /// refused whole) puts what the report carried back to be sent again.
     private func reportBleSeen(_ seen: [BleSighting]) async {
         guard !seen.isEmpty, optedIn, moves.isSignedIn(), let instance = moves.ownSipInstance() else { return }
         let hash = lastHash
-        await runInBackgroundTask { [backend] in
-            try? await backend.reportProximity(sipInstance: instance, networkHash: hash, bleSeen: seen)
+        await runInBackgroundTask { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await self.backend.reportProximity(sipInstance: instance, networkHash: hash, bleSeen: seen)
+                if result.bleIgnored >= seen.count { await self.checkServerSetting() }
+            } catch PbxApiClient.ApiError.httpError(statusCode: 403, _) {
+                self.turnedOffElsewhere()
+            } catch {
+                self.ble.reportFailed()
+            }
         }
     }
 }

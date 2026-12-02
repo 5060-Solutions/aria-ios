@@ -96,16 +96,34 @@ final class ProximityTests: XCTestCase {
 
     // MARK: Routes
 
+    func testTheReportAnswerCarriesTheIgnoredCount() async throws {
+        let client = PbxApiClient(baseUrl: "https://api.example.com", session: StubURLProtocol.session())
+        StubURLProtocol.reset()
+        StubURLProtocol.respond(200, #"{"nearby":["r1"],"ble_ignored":3}"#)
+        let seen = [BleSighting(token: String(repeating: "a", count: 24), ageSecs: 1, rssi: nil)]
+        var result = try await client.postProximity(jwt: "j", sipInstance: "urn:uuid:1", networkHash: nil, bleSeen: seen)
+        XCTAssertEqual(result.bleIgnored, 3)
+        StubURLProtocol.reset()
+        StubURLProtocol.respond(200, "{}")
+        result = try await client.postProximity(jwt: "j", sipInstance: "urn:uuid:1", networkHash: nil, bleSeen: seen)
+        XCTAssertEqual(result.bleIgnored, 0, "an answer without the count says nothing was ignored")
+        StubURLProtocol.reset()
+        StubURLProtocol.respond(200, "")
+        result = try await client.postProximity(jwt: "j", sipInstance: "urn:uuid:1", networkHash: "h", bleSeen: [])
+        XCTAssertEqual(result.bleIgnored, 0)
+    }
+
     func testTheRoutesNameThisPhoneByItsSipInstance() async throws {
         let urn = "urn:uuid:1234"
         let client = PbxApiClient(baseUrl: "https://api.example.com", session: StubURLProtocol.session())
 
         StubURLProtocol.reset()
         StubURLProtocol.respond(200, #"{"nearby":[]}"#)
-        try await client.postProximity(
+        let reported = try await client.postProximity(
             jwt: "jwt", sipInstance: urn, networkHash: String(repeating: "a", count: 64),
             bleSeen: (0..<40).map { BleSighting(token: String(format: "%024x", $0), ageSecs: 7, rssi: $0 == 0 ? nil : -60) }
         )
+        XCTAssertEqual(reported.bleIgnored, 0)
         var sent = try XCTUnwrap(StubURLProtocol.requests.first)
         XCTAssertEqual(sent.method, "POST")
         XCTAssertEqual(sent.url.path, "/api/v1/me/devices/current/proximity")
@@ -156,9 +174,10 @@ final class ProximityTests: XCTestCase {
             stored = settings
             return settings
         }
-        func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws {
+        func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws -> ProximityReportResult {
             instances.append(sipInstance)
             if bleSeen.isEmpty { networks.append(networkHash) } else { seen.append(bleSeen) }
+            return ProximityReportResult(bleIgnored: 0)
         }
         func reportContext(sipInstance: String, event: String) async throws -> ContextResult {
             instances.append(sipInstance)

@@ -217,7 +217,10 @@ struct CallHandoffSection: View {
 
     private var footer: Text? {
         if let message = proximity.errorMessage { return Text(message) }
-        return Text("Bluetooth lets this device notice your other devices nearby, so a call can continue here. Off unless you turn it on. It only listens and never broadcasts. Listening is steadiest while Aria is open or you are on a call. Your Wi-Fi name is never shared.")
+        if proximity.bluetoothDenied {
+            return Text("Bluetooth is turned off for Aria in the iOS Settings app. Turn it on there (Settings > Aria > Bluetooth) so this device can notice your other devices nearby.")
+        }
+        return Text("Bluetooth lets this device notice your other devices nearby, so a call can continue here. Off unless you turn it on. It only listens and never broadcasts. It works while Aria is open or you are on a call. With the screen locked, iOS decides when Aria gets to check. Your Wi-Fi name is never shared.")
     }
 
     private func binding(_ key: WritableKeyPath<CallHandoffSettings, Bool>) -> Binding<Bool> {

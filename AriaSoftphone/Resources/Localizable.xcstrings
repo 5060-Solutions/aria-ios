@@ -9307,24 +9307,46 @@
         }
       }
     },
-    "Bluetooth lets this device notice your other devices nearby, so a call can continue here. Off unless you turn it on. It only listens and never broadcasts. Listening is steadiest while Aria is open or you are on a call. Your Wi-Fi name is never shared." : {
+    "Bluetooth is turned off for Aria in the iOS Settings app. Turn it on there (Settings > Aria > Bluetooth) so this device can notice your other devices nearby." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mit Bluetooth erkennt dieses Gerät deine anderen Geräte in der Nähe, damit ein Anruf hier fortgesetzt werden kann. Aus, solange du es nicht einschaltest. Es hört nur zu und sendet nie. Am zuverlässigsten ist es, solange Aria geöffnet ist oder du telefonierst. Der Name deines WLANs wird nie weitergegeben."
+            "value" : "Bluetooth ist für Aria in der iOS-Einstellungen-App ausgeschaltet. Schalte es dort ein (Einstellungen > Aria > Bluetooth), damit dieses Gerät deine anderen Geräte in der Nähe erkennen kann."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bluetooth permite que este dispositivo detecte tus otros dispositivos cercanos, para que una llamada pueda continuar aquí. Desactivado salvo que lo actives. Solo escucha y nunca emite. Funciona mejor mientras Aria está abierta o estás en una llamada. El nombre de tu Wi-Fi nunca se comparte."
+            "value" : "Bluetooth está desactivado para Aria en la app Ajustes de iOS. Actívalo allí (Ajustes > Aria > Bluetooth) para que este dispositivo pueda detectar tus otros dispositivos cercanos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le Bluetooth permet à cet appareil de repérer vos autres appareils à proximité, pour qu’un appel puisse continuer ici. Désactivé sauf si vous l’activez. Il écoute seulement et n’émet jamais. C’est plus fiable tant qu’Aria est ouverte ou que vous êtes en appel. Le nom de votre Wi-Fi n’est jamais partagé."
+            "value" : "Le Bluetooth est désactivé pour Aria dans l’app Réglages d’iOS. Activez-le là-bas (Réglages > Aria > Bluetooth) pour que cet appareil puisse repérer vos autres appareils à proximité."
+          }
+        }
+      }
+    },
+    "Bluetooth lets this device notice your other devices nearby, so a call can continue here. Off unless you turn it on. It only listens and never broadcasts. It works while Aria is open or you are on a call. With the screen locked, iOS decides when Aria gets to check. Your Wi-Fi name is never shared." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Bluetooth erkennt dieses Gerät deine anderen Geräte in der Nähe, damit ein Anruf hier fortgesetzt werden kann. Aus, solange du es nicht einschaltest. Es hört nur zu und sendet nie. Es funktioniert, solange Aria geöffnet ist oder du telefonierst. Bei gesperrtem Bildschirm entscheidet iOS, wann Aria nachsehen darf. Der Name deines WLANs wird nie weitergegeben."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth permite que este dispositivo detecte tus otros dispositivos cercanos, para que una llamada pueda continuar aquí. Desactivado salvo que lo actives. Solo escucha y nunca emite. Funciona mientras Aria está abierta o estás en una llamada. Con la pantalla bloqueada, iOS decide cuándo puede comprobarlo Aria. El nombre de tu Wi-Fi nunca se comparte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le Bluetooth permet à cet appareil de repérer vos autres appareils à proximité, pour qu’un appel puisse continuer ici. Désactivé sauf si vous l’activez. Il écoute seulement et n’émet jamais. Il fonctionne tant qu’Aria est ouverte ou que vous êtes en appel. Écran verrouillé, c’est iOS qui décide quand Aria peut vérifier. Le nom de votre Wi-Fi n’est jamais partagé."
           }
         }
       }

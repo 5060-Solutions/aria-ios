@@ -8,6 +8,7 @@ struct AriaSoftphoneApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var callManager = CallManager.shared
     @StateObject private var sipEngine = SipEngineManager.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -17,6 +18,17 @@ struct AriaSoftphoneApp: App {
                 .modifier(DeepLinkHandling())
                 .modifier(CallNotices())
                 .modifier(CallMoveOverlays())
+                .onChange(of: scenePhase) { _, phase in
+                    // Foreground or background for Bluetooth follows the scene,
+                    // not "resign active", which the permission alert, Control
+                    // Center, the notification shade and banners also cause.
+                    guard !FixtureMode.isActive else { return }
+                    switch phase {
+                    case .background: Proximity.shared.enteredBackground()
+                    case .inactive, .active: Proximity.shared.enteredForeground()
+                    @unknown default: break
+                    }
+                }
         }
     }
 }

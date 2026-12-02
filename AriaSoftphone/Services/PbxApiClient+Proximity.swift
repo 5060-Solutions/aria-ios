@@ -31,7 +31,12 @@ extension PbxApiClient {
     /// POST /api/v1/me/devices/current/proximity?sip_instance=<urn>
     /// `{"network_hash"?, "ble_seen"?: [{"token", "age_secs", "rssi"?}]}` (at most
     /// 32 tokens; `token` is 24 lowercase hex digits, `age_secs` 0 to 120).
-    func postProximity(jwt: String, sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws {
+    /// The 200 answer is `{"nearby": [...], "ble_ignored": n}`; a 403 means
+    /// the person turned Bluetooth off.
+    @discardableResult
+    func postProximity(
+        jwt: String, sipInstance: String, networkHash: String?, bleSeen: [BleSighting]
+    ) async throws -> ProximityReportResult {
         var body: [String: Any] = [:]
         if let networkHash { body["network_hash"] = networkHash }
         if !bleSeen.isEmpty {
@@ -41,13 +46,15 @@ extension PbxApiClient {
                 return entry
             }
         }
-        _ = try await send(
+        let data = try await send(
             "POST",
             path: "/api/v1/me/devices/current/proximity",
             query: [URLQueryItem(name: "sip_instance", value: sipInstance)],
             body: body,
             token: jwt
         )
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return ProximityReportResult(bleIgnored: object?["ble_ignored"] as? Int ?? 0)
     }
 
     /// POST /api/v1/me/devices/current/context?sip_instance=<urn> `{"event": "left_network"}`
