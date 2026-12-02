@@ -29,12 +29,17 @@ extension PbxApiClient {
     }
 
     /// POST /api/v1/me/devices/current/proximity?sip_instance=<urn>
-    /// `{"network_hash"?, "ble_seen"?: [{"token", "rssi"}]}` (at most 32 tokens).
+    /// `{"network_hash"?, "ble_seen"?: [{"token", "age_secs", "rssi"?}]}` (at most
+    /// 32 tokens; `token` is 24 lowercase hex digits, `age_secs` 0 to 120).
     func postProximity(jwt: String, sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws {
         var body: [String: Any] = [:]
         if let networkHash { body["network_hash"] = networkHash }
         if !bleSeen.isEmpty {
-            body["ble_seen"] = bleSeen.prefix(BleSighting.maxPerReport).map { ["token": $0.token, "rssi": $0.rssi] as [String: Any] }
+            body["ble_seen"] = bleSeen.prefix(BleSighting.maxPerReport).map { sighting -> [String: Any] in
+                var entry: [String: Any] = ["token": sighting.token, "age_secs": sighting.ageSecs]
+                if let rssi = sighting.rssi { entry["rssi"] = rssi }
+                return entry
+            }
         }
         _ = try await send(
             "POST",
@@ -56,17 +61,5 @@ extension PbxApiClient {
             token: jwt
         )
         return try decode(ContextResult.self, from: data)
-    }
-
-    /// GET /api/v1/me/devices/current/ble-token?sip_instance=<urn>
-    /// → `{"token": <16 bytes hex>, "rotates_at"}`; 403 unless `ble_opt_in`.
-    func bleToken(jwt: String, sipInstance: String) async throws -> BleToken {
-        let data = try await send(
-            "GET",
-            path: "/api/v1/me/devices/current/ble-token",
-            query: [URLQueryItem(name: "sip_instance", value: sipInstance)],
-            token: jwt
-        )
-        return try decode(BleToken.self, from: data)
     }
 }

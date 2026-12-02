@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import PushKit
 import UserNotifications
 
@@ -71,6 +72,14 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // the call path). Needs no permission: whether an alert shows is the
         // notification authorization, asked for after sign-in.
         application.registerForRemoteNotifications()
+
+        // Bluetooth proximity, only if the person turned it on: follow
+        // whether a call is up, and pick the scan back up when the system
+        // relaunched the app for it. Nothing here asks for permission.
+        MainActor.assumeIsolated {
+            Proximity.shared.observeCalls(CallManager.shared.$registry.map { !$0.isEmpty }.eraseToAnyPublisher())
+            Proximity.shared.launched()
+        }
 
         return true
     }

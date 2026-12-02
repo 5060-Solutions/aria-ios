@@ -117,7 +117,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: "Aria uses the camera only to scan the setup QR code from your phone system."
         NSMicrophoneUsageDescription: "Aria uses the microphone so the other person can hear you during calls."
-        NSBluetoothAlwaysUsageDescription: "Aria uses Bluetooth only if you turn it on in Settings, so your devices can notice each other and hand a call over. It works only while the app is open."
+        NSBluetoothAlwaysUsageDescription: "Aria uses Bluetooth only if you turn it on in Settings, so this device can notice your other devices nearby and offer to continue a call here. It only listens, and works best while the app is open or you are on a call."
         NSContactsUsageDescription: "Aria shows your contacts so you can search and call them. Your contacts stay on this device."
         # Figtree (OFL, Resources/Fonts/Figtree-OFL.txt): static weights
         # instanced from the desktop's variable font.
@@ -127,9 +127,15 @@ targets:
           - Figtree-Medium.ttf
           - Figtree-SemiBold.ttf
           - Figtree-Bold.ttf
+        # bluetooth-central: the Bluetooth proximity scan (opt-in, off by
+        # default) may keep listening for the service UUID in the
+        # background and be relaunched to deliver a sighting, as the
+        # contract's "What works where" table has it. App Review asks for a
+        # justification in the submission notes.
         UIBackgroundModes:
           - voip
           - audio
+          - bluetooth-central
         # The Hold for me waiting card. Local updates only: the gateway has
         # no Live Activity push type, so there is no push token.
         NSSupportsLiveActivities: true

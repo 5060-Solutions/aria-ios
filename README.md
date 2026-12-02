@@ -12,7 +12,7 @@ Native iOS softphone built with SwiftUI, CallKit, and PushKit. Uses [aria-mobile
 - **Call history** -- incoming, outgoing and missed calls, stored on device; tap to call back
 - **Messages** -- business texting (SMS/MMS) on the numbers a seat is assigned: conversations per inbox with unread state, threads with delivery status, photos, a segment counter, live refresh (WebSocket plus a 15 s poll), and notification taps that open the thread. Uses the extension-login JWT against `/api/v1/tenants/{id}/messaging/...`
 - **Call move** -- a banner ("Call with X on Desk phone · Move here") when a call is live on another of your devices, and "Move to…" in the call's menu. The PBX swaps the device leg and the far party stays connected; this app never sends or accepts SIP `Replaces`. A move this phone asked for is answered straight away, with no ringing screen (it needs `moveId` in the VoIP push, see below)
-- **Call handoff** -- Settings > Call handoff: suggest nearby calls, move a call when you leave, and an opt-in, off-by-default Bluetooth LE hint (foreground only). Wi-Fi is reported as a SHA-256 of the interface's subnet, never the SSID, so no Location permission is needed
+- **Call handoff** -- Settings > Call handoff: suggest nearby calls, move a call when you leave, and an opt-in, off-by-default Bluetooth LE hint. This phone only scans (iOS cannot advertise a token) for the service UUID in `docs/ble-proximity.md` of aria-cloud-pbx, and reports what it hears; steadiest in the foreground or on a call, best effort in the background (`bluetooth-central`). Wi-Fi is reported as a SHA-256 of the interface's subnet, never the SSID, so no Location permission is needed
 - **Hold for me** -- in the call's overflow menu on an answered outgoing call: the PBX waits on hold and rings you when a person answers. A card and a Live Activity show the wait, and Settings > Hold for me sets the default greeting. Hidden unless `GET /api/v1/me` lists `hold_for_me` in `features`
 - **Voicemail** -- list, play, mark read and delete messages via the Aria PBX API
 - **QR provisioning** -- scan, review the server it points to, then sign in
@@ -74,7 +74,7 @@ simulator slice is arm64 only.
 
 The app requires:
 - `aps-environment` -- set from `APS_ENVIRONMENT`: `development` for Debug, `production` for Release. It also covers the regular APNs token the app registers for text-message alerts (sent to the gateway as `alert_token`); PushKit stays the call path.
-- Background modes: audio, voip (VoIP pushes via PushKit need only the Push
+- Background modes: audio, bluetooth-central (the opt-in proximity scan), voip (VoIP pushes via PushKit need only the Push
   Notifications capability and the `voip` background mode; every push is
   reported to CallKit)
 

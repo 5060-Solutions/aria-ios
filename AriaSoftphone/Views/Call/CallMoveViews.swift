@@ -217,7 +217,7 @@ struct CallHandoffSection: View {
 
     private var footer: Text? {
         if let message = proximity.errorMessage { return Text(message) }
-        return Text("Bluetooth lets your devices notice each other while Aria is open. Off unless you turn it on. Your Wi-Fi name is never shared.")
+        return Text("Bluetooth lets this device notice your other devices nearby, so a call can continue here. Off unless you turn it on. It only listens and never broadcasts. Listening is steadiest while Aria is open or you are on a call. Your Wi-Fi name is never shared.")
     }
 
     private func binding(_ key: WritableKeyPath<CallHandoffSettings, Bool>) -> Binding<Bool> {
