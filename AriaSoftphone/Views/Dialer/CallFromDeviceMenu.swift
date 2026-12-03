@@ -1,0 +1,67 @@
+import SwiftUI
+
+/// Next to Call on the dial pad: "Call from <device>" for each of the user's
+/// other devices the PBX says can place a call. Absent when there is none or
+/// nothing is dialed.
+struct CallFromDeviceMenu: View {
+    @ObservedObject private var model = OriginateModel.shared
+    let number: String
+    let size: CGFloat
+    let onPlaced: () -> Void
+
+    var body: some View {
+        if !number.isEmpty, !model.devices.isEmpty {
+            Menu {
+                ForEach(model.devices) { device in
+                    Button {
+                        Task {
+                            await model.call(number, from: device)
+                            if model.isBusy { onPlaced() }
+                        }
+                    } label: {
+                        Label(String(localized: "Call from \(device.displayName)"), systemImage: "iphone.and.arrow.forward")
+                    }
+                }
+            } label: {
+                Image(systemName: "iphone.and.arrow.forward")
+                    .font(.title2)
+                    .foregroundStyle(AriaColor.primary)
+                    .frame(width: size, height: size)
+                    .contentShape(.circle)
+            }
+            .disabled(model.isBusy)
+            .accessibilityLabel(Text("Call from another device"))
+            .accessibilityIdentifier("dialer.callFromDevice")
+        } else {
+            Color.clear.frame(width: size, height: size).accessibilityHidden(true)
+        }
+    }
+}
+
+/// Progress of a call placed from another device, over the dial pad.
+struct OriginateProgressBanner: View {
+    @ObservedObject private var model = OriginateModel.shared
+
+    var body: some View {
+        if let text = model.progress.message {
+            Banner(message: kind(text), onDismiss: model.progress.isInFlight ? nil : { model.dismiss() })
+                .accessibilityIdentifier("dialer.originateProgress")
+                .padding(.horizontal, Space.screenMargin)
+                .task(id: text) {
+                    UIAccessibility.post(notification: .announcement, argument: text)
+                    if case .connected = model.progress {
+                        try? await Task.sleep(for: .seconds(5))
+                        model.dismiss()
+                    }
+                }
+        }
+    }
+
+    private func kind(_ text: String) -> BannerMessage {
+        switch model.progress {
+        case .failed: return .error(text)
+        case .connected: return .success(text)
+        default: return .info(text)
+        }
+    }
+}

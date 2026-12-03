@@ -55,6 +55,7 @@ struct DialerView: View {
             .toolbar(.hidden, for: .navigationBar)
             .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .banner($banner)
+            .safeAreaInset(edge: .top) { OriginateProgressBanner() }
             .sheet(isPresented: $showConnection) {
                 ConnectionSheet()
             }
@@ -69,6 +70,7 @@ struct DialerView: View {
                 await directory.loadIfAuthorized()
                 await selfService.refresh()
                 await defaultCountry.refresh()
+                await OriginateModel.shared.loadDevices()
             }
         }
     }
@@ -221,9 +223,7 @@ struct DialerView: View {
     private func bottomRow(_ metrics: DialPadMetrics) -> some View {
         Grid(horizontalSpacing: metrics.gapH) {
             GridRow {
-                Color.clear
-                    .frame(width: metrics.key, height: metrics.key)
-                    .accessibilityHidden(true)
+                CallFromDeviceMenu(number: dialedNumber, size: metrics.key) { dialedNumber = "" }
 
                 CallActionButton(role: .call, accessibilityLabel: String(localized: "Call"),
                                  diameter: metrics.callButton, action: call)

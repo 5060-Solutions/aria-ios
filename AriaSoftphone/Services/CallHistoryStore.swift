@@ -18,6 +18,10 @@ struct CallRecord: Codable, Identifiable, Equatable {
     /// The PBX's id for the call (`/cdrs`), once matched or imported from
     /// there. Nil for a call only this phone knows about.
     var serverId: String?
+    /// The PBX's verdict on the caller ID, from the push or the PBX's own
+    /// record of the call. Kept whatever the setting says; the setting only
+    /// decides whether it is shown.
+    var callerVerification: CallerVerification?
 
     var displayName: String {
         if let name = remoteName, !name.isEmpty { return name }
@@ -48,13 +52,14 @@ struct CallRecord: Codable, Identifiable, Equatable {
     /// The record for a call that has just ended.
     init(call: ActiveCall, outcome: CallOutcome, endedAt: Date = Date()) {
         self.init(
-            direction: call.direction == .inbound ? .inbound : .outbound,
+            direction: call.direction == .inbound && call.originateTo == nil ? .inbound : .outbound,
             remoteUri: call.remoteUri,
             remoteName: call.remoteName,
             startedAt: call.startedAt,
             duration: call.connectedAt.map { endedAt.timeIntervalSince($0) } ?? 0,
             outcome: outcome
         )
+        callerVerification = call.callerVerification
     }
 }
 

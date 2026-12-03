@@ -66,8 +66,31 @@ struct UserDevice: Decodable, Identifiable, Equatable {
     let userAgent: String?
     let transport: String?
     let online: Bool
+    /// The PBX can ring this device and have it dial a number
+    /// (`can_place_calls`); false when the PBX does not say.
+    let canPlaceCalls: Bool
 
     var id: String { registrationId }
+
+    init(registrationId: String, label: String?, userAgent: String?, transport: String?,
+         online: Bool, canPlaceCalls: Bool = false) {
+        self.registrationId = registrationId
+        self.label = label
+        self.userAgent = userAgent
+        self.transport = transport
+        self.online = online
+        self.canPlaceCalls = canPlaceCalls
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        registrationId = try container.decode(String.self, forKey: .registrationId)
+        label = try container.decodeIfPresent(String.self, forKey: .label)
+        userAgent = try container.decodeIfPresent(String.self, forKey: .userAgent)
+        transport = try container.decodeIfPresent(String.self, forKey: .transport)
+        online = try container.decode(Bool.self, forKey: .online)
+        canPlaceCalls = try container.decodeIfPresent(Bool.self, forKey: .canPlaceCalls) ?? false
+    }
 
     var displayName: String {
         if let label, !label.isEmpty { return label }
@@ -81,6 +104,7 @@ struct UserDevice: Decodable, Identifiable, Equatable {
         case userAgent = "user_agent"
         case transport
         case online
+        case canPlaceCalls = "can_place_calls"
     }
 }
 

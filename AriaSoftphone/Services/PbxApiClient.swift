@@ -454,9 +454,13 @@ class PbxApiClient {
         let answeredAt: Date?
         let endedAt: Date?
         let durationSecs: Int
+        /// The PBX's verdict on the caller ID of a carrier call, `null` or
+        /// absent for any other call.
+        var callerVerification: CallerVerification? = nil
 
         enum CodingKeys: String, CodingKey {
             case id, direction, disposition
+            case callerVerification = "caller_verification"
             case fromUri = "from_uri"
             case toUri = "to_uri"
             case fromNumber = "from_number"

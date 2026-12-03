@@ -195,8 +195,18 @@ class CallManager: NSObject, ObservableObject {
         moveFrom: String? = nil,
         holdReturnId: String? = nil,
         holdReturnName: String? = nil,
+        originateId: String? = nil,
+        originateTo: String? = nil,
+        callerVerification: CallerVerification? = nil,
         completion: @escaping (Error?) -> Void
     ) {
+        // A call the user asked another device to place rings here so this
+        // phone can place it: the number is the party, and the ring says
+        // whose call it is. It is never answered for the user.
+        if let originateTo, originateId != nil {
+            reportOriginatePush(uuid: uuid, callToken: callToken, to: originateTo, completion: completion)
+            return
+        }
         // The address book's name for the number when the push has none:
         // an in-memory lookup, so the report stays synchronous.
         let resolvedName = CallerNames.shared.resolve(uri: callerUri, current: pushedName)
@@ -210,9 +220,15 @@ class CallManager: NSObject, ObservableObject {
         // The far party of a Hold for me wait is back: say so on the system's
         // incoming screen. The push is authoritative, so this does not wait
         // for the feature flag or the offer.
-        let kitName: String? = holdReturnId == nil
+        let ringName: String? = holdReturnId == nil
             ? callerName
             : HoldReturnLabel.callKitName(holdReturnName: holdReturnName, callerName: callerName, callerUri: callerUri)
+        // The PBX's caller verification, when the user turned it on: CallKit
+        // has one line for the caller, so the verdict follows the name.
+        let kitName = CallerVerificationSetting.callKitName(
+            ringName, uri: callerUri, verification: callerVerification,
+            enabled: CallerVerificationSetting.isEnabled()
+        )
         switch IncomingPushTriage.decide(
             callToken: callToken,
             calls: registry.calls,
@@ -263,6 +279,7 @@ class CallManager: NSObject, ObservableObject {
             incoming.originalStartedAt = move?.callStartedAt
             incoming.holdReturnId = holdReturnId
             incoming.holdReturnName = holdReturnName
+            incoming.callerVerification = callerVerification
             registry.add(incoming)
             if holdReturnId != nil, let kitName { holdReturnKitNames[uuid] = kitName }
             reportIncomingCall(uuid: uuid, callerUri: callerUri, callerName: kitName) { [weak self] error in
@@ -286,6 +303,61 @@ class CallManager: NSObject, ObservableObject {
                 // locked phone shows the system's incoming UI for an instant
                 // at most and an unlocked one only the green call banner.
                 if move != nil { self.answerCall(uuid: uuid) }
+            }
+        }
+    }
+
+    /// Report the push for a call the user asked another device to place
+    /// (`X-Aria-Originate`). Apple requires every VoIP push to be reported as
+    /// an incoming call at once, so it rings as one, named "Your call to
+    /// <number>"; one tap answers it, and the app then shows an outgoing call
+    /// to the number while the PBX dials it. Never answered silently.
+    private func reportOriginatePush(
+        uuid: UUID,
+        callToken: String,
+        to destination: String,
+        completion: @escaping (Error?) -> Void
+    ) {
+        let contactName = CallerNames.shared.resolve(uri: destination, current: nil)
+        let kitName = OriginateLabel.callKitName(to: destination, name: contactName)
+        switch IncomingPushTriage.decide(callToken: callToken, calls: registry.calls, finishedTokens: finishedTokens) {
+        case .duplicate:
+            reportIncomingCall(uuid: uuid, callerUri: destination, callerName: kitName) { [weak self] error in
+                if error == nil { self?.provider.reportCall(with: uuid, endedAt: Date(), reason: .failed) }
+                completion(CallManagerError.duplicate)
+            }
+        case .busy:
+            // No room for it: reported, then declined at the gateway so the
+            // PBX stops ringing. It is the user's own call, not a missed one.
+            finishedTokens.insert(callToken)
+            reportIncomingCall(uuid: uuid, callerUri: destination, callerName: kitName) { [weak self] error in
+                if error == nil { self?.provider.reportCall(with: uuid, endedAt: Date(), reason: .unanswered) }
+                DispatchQueue.global(qos: .utility).async {
+                    try? SipEngineManager.shared.ensureReady()
+                    try? SipEngineManager.shared.rejectCall(callToken: callToken)
+                }
+                completion(CallManagerError.busy)
+            }
+        case .accept:
+            var incoming = ActiveCall(
+                uuid: uuid,
+                callToken: callToken,
+                remoteUri: destination,
+                remoteName: contactName,
+                direction: .inbound,
+                state: .incoming
+            )
+            incoming.originateTo = destination
+            registry.add(incoming)
+            reportIncomingCall(uuid: uuid, callerUri: destination, callerName: kitName) { [weak self] error in
+                guard let self = self else { return }
+                if let error = error {
+                    self.registry.remove(uuid: uuid)
+                    self.finishedTokens.insert(callToken)
+                    completion(error)
+                    return
+                }
+                completion(nil)
             }
         }
     }
@@ -757,7 +829,19 @@ class CallManager: NSObject, ObservableObject {
     /// Posted on the main queue after a call has ended and been recorded.
     static let callEndedNotification = Notification.Name("AriaCallEnded")
 
-    private func finishCall(_ call: ActiveCall, outcome: CallOutcome) {
+    /// The history outcome: the user's own call to a number that was never
+    /// picked up here was abandoned or failed, not missed.
+    static func historyOutcome(_ call: ActiveCall, _ outcome: CallOutcome) -> CallOutcome {
+        guard call.originateTo != nil else { return outcome }
+        switch outcome {
+        case .missed: return .failed
+        case .rejected: return .cancelled
+        default: return outcome
+        }
+    }
+
+    private func finishCall(_ call: ActiveCall, outcome rawOutcome: CallOutcome) {
+        let outcome = Self.historyOutcome(call, rawOutcome)
         AppLog.shared.log("call", "\(call.direction == .inbound ? "In" : "Out") \(call.remoteUri) ended: \(outcome.rawValue)")
         var named = call
         named.remoteName = CallerNames.shared.resolve(uri: call.remoteUri, current: call.remoteName)
@@ -797,7 +881,7 @@ class CallManager: NSObject, ObservableObject {
     /// notification. Not a hold-return ring: the PBX rings up to three rounds
     /// and sends its own Hold for me alert when nobody answered.
     static func notifiesMissedCall(_ call: ActiveCall, outcome: CallOutcome) -> Bool {
-        outcome == .missed && call.holdReturnId == nil
+        outcome == .missed && call.holdReturnId == nil && call.originateTo == nil
     }
 
     /// Record an incoming call that never became one of ours.
@@ -1274,6 +1358,12 @@ struct ActiveCall: Identifiable {
     /// When a hold-return call was answered here: Still on hold is offered
     /// for `HoldReturnRules.stillOnHoldWindow` after it.
     var joinedAt: Date?
+    /// The number of a call the user asked another device to place: this
+    /// phone rang for it (`X-Aria-Originate`) and, once answered, the PBX
+    /// dials this number. Shown and recorded as an outgoing call to it.
+    var originateTo: String?
+    /// The PBX's verdict on the caller ID, from the push.
+    var callerVerification: CallerVerification?
 
     init(
         uuid: UUID,

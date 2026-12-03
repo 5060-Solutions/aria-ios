@@ -35,6 +35,13 @@ struct IncomingPush: Equatable {
     var holdReturnId: String? = nil
     /// `X-Aria-Hold-Return-Name`: who is back.
     var holdReturnName: String? = nil
+    /// `originateId`: the call is one this user asked another device to
+    /// place (`X-Aria-Originate`), so this phone rings to place it.
+    var originateId: String? = nil
+    /// `originateTo`: the number the PBX will dial once this phone answers.
+    var originateTo: String? = nil
+    /// `callerVerification`: the PBX's verdict on a carrier call's caller ID.
+    var callerVerification: CallerVerification? = nil
 
     enum Rejection: Error, Equatable {
         /// No call token: there is no call to fetch.
@@ -79,6 +86,12 @@ struct IncomingPush: Equatable {
             gatewayUrl = configuredGateway
         }
 
+        // An originate push names the call and the number; one without the
+        // other (or with no dialable digits) is an ordinary call.
+        let pushedOriginateTo = string("originateTo", "originate_to").flatMap(OriginateLabel.dialable)
+        let pushedOriginateId = string("originateId", "originate_id")
+        let isOriginate = pushedOriginateTo != nil && pushedOriginateId != nil
+
         return .success(IncomingPush(
             callToken: callToken,
             callerUri: string("callerUri", "caller_uri") ?? "Unknown",
@@ -87,7 +100,10 @@ struct IncomingPush: Equatable {
             moveId: string("moveId", "move_id"),
             moveFrom: string("moveFrom", "move_from"),
             holdReturnId: string("holdReturnId", "hold_return_id"),
-            holdReturnName: string("holdReturnName", "hold_return_name")
+            holdReturnName: string("holdReturnName", "hold_return_name"),
+            originateId: isOriginate ? pushedOriginateId : nil,
+            originateTo: isOriginate ? pushedOriginateTo : nil,
+            callerVerification: CallerVerification.parse(payload)
         ))
     }
 }
@@ -189,7 +205,10 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
             moveId: parsed.moveId,
             moveFrom: parsed.moveFrom,
             holdReturnId: parsed.holdReturnId,
-            holdReturnName: parsed.holdReturnName
+            holdReturnName: parsed.holdReturnName,
+            originateId: parsed.originateId,
+            originateTo: parsed.originateTo,
+            callerVerification: parsed.callerVerification
         ) { error in
             guard error == nil else {
                 completion()
