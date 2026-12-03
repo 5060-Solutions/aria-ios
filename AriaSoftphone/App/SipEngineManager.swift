@@ -298,7 +298,7 @@ class SipEngineManager: ObservableObject {
                 }
             } catch SipError.keychainLocked {
                 // Retried when the app next becomes active, i.e. unlocked.
-                print("Session restore deferred: Keychain locked")
+                AppLog.shared.log("app", "Session restore deferred: Keychain locked")
                 self.setConnecting(false)
             } catch {
                 AppLog.shared.log("session", "Restore failed: \(error.localizedDescription)")
@@ -487,7 +487,7 @@ class SipEngineManager: ObservableObject {
                     try self.ensureReady()
                 }
             } catch {
-                print("Push token update failed: \(error)")
+                AppLog.shared.log("app", "Push token update failed: \(error)")
             }
         }
         // The PBX keeps its own copy of the push token for the device.
@@ -515,7 +515,7 @@ class SipEngineManager: ObservableObject {
                     try self.ensureReady()
                 }
             } catch {
-                print("Alert token update failed: \(error)")
+                AppLog.shared.log("app", "Alert token update failed: \(error)")
             }
         }
     }
@@ -546,9 +546,9 @@ class SipEngineManager: ObservableObject {
                     .updatePushToken(jwt: jwt, deviceId: deviceId, pushToken: token)
             }
         } catch PbxApiClient.ApiError.httpError(let code, let message) where code == 409 {
-            print("PBX kept its push token (409): \(message)")
+            AppLog.shared.log("app", "PBX kept its push token (409): \(message)")
         } catch {
-            print("PBX push token update failed: \(error)")
+            AppLog.shared.log("app", "PBX push token update failed: \(error)")
         }
     }
 
@@ -718,9 +718,14 @@ class SipEngineManager: ObservableObject {
     }
 
     /// Record a connected call to a new WAV file at `path`.
-    func startRecording(callId: String, path: String) throws {
+    /// With `tone`, the core also plays the consent beep to the far end.
+    func startRecording(callId: String, path: String, tone: RecordingTone? = nil) throws {
         guard let engine = engine else { throw SipError.notConfigured }
-        try engine.startRecording(callId: callId, path: path)
+        if let tone {
+            try engine.startRecordingWithConsentTone(callId: callId, path: path, repeatSecs: tone.repeatSecs)
+        } else {
+            try engine.startRecording(callId: callId, path: path)
+        }
     }
 
     /// Stop recording; returns the WAV file's path.

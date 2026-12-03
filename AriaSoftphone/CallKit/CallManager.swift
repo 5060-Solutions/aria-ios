@@ -20,6 +20,8 @@ class CallManager: NSObject, ObservableObject {
     /// Set when a connected call was lost with the connection (its gateway
     /// instance died): the UI shows "Call dropped — connection lost".
     @Published var droppedCallNotice: DroppedCallNotice?
+    /// A call ended because Require Encryption is on and its media was plain.
+    @Published var encryptionRefusedNotice: EncryptionRefusedNotice?
     /// Set when the PBX released the call into a Hold for me wait: the UI
     /// shows "Holding for you" (not an error).
     @Published var heldForYouNotice: HeldForYouNotice?
@@ -105,7 +107,7 @@ class CallManager: NSObject, ObservableObject {
         do {
             try AVAudioSession.sharedInstance().overrideOutputAudioPort(on ? .speaker : .none)
         } catch {
-            print("Failed to change audio route: \(error)")
+            AppLog.shared.log("app", "Failed to change audio route: \(error)")
         }
         refreshAudioRoute()
     }
@@ -169,7 +171,7 @@ class CallManager: NSObject, ObservableObject {
 
         provider.reportNewIncomingCall(with: uuid, update: update) { error in
             if let error = error {
-                print("Failed to report incoming call: \(error)")
+                AppLog.shared.log("app", "Failed to report incoming call: \(error)")
             }
             DispatchQueue.main.async { completion(error) }
         }
@@ -365,6 +367,13 @@ class CallManager: NSObject, ObservableObject {
     /// Attach the offer fetched for a pushed call.
     func offerReceived(_ offer: CallOffer) {
         guard let call = registry.call(callToken: offer.callToken) else { return }
+        // Require Encryption: refuse an offer the core could only answer in
+        // plain RTP, before anything is answered.
+        if call.state == .incoming, EncryptionPolicy.isRequired(),
+           !EncryptionPolicy.offerCanBeEncrypted(sdp: offer.sdpOffer) {
+            refuseForEncryption(call, ringing: true)
+            return
+        }
         registry.modify(uuid: call.uuid) {
             $0.offer = offer
             // The offer confirms what the push said.
@@ -413,7 +422,7 @@ class CallManager: NSObject, ObservableObject {
     /// would ring a call that no longer exists.
     func handleIncomingCall(offer: CallOffer) {
         guard registry.call(callToken: offer.callToken) != nil else {
-            print("Ignoring an offer for a call that is not ringing")
+            AppLog.shared.log("app", "Ignoring an offer for a call that is not ringing")
             return
         }
         offerReceived(offer)
@@ -483,7 +492,7 @@ class CallManager: NSObject, ObservableObject {
 
         callController.request(CXTransaction(actions: actions)) { error in
             guard let error = error else { return }
-            print("Failed to start call: \(error)")
+            AppLog.shared.log("app", "Failed to start call: \(error)")
             DispatchQueue.main.async {
                 // CallKit refused the call outright (e.g. during a cellular
                 // call); it was never placed, so it is not history.
@@ -530,7 +539,7 @@ class CallManager: NSObject, ObservableObject {
         actions.append(CXAnswerCallAction(call: call.uuid))
         callController.request(CXTransaction(actions: actions)) { error in
             if let error = error {
-                print("Failed to answer call: \(error)")
+                AppLog.shared.log("app", "Failed to answer call: \(error)")
             }
         }
     }
@@ -545,7 +554,7 @@ class CallManager: NSObject, ObservableObject {
         let transaction = CXTransaction(action: endAction)
         callController.request(transaction) { error in
             if let error = error {
-                print("Failed to end call: \(error)")
+                AppLog.shared.log("app", "Failed to end call: \(error)")
             }
         }
     }
@@ -573,7 +582,7 @@ class CallManager: NSObject, ObservableObject {
                 // The call's Ended(Transferred) ends and records it.
                 DispatchQueue.main.async { completion(nil) }
             } catch {
-                print("Transfer failed: \(error)")
+                AppLog.shared.log("app", "Transfer failed: \(error)")
                 DispatchQueue.main.async { completion(TransferError(error)) }
             }
         }
@@ -611,7 +620,7 @@ class CallManager: NSObject, ObservableObject {
                 try SipEngineManager.shared.transferAttended(callId: callId, consultCallId: consultCallId)
                 DispatchQueue.main.async { completion(nil) }
             } catch {
-                print("Attended transfer failed: \(error)")
+                AppLog.shared.log("app", "Attended transfer failed: \(error)")
                 DispatchQueue.main.async { completion(TransferError(error)) }
             }
         }
@@ -635,7 +644,7 @@ class CallManager: NSObject, ObservableObject {
             registry.modify(uuid: held.uuid) { $0.setHeld(false) }
             scheduleHoldSync()
         } catch {
-            print("Failed to swap calls: \(error)")
+            AppLog.shared.log("app", "Failed to swap calls: \(error)")
         }
     }
 
@@ -659,7 +668,7 @@ class CallManager: NSObject, ObservableObject {
         let transaction = CXTransaction(action: holdAction)
         callController.request(transaction) { error in
             if let error = error {
-                print("Failed to change hold: \(error)")
+                AppLog.shared.log("app", "Failed to change hold: \(error)")
             }
         }
     }
@@ -701,7 +710,7 @@ class CallManager: NSObject, ObservableObject {
         let action = CXSetGroupCallAction(call: pair.newer.uuid, callUUIDToGroupWith: pair.older.uuid)
         callController.request(CXTransaction(action: action)) { error in
             if let error = error {
-                print("Failed to merge calls: \(error)")
+                AppLog.shared.log("app", "Failed to merge calls: \(error)")
             }
         }
     }
@@ -716,7 +725,7 @@ class CallManager: NSObject, ObservableObject {
         let action = CXSetGroupCallAction(call: newer.uuid, callUUIDToGroupWith: nil)
         callController.request(CXTransaction(action: action)) { error in
             if let error = error {
-                print("Failed to split the conference: \(error)")
+                AppLog.shared.log("app", "Failed to split the conference: \(error)")
             }
         }
     }
@@ -745,7 +754,9 @@ class CallManager: NSObject, ObservableObject {
             callId: callId, remoteUri: call.remoteUri, remoteName: call.remoteName
         )
         do {
-            try SipEngineManager.shared.startRecording(callId: callId, path: recording.url.path)
+            try SipEngineManager.shared.startRecording(
+                callId: callId, path: recording.url.path, tone: RecordingTone.current()
+            )
         } catch {
             RecordingsStore.shared.discard(recording)
             throw RecordingError.failed(error.localizedDescription)
@@ -763,7 +774,7 @@ class CallManager: NSObject, ObservableObject {
             let path = try SipEngineManager.shared.stopRecording(callId: callId)
             RecordingsStore.shared.finish(callId: callId, path: path)
         } catch {
-            print("Failed to stop recording: \(error)")
+            AppLog.shared.log("app", "Failed to stop recording: \(error)")
         }
         registry.modify(uuid: uuid) { $0.isRecording = false }
     }
@@ -792,7 +803,7 @@ class CallManager: NSObject, ObservableObject {
         let actions = changes.map { CXSetHeldCallAction(call: $0.uuid, onHold: $0.onHold) }
         callController.request(CXTransaction(actions: actions)) { error in
             if let error = error {
-                print("Failed to report hold to CallKit: \(error)")
+                AppLog.shared.log("app", "Failed to report hold to CallKit: \(error)")
             }
         }
     }
@@ -954,7 +965,23 @@ class CallManager: NSObject, ObservableObject {
                 $0.setHeld(info.onHold || info.state == .onHold)
             }
         }
+        if EncryptionPolicy.violates(required: EncryptionPolicy.isRequired(), state: info.state, encrypted: info.encrypted),
+           let current = registry[call.uuid] {
+            refuseForEncryption(current, ringing: false)
+            return
+        }
         scheduleHoldSync()
+    }
+
+    /// End a call because Require Encryption is on and its media is (or
+    /// would be) plain. Fails closed: the call is ended in CallKit and the
+    /// engine, recorded as failed, and the person is told why.
+    private func refuseForEncryption(_ call: ActiveCall, ringing: Bool) {
+        AppLog.shared.log("call", "Ended: Require Encryption is on and the media was not encrypted")
+        provider.reportCall(with: call.uuid, endedAt: Date(), reason: .failed)
+        hangUpInEngine(call)
+        encryptionRefusedNotice = EncryptionRefusedNotice()
+        finishCall(call, outcome: ringing ? .rejected : .failed)
     }
 }
 
@@ -988,7 +1015,7 @@ extension CallManager: CXProviderDelegate {
         guard account.isProvisioned,
               let password = KeychainStore.get(KeychainStore.sipPasswordKey),
               !password.isEmpty else {
-            print("Cannot place call: no account configured")
+            AppLog.shared.log("app", "Cannot place call: no account configured")
             action.fail()
             registry.remove(uuid: call.uuid)
             return
@@ -1048,7 +1075,7 @@ extension CallManager: CXProviderDelegate {
             } catch {
                 let cancelled = Self.isCancellation(error)
                 if !cancelled {
-                    print("Failed to make outgoing call: \(error)")
+                    AppLog.shared.log("app", "Failed to make outgoing call: \(error)")
                 }
                 DispatchQueue.main.async {
                     guard let call = self.registry[uuid] else { return }
@@ -1102,7 +1129,7 @@ extension CallManager: CXProviderDelegate {
                     self.callDidConnect(uuid: uuid, callId: info.callId)
                 }
             } catch {
-                print("Failed to accept call: \(error)")
+                AppLog.shared.log("app", "Failed to accept call: \(error)")
                 // With an unknown outcome (Timeout, NetworkError) the core
                 // reports Ended and cleans the call up itself. A refused
                 // accept leaves it offered at the gateway, ringing the caller
@@ -1128,7 +1155,7 @@ extension CallManager: CXProviderDelegate {
         guard let callAction = action as? CXCallAction,
               callAction is CXAnswerCallAction || callAction is CXStartCallAction,
               let call = registry[callAction.callUUID] else { return }
-        print("CallKit timed out performing \(type(of: action))")
+        AppLog.shared.log("app", "CallKit timed out performing \(type(of: action))")
         provider.reportCall(with: call.uuid, endedAt: Date(), reason: .failed)
         finishCall(call, outcome: call.connectedAt != nil ? .answered : .failed)
         hangUpInEngine(call)
@@ -1207,7 +1234,7 @@ extension CallManager: CXProviderDelegate {
                 registry.modify(uuid: uuid) { $0.setHeld(false) }
             }
         } catch {
-            print("Failed to change hold: \(error)")
+            AppLog.shared.log("app", "Failed to change hold: \(error)")
             action.fail()
             return
         }
@@ -1251,7 +1278,7 @@ extension CallManager: CXProviderDelegate {
                 try SipEngineManager.shared.conferenceSplit()
             }
         } catch {
-            print("Failed to change the conference: \(error)")
+            AppLog.shared.log("app", "Failed to change the conference: \(error)")
             action.fail()
             return
         }
@@ -1304,7 +1331,7 @@ extension CallManager: CXProviderDelegate {
             try session.setPreferredSampleRate(48000)
             try session.setPreferredIOBufferDuration(0.02) // 20ms
         } catch {
-            print("Failed to configure audio session: \(error)")
+            AppLog.shared.log("app", "Failed to configure audio session: \(error)")
         }
     }
 }

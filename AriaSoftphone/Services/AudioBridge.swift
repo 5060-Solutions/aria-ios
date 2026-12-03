@@ -57,12 +57,12 @@ class iOSAudioBridge: PlatformAudioBridge {
         do {
             try inputNode.setVoiceProcessingEnabled(true)
         } catch {
-            print("[AudioBridge] Voice processing unavailable: \(error)")
+            AppLog.shared.log("app", "[AudioBridge] Voice processing unavailable: \(error)")
         }
 
         let inputFormat = inputNode.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
-            print("[AudioBridge] No usable input format; is the session active?")
+            AppLog.shared.log("app", "[AudioBridge] No usable input format; is the session active?")
             return
         }
 
@@ -88,7 +88,7 @@ class iOSAudioBridge: PlatformAudioBridge {
             player.play()
         } catch {
             inputNode.removeTap(onBus: 0)
-            print("[AudioBridge] Failed to start: \(error)")
+            AppLog.shared.log("app", "[AudioBridge] Failed to start: \(error)")
             return
         }
 
@@ -110,7 +110,7 @@ class iOSAudioBridge: PlatformAudioBridge {
             self.rebuildQueue.async { self.rebuild(after: engine) }
         }
 
-        print("[AudioBridge] Started at \(outputFormat.sampleRate)Hz")
+        AppLog.shared.log("app", "[AudioBridge] Started at \(outputFormat.sampleRate)Hz")
     }
 
     /// Stop the audio engine and drop any buffered audio. Safe to call when
@@ -128,7 +128,7 @@ class iOSAudioBridge: PlatformAudioBridge {
         captureLock.unlock()
 
         if wasRunning {
-            print("[AudioBridge] Stopped")
+            AppLog.shared.log("app", "[AudioBridge] Stopped")
         }
     }
 
@@ -154,7 +154,7 @@ class iOSAudioBridge: PlatformAudioBridge {
         defer { lock.unlock() }
         // Stopped meanwhile, or already rebuilt for an earlier change.
         guard wantsRunning, audioEngine === engine else { return }
-        print("[AudioBridge] Configuration changed; rebuilding")
+        AppLog.shared.log("app", "[AudioBridge] Configuration changed; rebuilding")
         tearDownLocked()
         startLocked()
 
@@ -287,7 +287,7 @@ class iOSAudioBridge: PlatformAudioBridge {
         }
 
         guard status != .error, error == nil else {
-            print("[AudioBridge] Conversion failed: \(String(describing: error))")
+            AppLog.shared.log("app", "[AudioBridge] Conversion failed: \(String(describing: error))")
             return nil
         }
         return output

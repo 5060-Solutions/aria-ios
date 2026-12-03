@@ -16,7 +16,7 @@ final class ActivityRefresher {
     /// Sets the icon badge. Replaced in tests.
     var setBadge: (Int) -> Void = { count in
         UNUserNotificationCenter.current().setBadgeCount(count) { error in
-            if let error = error { print("Badge update failed: \(error)") }
+            if let error = error { AppLog.shared.log("app", "Badge update failed: \(error)") }
         }
     }
     /// Whether an account is signed in to refresh for.

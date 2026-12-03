@@ -89,6 +89,8 @@ struct SettingsView: View {
                         AudioRecordingSection()
                     }
 
+                    SecuritySection(hasAccount: hasAccount)
+
                     appearanceSection
                     languageSection
 

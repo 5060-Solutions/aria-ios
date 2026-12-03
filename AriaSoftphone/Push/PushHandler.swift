@@ -151,7 +151,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
         didInvalidatePushTokenFor type: PKPushType
     ) {
         guard type == .voIP else { return }
-        print("VoIP push token invalidated")
+        AppLog.shared.log("app", "VoIP push token invalidated")
         pushToken = nil
     }
 
@@ -167,7 +167,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
         }
 
         // Do not log the full push payload — it contains the call token.
-        print("Received VoIP push")
+        AppLog.shared.log("app", "Received VoIP push")
 
         // Parse the push payload
         let configuredGateway = UserDefaults.standard.string(forKey: AccountSettings.Key.gatewayUrl) ?? ""
@@ -176,7 +176,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
         case .success(let push):
             parsed = push
         case .failure(let rejection):
-            print("Rejected VoIP push: \(rejection)")
+            AppLog.shared.log("app", "Rejected VoIP push: \(rejection)")
             // MUST report a call to CallKit even on failure (iOS 13+)
             CallManager.shared.reportAndEndInvalidPush(completion: completion)
             return
@@ -234,7 +234,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
                         completion()
                     }
                 } catch {
-                    print("Failed to handle push notification: \(error)")
+                    AppLog.shared.log("app", "Failed to handle push notification: \(error)")
                     DispatchQueue.main.async {
                         CallManager.shared.failIncomingCall(uuid: uuid)
                         completion()

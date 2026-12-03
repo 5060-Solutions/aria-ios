@@ -138,6 +138,29 @@
           }
         }
       }
+    },
+    "NSFaceIDUsageDescription" : {
+      "comment" : "Privacy - Face ID Usage Description",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aria usa Face ID solo si activas el bloqueo de la app en Ajustes, para comprobar que eres tú antes de mostrar tus grabaciones, mensajes y buzón de voz."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aria nutzt Face ID nur, wenn du die App-Sperre in den Einstellungen aktivierst, um vor dem Anzeigen deiner Aufnahmen, Nachrichten und Voicemails zu prüfen, dass du es bist."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aria utilise Face ID uniquement si vous activez le verrouillage de l’app dans les réglages, pour vérifier que c’est bien vous avant d’afficher vos enregistrements, messages et messages vocaux."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
