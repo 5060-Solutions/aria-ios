@@ -57,6 +57,8 @@
 	<string>Aria uses the camera only to scan the setup QR code from your phone system.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Aria shows your contacts so you can search and call them. Your contacts stay on this device.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Aria uses Face ID only if you turn on App Lock in Settings, to check it is you before showing your recordings, messages and voicemail.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Aria uses the microphone so the other person can hear you during calls.</string>
 	<key>NSSupportsLiveActivities</key>

@@ -25,11 +25,13 @@ func parseProvisioningURI(_ urlString: String) -> ProvisioningCredentials? {
         return nil
     }
 
-    let params = Dictionary(
-        uniqueKeysWithValues: (components.queryItems ?? []).compactMap { item in
-            item.value.map { (item.name, $0) }
-        }
-    )
+    // A name given twice is ambiguous (and trapped the dictionary below):
+    // refuse the code rather than pick one.
+    let items = components.queryItems ?? []
+    guard Set(items.map(\.name)).count == items.count else { return nil }
+    let params = Dictionary(uniqueKeysWithValues: items.compactMap { item in
+        item.value.map { (item.name, $0) }
+    })
 
     guard let server = params["server"],
           let user = params["user"],
@@ -47,12 +49,27 @@ func parseProvisioningURI(_ urlString: String) -> ProvisioningCredentials? {
     // through to the weakest option. With no transport given, signal over TLS:
     // an omitted field must not mean cleartext.
     let transport = (params["transport"] ?? AccountSettings.defaultTransport).lowercased()
+    guard isValidTransport(transport) else { return nil }
     let defaultPort = transport == "tls" ? 5061 : 5060
-    let port = params["port"].flatMap { Int($0) } ?? defaultPort
-    let displayName = params["name"] ?? user
+    // A port that is given must be a real one; it is not replaced by the
+    // default when it does not parse.
+    var port = defaultPort
+    if let rawPort = params["port"] {
+        guard let parsed = Int(rawPort), (1...Int(UInt16.max)).contains(parsed) else { return nil }
+        port = parsed
+    }
+    let cleanedName = ProvisionField.cleanText(params["name"] ?? user)
+    let displayName = cleanedName.isEmpty ? user : cleanedName
     let voicemail = params["vm"] ?? ""
     let apiUrl = params["api"] ?? ""
     let tenantDomain = params["tenant"] ?? ""
+
+    // The fields that reach a SIP header or a network address.
+    guard ProvisionField.isHost(server),
+          ProvisionField.isSipUser(user),
+          ProvisionField.hasNoControlCharacters(password),
+          ProvisionField.isDialString(voicemail),
+          tenantDomain.isEmpty || ProvisionField.isHost(tenantDomain) else { return nil }
 
     return ProvisioningCredentials(
         server: server,
@@ -97,6 +114,9 @@ func isValidProvisioningDestination(apiUrl: String, server: String) -> Bool {
     guard let components = URLComponents(string: apiUrl),
           components.scheme?.lowercased() == "https",
           let apiHost = components.host,
+          // `https://api.example.com@evil.example` reads as the first host and
+          // goes to the second.
+          components.user == nil, components.password == nil,
           isValidHost(apiHost) else {
         return false
     }

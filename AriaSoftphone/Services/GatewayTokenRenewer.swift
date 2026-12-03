@@ -65,7 +65,7 @@ actor GatewayTokenRenewer {
             do {
                 try await self.renew()
             } catch {
-                print("Gateway token renewal failed: \(error)")
+                AppLog.shared.log("app", "Gateway token renewal failed: \(error)")
             }
         }
     }

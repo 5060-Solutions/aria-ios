@@ -43,9 +43,14 @@ struct CallingSection: View {
 /// The Settings "Audio & recording" group: recordings and the voicemail badge.
 struct AudioRecordingSection: View {
     @State private var badgeEnabled = ActivityRefresher.shared.badgeEnabled
+    @AppStorage(RecordingTone.enabledKey) private var toneEnabled = false
+    @AppStorage(RecordingTone.repeatKey) private var toneRepeat = RecordingTone.Repeat.once.rawValue
 
     var body: some View {
-        SectionCard(title: Text("Audio & recording")) {
+        SectionCard(
+            title: Text("Audio & recording"),
+            footer: Text("The other person hears a short beep when you start recording, so they know the call is recorded. Off by default.")
+        ) {
             NavigationLink {
                 RecordingsView()
             } label: {
@@ -53,6 +58,22 @@ struct AudioRecordingSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings.recordings")
+
+            RowDivider()
+            ToggleRow(title: "Recording Tone", systemImage: "bell.badge", isOn: $toneEnabled)
+                .accessibilityIdentifier("settings.recordingTone")
+
+            if toneEnabled {
+                RowDivider()
+                Picker("Repeat Tone", selection: $toneRepeat) {
+                    ForEach(RecordingTone.Repeat.allCases) { option in
+                        Text(option.title).tag(option.rawValue)
+                    }
+                }
+                .tint(AriaColor.primary)
+                .frame(minHeight: ComponentSize.row)
+                .accessibilityIdentifier("settings.recordingToneRepeat")
+            }
 
             RowDivider()
             ToggleRow(title: "Voicemail Badge on App Icon", systemImage: "app.badge", isOn: Binding(

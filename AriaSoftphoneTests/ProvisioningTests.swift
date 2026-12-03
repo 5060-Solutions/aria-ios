@@ -81,6 +81,80 @@ final class ProvisioningTests: XCTestCase {
         XCTAssertNil(parseProvisioningURI(uri(params)))
     }
 
+    // MARK: - Strict fields (same rules as the desktop's QR parsing)
+
+    func testRejectsAServerThatIsNotAPlainHost() {
+        for server in ["sip.example.com/x", "sip.example.com:5060", "-bad.example.com", ".example.com",
+                       "sip example.com", "sip.example.com\r\nX: y", "[::1]", ""] {
+            var params = base
+            params["server"] = server
+            XCTAssertNil(parseProvisioningURI(uri(params)), "accepted server \(server.debugDescription)")
+        }
+    }
+
+    func testRejectsAUserThatWouldNeedEscaping() {
+        for user in ["10 01", "1001@evil.example", "a/b", "a<b>", "u\"x", String(repeating: "1", count: 65), ""] {
+            var params = base
+            params["user"] = user
+            XCTAssertNil(parseProvisioningURI(uri(params)), "accepted user \(user.debugDescription)")
+        }
+    }
+
+    func testRejectsAPortThatIsGivenButNotAPort() {
+        for port in ["0", "65536", "-1", "abc", "5060x", ""] {
+            var params = base
+            params["port"] = port
+            XCTAssertNil(parseProvisioningURI(uri(params)), "accepted port \(port.debugDescription)")
+        }
+        var ok = base
+        ok["port"] = "65535"
+        XCTAssertEqual(parseProvisioningURI(uri(ok))?.port, 65535)
+    }
+
+    func testRejectsAnUnknownTransportInsteadOfFallingBack() {
+        var params = base
+        params["transport"] = "sctp"
+        XCTAssertNil(parseProvisioningURI(uri(params)))
+    }
+
+    func testRejectsAParameterGivenTwiceInsteadOfTrapping() {
+        let twice = uri(base) + "&server=evil.example.com"
+        XCTAssertNil(parseProvisioningURI(twice))
+    }
+
+    func testRejectsAVoicemailNumberThatIsNotADialString() {
+        var params = base
+        params["vm"] = "*97;evil"
+        XCTAssertNil(parseProvisioningURI(uri(params)))
+    }
+
+    func testRejectsATenantThatIsNotAHost() {
+        var params = base
+        params["tenant"] = "acme.example.com/../x"
+        XCTAssertNil(parseProvisioningURI(uri(params)))
+    }
+
+    func testRejectsAPasswordWithControlCharacters() {
+        var params = base
+        params["pass"] = Data("pa\r\nss".utf8).base64EncodedString()
+        XCTAssertNil(parseProvisioningURI(uri(params)))
+    }
+
+    func testTheDisplayNameIsCleaned() throws {
+        var params = base
+        params["name"] = "Ada \"<Boss>\" \\ Lovelace\u{07}"
+        XCTAssertEqual(try XCTUnwrap(parseProvisioningURI(uri(params))).displayName, "Ada Boss  Lovelace")
+        params["name"] = "\"<>\""
+        XCTAssertEqual(try XCTUnwrap(parseProvisioningURI(uri(params))).displayName, "1001", "an empty name falls back to the user")
+        params["name"] = String(repeating: "x", count: 300)
+        XCTAssertEqual(try XCTUnwrap(parseProvisioningURI(uri(params))).displayName.count, 100)
+    }
+
+    func testAnApiUrlWithUserinfoIsNotADestination() {
+        XCTAssertFalse(isValidProvisioningDestination(apiUrl: "https://api.example.com@evil.example", server: "sip.example.com"))
+        XCTAssertFalse(isValidProvisioningDestination(apiUrl: "https://user:pw@api.example.com", server: "sip.example.com"))
+    }
+
     // MARK: - Validation
 
     func testTransportAllowList() {

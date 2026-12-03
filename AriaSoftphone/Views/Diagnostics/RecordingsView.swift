@@ -1,5 +1,7 @@
 import SwiftUI
 import AVFoundation
+import CoreTransferable
+import UniformTypeIdentifiers
 
 /// Call recordings on this iPhone: play, share, delete.
 struct RecordingsView: View {
@@ -49,7 +51,7 @@ struct RecordingsView: View {
             hasAvatar: true
         ) {
             Button {
-                player.toggle(recording.url)
+                player.toggle(recording.url) { try store.audioData(for: recording) }
             } label: {
                 Image(systemName: player.playing == recording.url ? "stop.fill" : "play.fill")
                     .contentTransition(.symbolEffect(.replace))
@@ -61,8 +63,10 @@ struct RecordingsView: View {
             .disabled(recording.isInProgress)
             .accessibilityLabel(Text(player.playing == recording.url ? "Stop" : "Play"))
         } trailing: {
-            if let url = store.shareURL(for: recording), !recording.isInProgress {
-                ShareLink(item: url) {
+            if store.isAvailable(recording), !recording.isInProgress {
+                // Decrypted only when the user picks a destination.
+                ShareLink(item: RecordingExport(recording: recording, store: store),
+                          preview: SharePreview(recording.displayName)) {
                     Image(systemName: "square.and.arrow.up")
                         .frame(width: ComponentSize.iconButton, height: ComponentSize.iconButton)
                 }
@@ -80,13 +84,27 @@ struct RecordingsView: View {
     }
 }
 
+/// A recording on its way to the share sheet: the plaintext copy is made
+/// when the user chooses where it goes, not before.
+struct RecordingExport: Transferable {
+    let recording: CallRecording
+    let store: RecordingsStore
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .wav) { item in
+            SentTransferredFile(try item.store.exportCopy(of: item.recording))
+        }
+    }
+}
+
 /// Plays one recording at a time.
 @MainActor
 final class RecordingPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var playing: URL?
     private var player: AVAudioPlayer?
 
-    func toggle(_ url: URL) {
+    /// `audio` supplies the decrypted bytes; `url` only names the recording.
+    func toggle(_ url: URL, audio: () throws -> Data) {
         if playing == url {
             stop()
             return
@@ -95,7 +113,7 @@ final class RecordingPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try AVAudioSession.sharedInstance().setActive(true)
-            let player = try AVAudioPlayer(contentsOf: url)
+            let player = try AVAudioPlayer(data: try audio())
             player.delegate = self
             player.play()
             self.player = player

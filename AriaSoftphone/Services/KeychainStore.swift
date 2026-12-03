@@ -41,6 +41,8 @@ enum KeychainStore {
     /// Items read while handling a push, possibly before the user unlocks.
     private static let backgroundReadableKeys: Set<String> = [
         sipPasswordKey, gatewayTokenKey, pushTokenKey, alertTokenKey,
+        // A call can end, and be written to the sealed history, while locked.
+        "atRestKey",
     ]
 
     private static func accessibility(for key: String) -> CFString {

@@ -38,7 +38,7 @@ enum LocalNotifications {
             guard settings.authorizationStatus == .notDetermined else { return }
             center.requestAuthorization(options: [.alert, .sound, .badge]) { _, error in
                 if let error = error {
-                    print("Notification authorization failed: \(error)")
+                    AppLog.shared.log("app", "Notification authorization failed: \(error)")
                 }
             }
         }
@@ -71,7 +71,7 @@ enum LocalNotifications {
         )
         center.add(request) { error in
             if let error = error {
-                print("Could not post missed-call notification: \(error)")
+                AppLog.shared.log("app", "Could not post missed-call notification: \(error)")
             }
         }
     }
