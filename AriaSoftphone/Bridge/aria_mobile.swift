@@ -732,6 +732,18 @@ public protocol AriaMobileEngineProtocol : AnyObject {
     func currentGateway()  -> String?
     
     /**
+     * For a call token accepted as an originate offer: read the gateway's
+     * call status once and return the target the PBX asked for, or null if
+     * it has not yet. Poll every ~500 ms under your own deadline (~15 s).
+     * Authentication stays in the core. Throws `InvalidState` for a token
+     * that is not an accepted originate offer or a refer that differs from
+     * the offer's marker (never dial), and `CallFailed` when the call ended
+     * with no refer (stop polling). `AuthenticationError`, `NetworkError`
+     * and `Timeout` are transient.
+     */
+    func fetchOriginateRefer(callToken: String) throws  -> OriginateRefer?
+    
+    /**
      * The connected call that is off hold, if any; otherwise the most
      * recently created live call (held, or outgoing and ringing).
      */
@@ -1323,6 +1335,24 @@ open func conferenceSplit()throws  {try rustCallWithError(FfiConverterTypeMobile
 open func currentGateway() -> String? {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
     uniffi_aria_mobile_core_fn_method_ariamobileengine_current_gateway(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * For a call token accepted as an originate offer: read the gateway's
+     * call status once and return the target the PBX asked for, or null if
+     * it has not yet. Poll every ~500 ms under your own deadline (~15 s).
+     * Authentication stays in the core. Throws `InvalidState` for a token
+     * that is not an accepted originate offer or a refer that differs from
+     * the offer's marker (never dial), and `CallFailed` when the call ended
+     * with no refer (stop polling). `AuthenticationError`, `NetworkError`
+     * and `Timeout` are transient.
+     */
+open func fetchOriginateRefer(callToken: String)throws  -> OriginateRefer? {
+    return try  FfiConverterOptionTypeOriginateRefer.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(self.uniffiClonePointer(),
+        FfiConverterString.lower(callToken),$0
     )
 })
 }
@@ -2595,6 +2625,12 @@ public struct CallOffer {
      * The INVITE's X-Aria-Hold-Return-Name value: who is back.
      */
     public var holdReturnName: String?
+    /**
+     * Set when the PBX asks this device to place a call (click to call).
+     * Accepting the offer then answers with inactive media and starts none.
+     * Never dial from this alone: wait for `fetch_originate_refer`.
+     */
+    public var originate: OriginateMarker?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2607,7 +2643,12 @@ public struct CallOffer {
          */holdReturnId: String?, 
         /**
          * The INVITE's X-Aria-Hold-Return-Name value: who is back.
-         */holdReturnName: String?) {
+         */holdReturnName: String?, 
+        /**
+         * Set when the PBX asks this device to place a call (click to call).
+         * Accepting the offer then answers with inactive media and starts none.
+         * Never dial from this alone: wait for `fetch_originate_refer`.
+         */originate: OriginateMarker?) {
         self.callToken = callToken
         self.callerUri = callerUri
         self.callerName = callerName
@@ -2615,6 +2656,7 @@ public struct CallOffer {
         self.moveId = moveId
         self.holdReturnId = holdReturnId
         self.holdReturnName = holdReturnName
+        self.originate = originate
     }
 }
 
@@ -2643,6 +2685,9 @@ extension CallOffer: Equatable, Hashable {
         if lhs.holdReturnName != rhs.holdReturnName {
             return false
         }
+        if lhs.originate != rhs.originate {
+            return false
+        }
         return true
     }
 
@@ -2654,6 +2699,7 @@ extension CallOffer: Equatable, Hashable {
         hasher.combine(moveId)
         hasher.combine(holdReturnId)
         hasher.combine(holdReturnName)
+        hasher.combine(originate)
     }
 }
 
@@ -2671,7 +2717,8 @@ public struct FfiConverterTypeCallOffer: FfiConverterRustBuffer {
                 sdpOffer: FfiConverterString.read(from: &buf), 
                 moveId: FfiConverterOptionString.read(from: &buf), 
                 holdReturnId: FfiConverterOptionString.read(from: &buf), 
-                holdReturnName: FfiConverterOptionString.read(from: &buf)
+                holdReturnName: FfiConverterOptionString.read(from: &buf), 
+                originate: FfiConverterOptionTypeOriginateMarker.read(from: &buf)
         )
     }
 
@@ -2683,6 +2730,7 @@ public struct FfiConverterTypeCallOffer: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.moveId, into: &buf)
         FfiConverterOptionString.write(value.holdReturnId, into: &buf)
         FfiConverterOptionString.write(value.holdReturnName, into: &buf)
+        FfiConverterOptionTypeOriginateMarker.write(value.originate, into: &buf)
     }
 }
 
@@ -2715,6 +2763,12 @@ public struct DeviceRegistration {
      * devices that registered one. Android's FCM `push_token` serves both.
      */
     public var alertToken: String?
+    /**
+     * True when this build places a call itself at the PBX's request
+     * (`fetch_originate_refer`). Sent as `originate` on every registration,
+     * including a push-token or alert-token refresh; false by default.
+     */
+    public var originate: Bool
     public var sip: SipCredentials
 
     // Default memberwise initializers are never public by default, so we
@@ -2724,11 +2778,17 @@ public struct DeviceRegistration {
          * iOS only: the regular APNs device token (hex), distinct from the PushKit
          * token in `push_token`. The gateway sends text-message alerts only to
          * devices that registered one. Android's FCM `push_token` serves both.
-         */alertToken: String? = nil, sip: SipCredentials) {
+         */alertToken: String? = nil, 
+        /**
+         * True when this build places a call itself at the PBX's request
+         * (`fetch_originate_refer`). Sent as `originate` on every registration,
+         * including a push-token or alert-token refresh; false by default.
+         */originate: Bool = false, sip: SipCredentials) {
         self.platform = platform
         self.pushToken = pushToken
         self.bundleId = bundleId
         self.alertToken = alertToken
+        self.originate = originate
         self.sip = sip
     }
 }
@@ -2749,6 +2809,9 @@ extension DeviceRegistration: Equatable, Hashable {
         if lhs.alertToken != rhs.alertToken {
             return false
         }
+        if lhs.originate != rhs.originate {
+            return false
+        }
         if lhs.sip != rhs.sip {
             return false
         }
@@ -2760,6 +2823,7 @@ extension DeviceRegistration: Equatable, Hashable {
         hasher.combine(pushToken)
         hasher.combine(bundleId)
         hasher.combine(alertToken)
+        hasher.combine(originate)
         hasher.combine(sip)
     }
 }
@@ -2776,6 +2840,7 @@ public struct FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer {
                 pushToken: FfiConverterString.read(from: &buf), 
                 bundleId: FfiConverterOptionString.read(from: &buf), 
                 alertToken: FfiConverterOptionString.read(from: &buf), 
+                originate: FfiConverterBool.read(from: &buf), 
                 sip: FfiConverterTypeSipCredentials.read(from: &buf)
         )
     }
@@ -2785,6 +2850,7 @@ public struct FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer {
         FfiConverterString.write(value.pushToken, into: &buf)
         FfiConverterOptionString.write(value.bundleId, into: &buf)
         FfiConverterOptionString.write(value.alertToken, into: &buf)
+        FfiConverterBool.write(value.originate, into: &buf)
         FfiConverterTypeSipCredentials.write(value.sip, into: &buf)
     }
 }
@@ -3061,6 +3127,156 @@ public func FfiConverterTypeMediaStats_lift(_ buf: RustBuffer) throws -> MediaSt
 #endif
 public func FfiConverterTypeMediaStats_lower(_ value: MediaStats) -> RustBuffer {
     return FfiConverterTypeMediaStats.lower(value)
+}
+
+
+/**
+ * The request in a push or call offer: what the gateway will confirm.
+ */
+public struct OriginateMarker {
+    /**
+     * A UUID; place at most one call per id.
+     */
+    public var id: String
+    /**
+     * An optional "+" and 1 to 32 digits.
+     */
+    public var to: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * A UUID; place at most one call per id.
+         */id: String, 
+        /**
+         * An optional "+" and 1 to 32 digits.
+         */to: String) {
+        self.id = id
+        self.to = to
+    }
+}
+
+
+
+extension OriginateMarker: Equatable, Hashable {
+    public static func ==(lhs: OriginateMarker, rhs: OriginateMarker) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.to != rhs.to {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(to)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOriginateMarker: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OriginateMarker {
+        return
+            try OriginateMarker(
+                id: FfiConverterString.read(from: &buf), 
+                to: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OriginateMarker, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.to, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOriginateMarker_lift(_ buf: RustBuffer) throws -> OriginateMarker {
+    return try FfiConverterTypeOriginateMarker.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOriginateMarker_lower(_ value: OriginateMarker) -> RustBuffer {
+    return FfiConverterTypeOriginateMarker.lower(value)
+}
+
+
+/**
+ * The gateway's confirmation that the PBX asked for this call (`originate_refer`).
+ */
+public struct OriginateRefer {
+    public var id: String
+    public var to: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, to: String) {
+        self.id = id
+        self.to = to
+    }
+}
+
+
+
+extension OriginateRefer: Equatable, Hashable {
+    public static func ==(lhs: OriginateRefer, rhs: OriginateRefer) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.to != rhs.to {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(to)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOriginateRefer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OriginateRefer {
+        return
+            try OriginateRefer(
+                id: FfiConverterString.read(from: &buf), 
+                to: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OriginateRefer, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.to, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOriginateRefer_lift(_ buf: RustBuffer) throws -> OriginateRefer {
+    return try FfiConverterTypeOriginateRefer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOriginateRefer_lower(_ value: OriginateRefer) -> RustBuffer {
+    return FfiConverterTypeOriginateRefer.lower(value)
 }
 
 
@@ -4789,6 +5005,54 @@ fileprivate struct FfiConverterOptionTypeMediaStats: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeOriginateMarker: FfiConverterRustBuffer {
+    typealias SwiftType = OriginateMarker?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOriginateMarker.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOriginateMarker.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeOriginateRefer: FfiConverterRustBuffer {
+    typealias SwiftType = OriginateRefer?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOriginateRefer.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOriginateRefer.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeEndReason: FfiConverterRustBuffer {
     typealias SwiftType = EndReason?
 
@@ -5197,6 +5461,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_current_gateway() != 15205) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_fetch_originate_refer() != 10681) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_active_call() != 15775) {
