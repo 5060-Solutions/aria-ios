@@ -41,9 +41,9 @@ extension PbxApiClient {
         let status: State
         let detail: String?
 
-        /// The one place the status response is read. The field name (a
-        /// top-level `status`) awaits the PBX contract; a missing or unknown
-        /// value is `OriginateError.unknownStatus`, never a quiet default.
+        /// The one place the status response is read (a `ClickCall`: top-level
+        /// `status` and a nullable `detail`). A missing or unknown status is
+        /// `OriginateError.unknownStatus`, never a quiet default.
         static func parse(_ data: Data) throws -> OriginatedCallStatus {
             guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let raw = json["status"] as? String,
@@ -89,7 +89,8 @@ enum OriginateError: Error, Equatable {
     case emergency
     case notSignedIn
     case api(statusCode: Int)
-    case failed
+    /// The PBX gave up on the call; `detail` is its reason, when it has one.
+    case failed(detail: String?)
     case expired
     case timedOut
     /// The status answer has no `status`, or one this app does not know.
@@ -117,7 +118,8 @@ enum OriginateError: Error, Equatable {
             return String(localized: "That device is offline or cannot place calls right now.")
         case .api(statusCode: 429):
             return String(localized: "Too many calls from other devices. Try again in a minute.")
-        case .failed:
+        case .failed(let detail):
+            if let reason = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty { return reason }
             return String(localized: "The call could not be placed.")
         case .expired:
             return String(localized: "The device did not answer in time.")
@@ -357,7 +359,7 @@ final class OriginateModel: ObservableObject {
                     progress = .connected(device: device)
                     return
                 case .failed:
-                    progress = .failed(.failed)
+                    progress = .failed(.failed(detail: status.detail))
                     return
                 case .expired:
                     progress = .failed(.expired)

@@ -59,6 +59,17 @@ final class CallFromDeviceTests: XCTestCase {
         }
     }
 
+    func testAFullClickCallResponseParsesWithItsDetail() throws {
+        let body = #"""
+        {"id":"c-1","extension_id":"e-1","destination":"+14155550142","status":"failed","detail":"Device declined","created_at":"2026-12-03T10:00:00Z","updated_at":"2026-12-03T10:00:05Z"}
+        """#
+        let status = try PbxApiClient.OriginatedCallStatus.parse(Data(body.utf8))
+        XCTAssertEqual(status.status, .failed)
+        XCTAssertEqual(status.detail, "Device declined")
+        let pending = try PbxApiClient.OriginatedCallStatus.parse(Data(#"{"id":"c-1","status":"pending","detail":null}"#.utf8))
+        XCTAssertNil(pending.detail)
+    }
+
     func testAnUnknownOrMissingStatusIsAnError() {
         for body in [#"{"status":"dancing"}"#, "{}", #"{"state":"ringing"}"#, "[]", "nope", #"{"status":5}"#] {
             XCTAssertThrowsError(try PbxApiClient.OriginatedCallStatus.parse(Data(body.utf8)), body) {
@@ -102,6 +113,7 @@ final class CallFromDeviceTests: XCTestCase {
         var placeResult: Result<String, Error> = .success("c-1")
         var statuses: [PbxApiClient.OriginatedCallStatus.State] = []
         var statusError: Error?
+        var statusDetail: String?
         var deviceError: Error?
         private(set) var deviceCalls = 0
         private(set) var placed: [(destination: String, deviceId: String)] = []
@@ -120,7 +132,7 @@ final class CallFromDeviceTests: XCTestCase {
             defer { statusCalls += 1 }
             if let statusError { throw statusError }
             let state = statuses.isEmpty ? .pending : statuses[min(statusCalls, statuses.count - 1)]
-            return PbxApiClient.OriginatedCallStatus(status: state, detail: nil)
+            return PbxApiClient.OriginatedCallStatus(status: state, detail: statusDetail)
         }
     }
 
@@ -238,7 +250,25 @@ final class CallFromDeviceTests: XCTestCase {
         let model = model(backend)
         await model.call("5551234", from: device("desk"))
         await model.waitForFollow()
-        XCTAssertEqual(model.progress, .failed(.failed))
+        XCTAssertEqual(model.progress, .failed(.failed(detail: nil)))
+    }
+
+    @MainActor
+    func testAFailedCallShowsTheDetailThePbxGave() async {
+        let backend = FakeBackend()
+        backend.statuses = [.failed]
+        backend.statusDetail = "Device declined"
+        let model = model(backend)
+        await model.call("5551234", from: device("desk"))
+        await model.waitForFollow()
+        XCTAssertEqual(model.progress, .failed(.failed(detail: "Device declined")))
+        XCTAssertEqual(model.progress.message, "Device declined")
+    }
+
+    func testAFailureWithBlankDetailUsesTheGenericMessage() {
+        for detail in [nil, "", "   "] {
+            XCTAssertEqual(OriginateError.failed(detail: detail).message, OriginateError.other.message)
+        }
     }
 
     @MainActor
