@@ -8246,13 +8246,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activar el bloqueo de la app en Aria."
+            "value" : "App-Sperre für Aria aktivieren."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App-Sperre für Aria aktivieren."
+            "value" : "Activar el bloqueo de la app en Aria."
           }
         },
         "fr" : {
@@ -9985,6 +9985,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le Bluetooth permet à cet appareil de repérer vos autres appareils à proximité, pour qu’un appel puisse continuer ici. Désactivé sauf si vous l’activez. Il écoute seulement et n’émet jamais. Il fonctionne tant qu’Aria est ouverte ou que vous êtes en appel. Écran verrouillé, c’est iOS qui décide quand Aria peut vérifier. Le nom de votre Wi-Fi n’est jamais partagé."
+          }
+        }
+      }
+    },
+    "Turn off App Lock for Aria." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Sperre für Aria deaktivieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar el bloqueo de la app en Aria."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactiver le verrouillage de l’app pour Aria."
           }
         }
       }

@@ -61,6 +61,20 @@ final class RedirectPolicyTests: XCTestCase {
                        "the password was re-sent to the redirect target")
     }
 
+    func testAJsonApiGetNeverFollowsARedirect() async {
+        let client = PbxApiClient(baseUrl: "https://api.example.com", session: RedirectingProtocol.session())
+        _ = try? await client.send("GET", path: "/api/v1/me", token: "jwt-secret")
+        XCTAssertEqual(RedirectingProtocol.seen.compactMap(\.url?.host), ["api.example.com"],
+                       "a JSON GET followed a redirect")
+    }
+
+    func testAnMmsDownloadMayFollowToSignedStorage() async throws {
+        let client = PbxApiClient(baseUrl: "https://api.example.com", session: RedirectingProtocol.session())
+        _ = try await client.messagingAttachmentData(jwt: "jwt-secret", tenantId: "t1", attachmentId: "a1")
+        XCTAssertEqual(RedirectingProtocol.seen.compactMap(\.url?.host), ["api.example.com", "storage.example.net"])
+        XCTAssertNil(RedirectingProtocol.seen.last?.value(forHTTPHeaderField: "Authorization"))
+    }
+
     func testARequestWithABodyNeverFollowsARedirect() async {
         let client = PbxApiClient(baseUrl: "https://api.example.com", session: RedirectingProtocol.session())
         _ = try? await client.updatePushToken(jwt: "jwt-secret", deviceId: "d1", pushToken: "push")

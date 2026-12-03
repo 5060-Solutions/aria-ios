@@ -124,6 +124,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             ActivityRefresher.shared.becameActive()
             MessagingService.shared.becameActive()
             CallMoveModel.shared.becameActive()
+            // History and the recordings index kept in memory while the key
+            // was unavailable (before first unlock) are written now.
+            CallHistoryStore.shared.flushPending()
+            RecordingsStore.shared.flushPending()
             // The flag from /me, and the waits the PBX still has open: one
             // may have ended while the app was away.
             Task { await HoldForMeModel.shared.becameActive() }

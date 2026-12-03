@@ -9,11 +9,16 @@ import UIKit
 //
 // The lock covers the whole app, so the recordings, transcripts, voicemail
 // and its transcriptions, message threads and their previews are all behind
-// it. It never covers a call: while any call exists the cover is down and the
-// idle relock is held off, and CallKit's own screens are the system's, not
-// the app's. What the lock cannot reach: the text of a message notification
-// (the notification service owns that; the user can hide previews in iOS
-// Settings) and the CallKit incoming-call screen, which shows the caller.
+// it. A call does not lift it: while locked, the cover stays up whatever the
+// call state (a ringing call included, so anyone who rings the phone sees
+// nothing of the app), and the call gets its own screen above the cover (the
+// in-app call screen with mute, keypad, hold, hang up and transfer, and no
+// way out of it into history, contacts, recordings, messages or Settings).
+// CallKit's system UI handles answer and decline. The idle relock is held off
+// while a call is up. What the lock cannot reach: the text of a message
+// notification (the notification service owns that; the user can hide
+// previews in iOS Settings) and the CallKit incoming-call screen, which shows
+// the caller.
 
 // MARK: - The OS prompt, behind a protocol
 
@@ -72,15 +77,27 @@ struct LocalAuthenticator: UserAuthenticating {
             let passed = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
             return passed ? .success : .failed
         } catch let error as LAError {
-            switch error.code {
-            case .passcodeNotSet, .biometryNotAvailable, .biometryNotEnrolled:
-                return .unavailable
-            case .userCancel, .systemCancel, .appCancel:
-                return .canceled
-            default:
-                return .failed
-            }
+            // The policy falls back to the passcode, so a biometry error
+            // (a lockout, Face ID briefly unavailable) with a passcode set is
+            // transient: never a reason to turn the lock off for good.
+            let passcodeSet = LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+            return Self.result(for: error.code, passcodeSet: passcodeSet)
         } catch {
+            return .failed
+        }
+    }
+
+    /// What an `LAError` means for the lock. `unavailable` (which switches
+    /// the lock off) only when there is no passcode left to check against.
+    static func result(for code: LAError.Code, passcodeSet: Bool) -> AppLockAuthResult {
+        switch code {
+        case .passcodeNotSet:
+            return .unavailable
+        case .biometryNotAvailable, .biometryNotEnrolled, .biometryLockout:
+            return passcodeSet ? .failed : .unavailable
+        case .userCancel, .systemCancel, .appCancel:
+            return .canceled
+        default:
             return .failed
         }
     }
@@ -110,11 +127,23 @@ enum AppLockTimeout: Int, CaseIterable, Identifiable {
     }
 }
 
+/// What the window above the app shows.
+enum AppLockSurface: Equatable {
+    /// Nothing: the app is usable.
+    case none
+    /// The lock screen.
+    case cover
+    /// The in-app call screen, with nothing else reachable from it.
+    case call
+}
+
 /// The lock's decisions, free of UIKit so tests table them.
 enum AppLockPolicy {
-    /// Whether the cover is up. A call on screen is never covered.
-    static func covers(enabled: Bool, locked: Bool, shielded: Bool, hasCall: Bool) -> Bool {
-        enabled && !hasCall && (locked || shielded)
+    /// What sits above the app. A call never lifts the cover: with one up,
+    /// the call's own screen is shown instead, and only that.
+    static func surface(enabled: Bool, locked: Bool, shielded: Bool, hasCall: Bool) -> AppLockSurface {
+        guard enabled, locked || shielded else { return .none }
+        return hasCall ? .call : .cover
     }
 
     /// Whether coming back to the app, or an idle check, should lock it.
@@ -184,10 +213,13 @@ final class AppLockController: ObservableObject {
 
     var availability: AppLockAvailability { authenticator.availability() }
 
-    /// Whether the cover is up right now.
-    var covers: Bool {
-        AppLockPolicy.covers(enabled: isEnabled, locked: isLocked, shielded: isShielded, hasCall: hasCall())
+    /// What is above the app right now.
+    var surface: AppLockSurface {
+        AppLockPolicy.surface(enabled: isEnabled, locked: isLocked, shielded: isShielded, hasCall: hasCall())
     }
+
+    /// Whether anything is above the app right now.
+    var covers: Bool { surface != .none }
 
     // MARK: Setting it up
 
@@ -204,7 +236,24 @@ final class AppLockController: ObservableObject {
         return true
     }
 
-    func disable() {
+    /// Turn the lock off, after the owner passes the same check that turns it
+    /// on: a lock that anyone holding the unlocked phone can switch off is no
+    /// lock. With no passcode left there is nothing to check against, so it
+    /// goes off. Returns whether it is off.
+    func disable(reason: String) async -> Bool {
+        guard isEnabled else { return true }
+        switch await authenticator.authenticate(reason: reason) {
+        case .success, .unavailable:
+            disableWithoutCheck()
+            return true
+        case .canceled, .failed:
+            return false
+        }
+    }
+
+    /// Off with no check: signing out (nothing is left to protect) and a
+    /// device whose passcode was removed.
+    func disableWithoutCheck() {
         isEnabled = false
         isLocked = false
         isShielded = false
@@ -274,7 +323,7 @@ final class AppLockController: ObservableObject {
             // The passcode was removed: there is nothing left to check, and
             // keeping the lock would lock the owner out for good.
             AppLog.shared.log("lock", "App lock turned off: the device has no passcode")
-            disable()
+            disableWithoutCheck()
         case .canceled, .failed:
             break
         }
@@ -315,34 +364,87 @@ struct AppLockCoverView: View {
     }
 }
 
+/// The call screen above the lock: the same call screen the app shows, with
+/// the pickers that read the address book left out. It sits in the lock's own
+/// window, so nothing under it (the tabs, Settings, a sheet that was open when
+/// the app locked) can be reached from it.
+struct LockedCallSurface: View {
+    @ObservedObject private var calls = CallManager.shared
+    @ObservedObject private var engine = SipEngineManager.shared
+
+    var body: some View {
+        ZStack {
+            AriaColor.background.ignoresSafeArea()
+            if calls.activeCall != nil {
+                CallView()
+                    .environmentObject(calls)
+                    .environmentObject(engine)
+                    .environment(\.onLockedSurface, true)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("call.screen")
+            }
+        }
+        .accessibilityIdentifier("applock.call")
+    }
+}
+
+/// Whether a view is on the call screen above the lock.
+private struct OnLockedSurfaceKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var onLockedSurface: Bool {
+        get { self[OnLockedSurfaceKey.self] }
+        set { self[OnLockedSurfaceKey.self] = newValue }
+    }
+}
+
 /// Puts the cover in a window of its own above everything, sheets and alerts
 /// included: a SwiftUI overlay would sit under a Settings sheet that was open
-/// when the app locked. Hidden whenever a call is up.
+/// when the app locked. With a call up the window shows the call screen
+/// instead of the lock screen.
 @MainActor
 final class AppLockWindowPresenter {
     private var window: UIWindow?
+    private var shown: AppLockSurface = .none
 
     func update(controller: AppLockController) {
-        if controller.covers {
-            show(controller)
-        } else {
+        let surface = controller.surface
+        if surface == .none {
             window?.isHidden = true
+            shown = .none
+        } else {
+            show(controller, surface: surface)
         }
     }
 
-    private func show(_ controller: AppLockController) {
+    private func show(_ controller: AppLockController, surface: AppLockSurface) {
+        if window != nil, shown != surface {
+            window?.rootViewController = Self.host(for: surface, controller: controller)
+        }
+        shown = surface
         if window == nil {
             guard let scene = UIApplication.shared.connectedScenes
                 .compactMap({ $0 as? UIWindowScene })
                 .first(where: { $0.activationState != .unattached }) else { return }
             let window = UIWindow(windowScene: scene)
             window.windowLevel = .alert + 1
-            let host = UIHostingController(rootView: AppLockCoverView(controller: controller))
-            host.view.backgroundColor = .clear
-            window.rootViewController = host
+            window.rootViewController = Self.host(for: surface, controller: controller)
             self.window = window
         }
         window?.isHidden = false
+    }
+
+    private static func host(for surface: AppLockSurface, controller: AppLockController) -> UIViewController {
+        let host: UIViewController
+        if surface == .call {
+            host = UIHostingController(rootView: LockedCallSurface())
+        } else {
+            host = UIHostingController(rootView: AppLockCoverView(controller: controller))
+        }
+        host.view.backgroundColor = .clear
+        return host
     }
 }
 
@@ -370,6 +472,7 @@ struct AppLockHost: ViewModifier {
             .onChange(of: controller.isShielded) { _, _ in presenter.update(controller: controller) }
             .onChange(of: controller.isEnabled) { _, _ in presenter.update(controller: controller) }
             .onChange(of: calls.registry.isEmpty) { _, _ in presenter.update(controller: controller) }
+            .onChange(of: calls.activeCall?.uuid) { _, _ in presenter.update(controller: controller) }
             .onReceive(idleTimer) { _ in
                 controller.tick()
                 presenter.update(controller: controller)

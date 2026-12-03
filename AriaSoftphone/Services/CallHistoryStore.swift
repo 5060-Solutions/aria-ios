@@ -80,6 +80,13 @@ final class CallHistoryStore: ObservableObject {
     /// tests that read the JSON back.
     private let vault: AtRestVault?
 
+    /// The file holds history this store could not read (key not available
+    /// yet, or an I/O error), so what is in memory is only what happened since.
+    /// Saving waits until the file can be read and merged.
+    private var loadBlocked = false
+    /// A change that has not reached the disk (no key yet).
+    private var pendingWrite = false
+
     init(fileURL: URL?, vault: AtRestVault? = nil) {
         self.fileURL = fileURL
         self.vault = vault
@@ -102,6 +109,10 @@ final class CallHistoryStore: ObservableObject {
     /// After "Start fresh": set the sealed file aside and start empty.
     func setAsideUnreadable() {
         sealedFile?.setAside(stamp: String(Int(Date().timeIntervalSince1970)))
+        // Whatever was waiting for the key is dropped with the data it
+        // belonged to: the old key is gone, so there is nothing to merge into.
+        if pendingWrite { AppLog.shared.log("history", "Dropped call history kept in memory: its key is gone") }
+        pendingWrite = false
         records = load()
     }
 
@@ -143,26 +154,86 @@ final class CallHistoryStore: ObservableObject {
     // MARK: - Persistence
 
     private func load() -> [CallRecord] {
-        guard let file = sealedFile, case .data(let data, _) = file.load() else { return [] }
-        do {
-            return try Self.decoder.decode([CallRecord].self, from: data)
-        } catch {
-            AppLog.shared.log("history", "Discarding unreadable call history")
+        guard let file = sealedFile else { return [] }
+        switch file.load() {
+        case .missing:
+            loadBlocked = false
             return []
+        case .locked:
+            // Not readable now: never save over it. See `save`.
+            loadBlocked = true
+            AppLog.shared.log("history", "Call history is sealed and can't be opened yet; keeping new calls in memory")
+            return []
+        case .data(let data, _):
+            loadBlocked = false
+            do {
+                return try Self.decoder.decode([CallRecord].self, from: data)
+            } catch {
+                // Opened fine, but not history: keep the bytes, start clean.
+                AppLog.shared.log("history", "Call history is unreadable; it was left on disk and a new one started")
+                file.setAside(stamp: "bad-" + String(Int(Date().timeIntervalSince1970)), evenIfPlain: true)
+                if FileManager.default.fileExists(atPath: file.url.path) { loadBlocked = true }
+                return []
+            }
         }
+    }
+
+    /// Write what is in memory when the key and the file allow it, merging in
+    /// history that was unreadable until now.
+    func flushPending() {
+        guard pendingWrite || loadBlocked else { return }
+        save()
     }
 
     private func save() {
         guard let file = sealedFile else { return }
+        if loadBlocked {
+            guard recoverBlockedHistory(file) else {
+                pendingWrite = true
+                return
+            }
+        }
         do {
             // Readable after first unlock: a call that ends while the phone is
             // locked still has to be recorded.
-            if !file.save(try Self.encoder.encode(records)) {
+            switch file.save(try Self.encoder.encode(records)) {
+            case .saved:
+                pendingWrite = false
+            case .deferred(let reason):
+                // No plaintext, ever: keep it in memory and write when the key returns.
+                pendingWrite = true
+                AppLog.shared.log("history", "Call history kept in memory until the key is available (\(reason))")
+            case .refused:
+                pendingWrite = true
+                AppLog.shared.log("history", "Call history not saved: the file on disk can't be opened and was left alone")
+            case .failed:
                 AppLog.shared.log("history", "Could not save call history")
             }
         } catch {
             AppLog.shared.log("history", "Could not save call history: \(error)")
         }
+    }
+
+    /// Read the history that was unreadable at launch and merge it under what
+    /// has happened since. False while it still cannot be read.
+    private func recoverBlockedHistory(_ file: SealedFile) -> Bool {
+        let onDisk: [CallRecord]
+        switch file.load() {
+        case .locked:
+            return false
+        case .missing:
+            onDisk = []
+        case .data(let data, _):
+            guard let decoded = try? Self.decoder.decode([CallRecord].self, from: data) else { return false }
+            onDisk = decoded
+        }
+        let known = Set(records.map(\.id))
+        var merged = records + onDisk.filter { !known.contains($0.id) }
+        merged.sort { $0.startedAt > $1.startedAt }
+        if merged.count > Self.maxRecords { merged.removeLast(merged.count - Self.maxRecords) }
+        records = merged
+        loadBlocked = false
+        return true
     }
 
     private static let encoder: JSONEncoder = {

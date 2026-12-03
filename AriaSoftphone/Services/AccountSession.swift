@@ -165,7 +165,7 @@ final class AccountSession: ObservableObject {
         CallHistoryStore.shared.clear()
         RecordingsStore.shared.clear()
         // Nothing is left to protect, and the next account starts unlocked.
-        AppLockController.shared.disable()
+        AppLockController.shared.disableWithoutCheck()
         SelfService.shared.reset()
         VoicemailService.shared.reset()
         MessagingService.shared.reset()

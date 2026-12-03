@@ -81,7 +81,8 @@ struct SecuritySection: View {
 
     private func setLock(_ on: Bool) {
         guard on else {
-            lock.disable()
+            // The owner passes the check first; until then the toggle stays on.
+            Task { _ = await lock.disable(reason: String(localized: "Turn off App Lock for Aria.")) }
             return
         }
         Task {

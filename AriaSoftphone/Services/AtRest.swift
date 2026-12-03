@@ -363,9 +363,19 @@ final class AtRestVault {
 
 // MARK: - Sealed small files
 
-/// A small JSON file (call history, the recordings index) that is sealed when
-/// the vault has a key and read either way, so data from a build without
-/// encryption migrates on its next save.
+/// A small JSON file (call history, the recordings index) that is sealed
+/// whenever encryption at rest applies (there is a vault) and read either
+/// way, so data from a build without encryption migrates on its next save.
+///
+/// Fail closed, both ways:
+/// - With a vault, plaintext is never written. No key (before first unlock, or
+///   lost) means the save is deferred and the caller keeps the data in memory
+///   until the key returns.
+/// - A file that is already sealed is never overwritten unless it opens. One
+///   that fails authentication with the key in hand is moved aside, never
+///   deleted, on load (the same as the desktop, on a definite failure only);
+///   one that cannot be read for any other reason (I/O, key not there) is left
+///   exactly as it is.
 struct SealedFile {
     let url: URL
     let context: String
@@ -374,51 +384,84 @@ struct SealedFile {
     enum Loaded {
         case missing
         case data(Data, wasPlain: Bool)
-        /// Sealed, and the vault cannot open it. Leave the file alone.
+        /// There, and not readable right now (no key, or an I/O error). Left
+        /// alone; try again later.
         case locked
     }
 
-    func load() -> Loaded {
-        guard let raw = try? Data(contentsOf: url) else { return .missing }
-        guard AtRestCrypto.isSealed(raw) else { return .data(raw, wasPlain: true) }
-        guard let key = vault?.key(),
-              let plain = try? AtRestCrypto.open(raw, key: key, context: context) else { return .locked }
-        return .data(plain, wasPlain: false)
+    enum DeferReason: Equatable {
+        /// The Keychain cannot be read yet (before first unlock).
+        case keyUnavailable
+        /// The key is gone; Settings offers Start fresh.
+        case keyLost
     }
 
-    /// Write `plain`, sealed when possible. Refuses to overwrite a sealed
-    /// file it cannot open, and keeps plaintext only when there is no vault
-    /// or the key is momentarily unavailable.
+    enum SaveOutcome: Equatable {
+        case saved
+        /// Nothing written: encryption applies and there is no key. Keep the
+        /// data and save again when the key returns.
+        case deferred(DeferReason)
+        /// Nothing written: the file already there is sealed (or unreadable)
+        /// and could not be opened, so replacing it would destroy it.
+        case refused
+        /// The write itself failed.
+        case failed
+    }
+
+    func load() -> Loaded {
+        guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+        // Exists but cannot be read: transient, so leave it alone.
+        guard let raw = try? Data(contentsOf: url) else { return .locked }
+        guard AtRestCrypto.isSealed(raw) else { return .data(raw, wasPlain: true) }
+        guard let key = vault?.key() else { return .locked }
+        do {
+            return .data(try AtRestCrypto.open(raw, key: key, context: context), wasPlain: false)
+        } catch {
+            // Authentication failed with the right key in hand: the bytes are
+            // damaged or belong elsewhere. Keep them, and start clean.
+            setAside(stamp: String(Int(Date().timeIntervalSince1970)) + "-" + String(UUID().uuidString.prefix(6)))
+            AppLog.shared.log("atrest", "Could not open \(url.lastPathComponent); it was set aside")
+            return .missing
+        }
+    }
+
+    /// Write `plain`, sealed. See the type's note for what is refused.
     @discardableResult
-    func save(_ plain: Data) -> Bool {
+    func save(_ plain: Data) -> SaveOutcome {
         let fileManager = FileManager.default
         try? fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var payload = plain
+        var key: SymmetricKey?
         if let vault {
-            if let key = vault.key() {
-                guard let sealed = try? AtRestCrypto.seal(plain, key: key, context: context) else { return false }
-                payload = sealed
-            } else if vault.status == .keyLost {
-                // Writing plaintext would put the data back in the clear, and a
-                // new key would orphan the sealed copy. Wait for Start fresh.
-                return false
-            } else if AtRestCrypto.isSealed(fileAt: url) {
-                // Unavailable keychain and a sealed file already there: do not
-                // replace it with plaintext.
-                return false
+            guard let available = vault.key() else {
+                return .deferred(vault.status == .keyLost ? .keyLost : .keyUnavailable)
             }
+            key = available
+            guard let sealed = try? AtRestCrypto.seal(plain, key: available, context: context) else { return .failed }
+            payload = sealed
         }
+        guard canReplaceExisting(key: key) else { return .refused }
         do {
             try payload.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            return true
+            return .saved
         } catch {
-            return false
+            return .failed
         }
     }
 
+    /// Whether whatever is at `url` may be replaced: nothing there, a plain
+    /// file (migration), or a sealed file that opens with `key`.
+    private func canReplaceExisting(key: SymmetricKey?) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path) else { return true }
+        guard let raw = try? Data(contentsOf: url) else { return false }
+        guard AtRestCrypto.isSealed(raw) else { return true }
+        guard let key else { return false }
+        return (try? AtRestCrypto.open(raw, key: key, context: context)) != nil
+    }
+
     /// Move the file aside (never deleted) so a new key can start clean.
-    func setAside(stamp: String) {
-        guard AtRestCrypto.isSealed(fileAt: url) else { return }
+    func setAside(stamp: String, evenIfPlain: Bool = false) {
+        guard evenIfPlain || AtRestCrypto.isSealed(fileAt: url) else { return }
         let aside = url.deletingLastPathComponent()
             .appendingPathComponent(url.lastPathComponent + ".unreadable-" + stamp)
         try? FileManager.default.moveItem(at: url, to: aside)

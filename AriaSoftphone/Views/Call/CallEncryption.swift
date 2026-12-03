@@ -87,6 +87,12 @@ final class CallEncryptionNotices {
 /// - a call that connects, or later renegotiates, with `encrypted == false`
 ///   is ended at once with a notice saying why.
 ///
+/// Outgoing calls: the answer's SDP is not exposed by the core, so there is no
+/// check before media starts; the call is ended as soon as the core reports it
+/// connected without SRTP, the same as an incoming one. Checking the answer
+/// first needs the core to hand the app the answer SDP (or refuse plain media
+/// itself).
+///
 /// What it cannot do: the core connects the media before it reports
 /// `Connected`, so the first plain packets can be sent in the moment between
 /// the connect and the app ending the call. Closing that fully needs the

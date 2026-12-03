@@ -11,6 +11,11 @@ struct CallTargetForm<Actions: View>: View {
     @ViewBuilder var actions: () -> Actions
 
     @State private var showContactPicker = false
+    @Environment(\.onLockedSurface) private var onLockedSurface
+
+    /// The address book is not offered from the call screen above the app
+    /// lock: it would show who the owner knows to whoever holds a locked phone.
+    static func offersContacts(onLockedSurface: Bool) -> Bool { !onLockedSurface }
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
@@ -26,11 +31,13 @@ struct CallTargetForm<Actions: View>: View {
                     .ariaField()
                     .accessibilityLabel(Text("Number or extension"))
 
-                AriaButton("Choose from Contacts", systemImage: "person.crop.circle", kind: .standard,
-                           fullWidth: true) {
-                    showContactPicker = true
+                if Self.offersContacts(onLockedSurface: onLockedSurface) {
+                    AriaButton("Choose from Contacts", systemImage: "person.crop.circle", kind: .standard,
+                               fullWidth: true) {
+                        showContactPicker = true
+                    }
+                    .disabled(isDisabled)
                 }
-                .disabled(isDisabled)
 
                 explanation
                     .ariaFont(.bodySmall)

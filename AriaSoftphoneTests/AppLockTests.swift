@@ -1,3 +1,4 @@
+import LocalAuthentication
 import SwiftUI
 import XCTest
 @testable import AriaSoftphone
@@ -16,19 +17,43 @@ final class FakeAuthenticator: UserAuthenticating {
 }
 
 final class AppLockPolicyTests: XCTestCase {
-    func testTheCoverNeverCoversACall() {
-        for locked in [true, false] {
-            for shielded in [true, false] {
-                XCTAssertFalse(AppLockPolicy.covers(enabled: true, locked: locked, shielded: shielded, hasCall: true))
-            }
+    func testACallNeverLiftsTheCover() {
+        for hasCall in [true, false] {
+            XCTAssertNotEqual(
+                AppLockPolicy.surface(enabled: true, locked: true, shielded: false, hasCall: hasCall), .none,
+                "a call (hasCall: \(hasCall)) uncovered a locked app"
+            )
+            XCTAssertNotEqual(
+                AppLockPolicy.surface(enabled: true, locked: false, shielded: true, hasCall: hasCall), .none
+            )
         }
     }
 
+    func testACallGetsItsOwnSurfaceAboveTheCover() {
+        XCTAssertEqual(AppLockPolicy.surface(enabled: true, locked: true, shielded: false, hasCall: true), .call)
+        XCTAssertEqual(AppLockPolicy.surface(enabled: true, locked: true, shielded: false, hasCall: false), .cover)
+    }
+
     func testTheCoverNeedsTheLockOnAndLockedOrShielded() {
-        XCTAssertTrue(AppLockPolicy.covers(enabled: true, locked: true, shielded: false, hasCall: false))
-        XCTAssertTrue(AppLockPolicy.covers(enabled: true, locked: false, shielded: true, hasCall: false))
-        XCTAssertFalse(AppLockPolicy.covers(enabled: true, locked: false, shielded: false, hasCall: false))
-        XCTAssertFalse(AppLockPolicy.covers(enabled: false, locked: true, shielded: true, hasCall: false))
+        XCTAssertEqual(AppLockPolicy.surface(enabled: true, locked: false, shielded: true, hasCall: false), .cover)
+        XCTAssertEqual(AppLockPolicy.surface(enabled: true, locked: false, shielded: false, hasCall: false), .none)
+        XCTAssertEqual(AppLockPolicy.surface(enabled: true, locked: false, shielded: false, hasCall: true), .none)
+        XCTAssertEqual(AppLockPolicy.surface(enabled: false, locked: true, shielded: true, hasCall: true), .none)
+    }
+
+    func testTheCallScreenOffersNothingThatLeavesTheCall() {
+        XCTAssertFalse(CallTargetForm<EmptyView>.offersContacts(onLockedSurface: true))
+        XCTAssertTrue(CallTargetForm<EmptyView>.offersContacts(onLockedSurface: false))
+    }
+
+    func testABiometryErrorWithAPasscodeIsNotTheEndOfTheLock() {
+        for code in [LAError.Code.biometryNotAvailable, .biometryNotEnrolled, .biometryLockout] {
+            XCTAssertEqual(LocalAuthenticator.result(for: code, passcodeSet: true), .failed, "\(code)")
+            XCTAssertNotEqual(LocalAuthenticator.result(for: code, passcodeSet: true), .unavailable)
+        }
+        XCTAssertEqual(LocalAuthenticator.result(for: .biometryNotAvailable, passcodeSet: false), .unavailable)
+        XCTAssertEqual(LocalAuthenticator.result(for: .passcodeNotSet, passcodeSet: true), .unavailable)
+        XCTAssertEqual(LocalAuthenticator.result(for: .userCancel, passcodeSet: true), .canceled)
     }
 
     func testAwayTimeAgainstTheTimeout() {
@@ -199,13 +224,24 @@ final class AppLockControllerTests: XCTestCase {
         XCTAssertFalse(lock.isLocked)
     }
 
-    func testALockedAppDoesNotCoverACall() async {
+    func testARingingCallDoesNotUncoverALockedApp() async {
         let lock = make()
         _ = await lock.enable(reason: "r")
         let locked = make()
         XCTAssertTrue(locked.covers)
         call = true
-        XCTAssertFalse(locked.covers, "an incoming or active call must stay reachable")
+        XCTAssertTrue(locked.covers, "anyone who rings the phone must not see the app")
+        XCTAssertTrue(locked.isLocked)
+        XCTAssertEqual(locked.surface, .call, "the call keeps its own screen above the cover")
+    }
+
+    func testTheCallScreenIsReachableWhileLocked() async {
+        _ = await make().enable(reason: "r")
+        let locked = make()
+        call = true
+        XCTAssertEqual(locked.surface, .call)
+        call = false
+        XCTAssertEqual(locked.surface, .cover)
     }
 
     func testTheTimeoutDefaultsToOneMinuteAndPersists() {
@@ -221,8 +257,34 @@ final class AppLockControllerTests: XCTestCase {
         let lock = make()
         _ = await lock.enable(reason: "r")
         lock.scenePhaseChanged(.inactive)
-        lock.disable()
+        let off = await lock.disable(reason: "r")
+        XCTAssertTrue(off)
         XCTAssertFalse(lock.covers)
         XCTAssertFalse(make().isEnabled)
+    }
+
+    func testTurningItOffNeedsTheOwnerToPass() async {
+        let lock = make()
+        _ = await lock.enable(reason: "r")
+        for result in [AppLockAuthResult.failed, .canceled] {
+            auth.result = result
+            let off = await lock.disable(reason: "r")
+            XCTAssertFalse(off)
+            XCTAssertTrue(lock.isEnabled)
+            XCTAssertTrue(defaults.bool(forKey: AppLockController.enabledKey))
+        }
+        auth.result = .success
+        let off = await lock.disable(reason: "r")
+        XCTAssertTrue(off)
+        XCTAssertFalse(lock.isEnabled)
+    }
+
+    func testTurningItOffWithNoPasscodeLeftNeedsNoCheck() async {
+        let lock = make()
+        _ = await lock.enable(reason: "r")
+        auth.result = .unavailable
+        let off = await lock.disable(reason: "r")
+        XCTAssertTrue(off, "nothing is left to check against")
+        XCTAssertFalse(lock.isEnabled)
     }
 }

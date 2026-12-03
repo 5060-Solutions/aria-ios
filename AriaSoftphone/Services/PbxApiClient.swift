@@ -677,6 +677,7 @@ class PbxApiClient {
             "GET",
             path: "/api/v1/tenants/\(try pathSegment(tenantId))/messaging/attachments/\(try pathSegment(attachmentId))",
             headers: ["Accept": "*/*"],
+            followsSignedRedirect: true,
             token: jwt
         )
     }
@@ -759,6 +760,7 @@ class PbxApiClient {
         body: [String: Any]? = nil,
         headers: [String: String] = [:],
         rawBody: (data: Data, contentType: String)? = nil,
+        followsSignedRedirect: Bool = false,
         token: String?
     ) async throws -> Data {
         var request = URLRequest(url: try buildURL(path: path, query: query))
@@ -780,8 +782,11 @@ class PbxApiClient {
 
         // A request with a body is never redirected (a 307 or 308 would send
         // the body, and its bearer token, to wherever the redirect points).
-        // A GET may follow one, to signed storage, without the bearer token.
-        let policy: RedirectPolicy = method == "GET" ? RedirectPolicy(.signedGet) : RedirectPolicy(.never)
+        // Only a download that is meant to land on signed storage (voicemail
+        // audio, MMS attachments) may follow one, as a GET to https and without
+        // the bearer token. Every JSON API call stops at the redirect.
+        let policy: RedirectPolicy = method == "GET" && followsSignedRedirect
+            ? RedirectPolicy(.signedGet) : RedirectPolicy(.never)
         let (data, response) = try await session.data(for: request, delegate: policy)
         guard let http = response as? HTTPURLResponse else {
             throw ApiError.emptyResponse

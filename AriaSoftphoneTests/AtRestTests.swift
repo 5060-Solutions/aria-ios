@@ -213,7 +213,7 @@ final class AtRestTests: XCTestCase {
         guard case .data(let data, let wasPlain) = file.load() else { return XCTFail("not loaded") }
         XCTAssertEqual(data, Data("[1]".utf8))
         XCTAssertTrue(wasPlain)
-        XCTAssertTrue(file.save(data))
+        XCTAssertEqual(file.save(data), .saved)
         XCTAssertTrue(AtRestCrypto.isSealed(fileAt: url))
         guard case .data(let again, let plainAgain) = file.load() else { return XCTFail("not reloaded") }
         XCTAssertEqual(again, data)
@@ -222,13 +222,13 @@ final class AtRestTests: XCTestCase {
 
     func testASealedFileThatCannotBeOpenedIsNeverOverwritten() throws {
         let url = directory.appendingPathComponent("h.json")
-        XCTAssertTrue(SealedFile(url: url, context: "store:h", vault: vault()).save(Data("[1]".utf8)))
+        XCTAssertEqual(SealedFile(url: url, context: "store:h", vault: vault()).save(Data("[1]".utf8)), .saved)
         let sealedBytes = try Data(contentsOf: url)
 
         secrets.items.removeAll()
         let lost = SealedFile(url: url, context: "store:h", vault: vault())
         if case .locked = lost.load() {} else { XCTFail("expected locked") }
-        XCTAssertFalse(lost.save(Data("[2]".utf8)))
+        XCTAssertEqual(lost.save(Data("[2]".utf8)), .deferred(.keyLost))
         XCTAssertEqual(try Data(contentsOf: url), sealedBytes)
 
         lost.setAside(stamp: "1")
@@ -238,11 +238,159 @@ final class AtRestTests: XCTestCase {
 
     func testAnUnavailableKeychainDoesNotReplaceASealedFileWithPlaintext() throws {
         let url = directory.appendingPathComponent("h.json")
-        XCTAssertTrue(SealedFile(url: url, context: "store:h", vault: vault()).save(Data("[1]".utf8)))
+        XCTAssertEqual(SealedFile(url: url, context: "store:h", vault: vault()).save(Data("[1]".utf8)), .saved)
         let sealedBytes = try Data(contentsOf: url)
         secrets.unavailable = true
-        XCTAssertFalse(SealedFile(url: url, context: "store:h", vault: vault()).save(Data("[2]".utf8)))
+        XCTAssertEqual(SealedFile(url: url, context: "store:h", vault: vault()).save(Data("[2]".utf8)), .deferred(.keyUnavailable))
         XCTAssertEqual(try Data(contentsOf: url), sealedBytes)
+    }
+
+    // MARK: Fail closed
+
+    func testNothingPlainIsWrittenWhileTheKeyIsUnavailableAndNothingIsSealedYet() throws {
+        let url = directory.appendingPathComponent("h.json")
+        secrets.unavailable = true
+        let file = SealedFile(url: url, context: "store:h", vault: vault())
+        XCTAssertEqual(file.save(Data(#"["secret-number"]"#.utf8)), .deferred(.keyUnavailable))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "plaintext reached the disk")
+
+        // An older plain file is left as it is, not rewritten either.
+        try Data("[1]".utf8).write(to: url)
+        XCTAssertEqual(file.save(Data("[2]".utf8)), .deferred(.keyUnavailable))
+        XCTAssertEqual(try Data(contentsOf: url), Data("[1]".utf8))
+
+        secrets.unavailable = false
+        XCTAssertEqual(file.save(Data("[2]".utf8)), .saved)
+        XCTAssertTrue(AtRestCrypto.isSealed(fileAt: url))
+    }
+
+    func testASealedFileThatFailsToOpenWithTheKeyAvailableIsSetAsideNotOverwritten() throws {
+        let url = directory.appendingPathComponent("h.json")
+        let file = SealedFile(url: url, context: "store:h", vault: vault())
+        XCTAssertEqual(file.save(Data("[1]".utf8)), .saved)
+        var damaged = try Data(contentsOf: url)
+        damaged[damaged.count - 3] ^= 0xFF
+        try damaged.write(to: url)
+
+        // Even a save that never loaded first must not replace it.
+        XCTAssertEqual(file.save(Data("[2]".utf8)), .refused)
+        XCTAssertEqual(try Data(contentsOf: url), damaged)
+
+        guard case .missing = file.load() else { return XCTFail("a definite failure should be set aside") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        let aside = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .filter { $0.hasPrefix("h.json.unreadable-") }
+        XCTAssertEqual(aside.count, 1)
+        XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent(aside[0])), damaged)
+        XCTAssertEqual(file.save(Data("[2]".utf8)), .saved)
+    }
+
+    func testATransientReadErrorIsNeverSetAsideOrOverwritten() throws {
+        let url = directory.appendingPathComponent("h.json")
+        let file = SealedFile(url: url, context: "store:h", vault: vault())
+        XCTAssertEqual(file.save(Data("[1]".utf8)), .saved)
+        let sealedBytes = try Data(contentsOf: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path) }
+
+        if case .locked = file.load() {} else { XCTFail("an unreadable file is locked, not missing or moved") }
+        XCTAssertEqual(file.save(Data("[2]".utf8)), .refused)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        XCTAssertEqual(try Data(contentsOf: url), sealedBytes)
+    }
+
+    func testHistoryLoadedBeforeFirstUnlockKeepsTheSealedFileAndMergesWhenTheKeyReturns() throws {
+        let url = directory.appendingPathComponent("call-history.json")
+        let first = CallHistoryStore(fileURL: url, vault: vault())
+        first.add(CallRecord(direction: .inbound, remoteUri: "old-1", remoteName: nil,
+                             startedAt: Date(timeIntervalSince1970: 1_000), duration: 1, outcome: .answered))
+        let sealedBytes = try Data(contentsOf: url)
+
+        secrets.unavailable = true
+        let store = CallHistoryStore(fileURL: url, vault: vault())
+        XCTAssertTrue(store.records.isEmpty)
+        store.add(CallRecord(direction: .outbound, remoteUri: "new-2", remoteName: nil,
+                             startedAt: Date(timeIntervalSince1970: 2_000), duration: 1, outcome: .answered))
+        XCTAssertEqual(try Data(contentsOf: url), sealedBytes, "history written over a file it could not open")
+        XCTAssertEqual(store.records.map(\.remoteUri), ["new-2"], "kept in memory meanwhile")
+
+        secrets.unavailable = false
+        store.flushPending()
+        XCTAssertEqual(CallHistoryStore(fileURL: url, vault: vault()).records.map(\.remoteUri), ["new-2", "old-1"])
+    }
+
+    func testHistoryThatCannotBeOpenedWithTheKeyIsSetAsideAndStartsEmpty() throws {
+        let url = directory.appendingPathComponent("call-history.json")
+        let v = vault()
+        let first = CallHistoryStore(fileURL: url, vault: v)
+        first.add(CallRecord(direction: .inbound, remoteUri: "old-1", remoteName: nil,
+                             startedAt: Date(), duration: 1, outcome: .answered))
+        var damaged = try Data(contentsOf: url)
+        damaged[damaged.count - 3] ^= 0xFF
+        try damaged.write(to: url)
+
+        let store = CallHistoryStore(fileURL: url, vault: vault())
+        XCTAssertTrue(store.records.isEmpty)
+        store.add(CallRecord(direction: .outbound, remoteUri: "new-2", remoteName: nil,
+                             startedAt: Date(), duration: 1, outcome: .answered))
+        let aside = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .filter { $0.hasPrefix("call-history.json.unreadable-") }
+        XCTAssertEqual(aside.count, 1)
+        XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent(aside[0])), damaged)
+        XCTAssertEqual(CallHistoryStore(fileURL: url, vault: vault()).records.map(\.remoteUri), ["new-2"])
+    }
+
+    func testTheRecordingsIndexIsNotWrittenInThePlainWhileTheKeyIsUnavailable() throws {
+        let dir = directory.appendingPathComponent("recs", isDirectory: true)
+        let index = dir.appendingPathComponent("index.json")
+        secrets.unavailable = true
+        let store = RecordingsStore(directory: dir, defaults: defaults, vault: vault())
+        _ = try store.begin(callId: "c1", remoteUri: "+15557654321", remoteName: "Bob")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: index.path), "plaintext index")
+        XCTAssertEqual(store.recordings.count, 1, "kept in memory")
+
+        secrets.unavailable = false
+        store.flushPending()
+        XCTAssertTrue(AtRestCrypto.isSealed(fileAt: index))
+    }
+
+    func testARecordingsIndexThatCannotBeOpenedIsNotWrittenOver() throws {
+        let dir = directory.appendingPathComponent("recs", isDirectory: true)
+        let index = dir.appendingPathComponent("index.json")
+        let first = RecordingsStore(directory: dir, defaults: defaults, vault: vault())
+        let kept = try first.begin(callId: "c1", remoteUri: "1001", remoteName: nil)
+        try Data("RIFF".utf8).write(to: kept.url)
+        let sealedBytes = try Data(contentsOf: index)
+
+        secrets.unavailable = true
+        let store = RecordingsStore(directory: dir, defaults: defaults, vault: vault())
+        XCTAssertTrue(store.recordings.isEmpty)
+        let second = try store.begin(callId: "c2", remoteUri: "1002", remoteName: nil)
+        try Data("RIFF".utf8).write(to: second.url)
+        XCTAssertEqual(try Data(contentsOf: index), sealedBytes)
+
+        secrets.unavailable = false
+        store.flushPending()
+        XCTAssertEqual(Set(RecordingsStore(directory: dir, defaults: defaults, vault: vault())
+            .recordings.map(\.callId)), ["c1", "c2"])
+    }
+
+    func testARecordingStillOpenInTheCoreIsNotSealedHoweverOldItsFileLooks() throws {
+        var clock = Date()
+        let dir = directory.appendingPathComponent("recs", isDirectory: true)
+        let store = RecordingsStore(directory: dir, defaults: defaults, now: { clock }, vault: vault())
+        let recording = try store.begin(callId: "c1", remoteUri: "1001", remoteName: nil)
+        try Data("RIFF".utf8).write(to: recording.url)
+        clock = clock.addingTimeInterval(3_600)   // the file's mtime is an hour old: a quiet stretch of the call
+        store.sealSettled(after: 0)
+        store.waitForSealing()
+        XCTAssertFalse(AtRestCrypto.isSealed(fileAt: recording.url), "sealed a file the core is still recording to")
+
+        store.finish(callId: "c1", path: recording.url.path)
+        store.sealSettled(after: 0)
+        store.waitForSealing()
+        XCTAssertTrue(AtRestCrypto.isSealed(fileAt: recording.url))
     }
 
     // MARK: The stores

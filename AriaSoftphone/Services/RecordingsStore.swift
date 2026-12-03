@@ -91,6 +91,29 @@ final class RecordingsStore: ObservableObject {
     /// How long after a file was last written the sweep leaves it alone: the
     /// core may still be writing it.
     static let settleInterval: TimeInterval = 10
+    /// Files of recordings the core is writing right now (begun, not yet
+    /// finished). The sweep never touches them, however old their mtime looks:
+    /// a quiet stretch of a call leaves it unchanged.
+    private let activeLock = NSLock()
+    private var activeFileNames: Set<String> = []
+
+    /// The index holds entries this store could not read (key not available
+    /// yet, or an I/O error). Saving waits until it can be read and merged.
+    private var loadBlocked = false
+    /// A change that has not reached the disk (no key yet).
+    private var pendingWrite = false
+
+    private func setActive(_ fileName: String, _ active: Bool) {
+        activeLock.lock()
+        defer { activeLock.unlock() }
+        if active { activeFileNames.insert(fileName) } else { activeFileNames.remove(fileName) }
+    }
+
+    private func isActive(_ fileName: String) -> Bool {
+        activeLock.lock()
+        defer { activeLock.unlock() }
+        return activeFileNames.contains(fileName)
+    }
 
     init(directory: URL?, defaults: UserDefaults, now: @escaping () -> Date = Date.init,
          vault: AtRestVault? = nil) {
@@ -152,6 +175,7 @@ final class RecordingsStore: ObservableObject {
             remoteName: remoteName, startedAt: started, endedAt: nil,
             url: directory.appendingPathComponent(fileName)
         )
+        setActive(fileName, true)
         update { $0.insert(recording, at: 0) }
         return recording
     }
@@ -162,6 +186,7 @@ final class RecordingsStore: ObservableObject {
     func finish(callId: String, path: String?) {
         guard recordings.contains(where: { $0.callId == callId && $0.isInProgress }) else { return }
         let ended = now()
+        for open in recordings where open.callId == callId && open.isInProgress { setActive(open.fileName, false) }
         update { list in
             for index in list.indices where list[index].callId == callId && list[index].isInProgress {
                 list[index].endedAt = ended
@@ -173,6 +198,7 @@ final class RecordingsStore: ObservableObject {
 
     /// Drop an entry whose recording never started.
     func discard(_ recording: CallRecording) {
+        setActive(recording.fileName, false)
         try? FileManager.default.removeItem(at: recording.url)
         update { $0.removeAll { $0.id == recording.id } }
     }
@@ -184,6 +210,7 @@ final class RecordingsStore: ObservableObject {
     /// Remove every recording, e.g. on sign out.
     func clear() {
         for recording in recordings {
+            setActive(recording.fileName, false)
             try? FileManager.default.removeItem(at: recording.url)
         }
         update { $0.removeAll() }
@@ -230,7 +257,7 @@ final class RecordingsStore: ObservableObject {
     // MARK: Sealing
 
     /// Seal every finished recording that is still plain and has not been
-    /// written to for `settleInterval`. Runs on its own queue; a recording
+    /// written to for `settleInterval` and that the core is not recording to. Runs on its own queue; a recording
     /// that cannot be sealed (key unavailable, disk full) stays plain and is
     /// tried again at the next launch or the next call.
     func sealSettled(after delay: TimeInterval) {
@@ -249,7 +276,7 @@ final class RecordingsStore: ObservableObject {
                     }
                     continue
                 }
-                guard name.hasSuffix(".wav") else { continue }
+                guard name.hasSuffix(".wav"), !self.isActive(name) else { continue }
                 let url = directory.appendingPathComponent(name)
                 let modified = (try? fileManager.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
                 if let modified, self.now().timeIntervalSince(modified) < Self.settleInterval { continue }
@@ -281,6 +308,8 @@ final class RecordingsStore: ObservableObject {
             }
         }
         if let indexFile { indexFile.setAside(stamp: stamp) }
+        if pendingWrite { AppLog.shared.log("recording", "Dropped recordings kept in memory: their key is gone") }
+        pendingWrite = false
         recordings = load()
     }
 
@@ -298,12 +327,30 @@ final class RecordingsStore: ObservableObject {
     }
 
     private func load() -> [CallRecording] {
-        guard let directory = directory, let indexFile = indexFile,
-              case .data(let data, _) = indexFile.load(),
-              let decoded = try? Self.decoder.decode([CallRecording].self, from: data) else {
+        guard let indexFile = indexFile else { return [] }
+        switch indexFile.load() {
+        case .missing:
+            loadBlocked = false
             return []
+        case .locked:
+            loadBlocked = true
+            AppLog.shared.log("recording", "The recordings index is sealed and can't be opened yet; keeping new entries in memory")
+            return []
+        case .data(let data, _):
+            guard let decoded = try? Self.decoder.decode([CallRecording].self, from: data) else {
+                AppLog.shared.log("recording", "The recordings index is unreadable; it was set aside and a new one started")
+                indexFile.setAside(stamp: "bad-" + String(Int(now().timeIntervalSince1970)), evenIfPlain: true)
+                loadBlocked = FileManager.default.fileExists(atPath: indexFile.url.path)
+                return []
+            }
+            loadBlocked = false
+            return existing(decoded)
         }
+    }
 
+    /// The entries whose files are still there, with their paths and ends set.
+    private func existing(_ decoded: [CallRecording]) -> [CallRecording] {
+        guard let directory else { return [] }
         let fileManager = FileManager.default
         return decoded.compactMap { entry in
             var entry = entry
@@ -320,16 +367,60 @@ final class RecordingsStore: ObservableObject {
         }
     }
 
+    /// Write the index when the key and the file allow it, merging in the
+    /// entries that were unreadable until now.
+    func flushPending() {
+        guard pendingWrite || loadBlocked else { return }
+        save()
+    }
+
     private func save() {
         guard let indexFile = indexFile else { return }
+        if loadBlocked {
+            guard recoverBlockedIndex(indexFile) else {
+                pendingWrite = true
+                return
+            }
+        }
         do {
             let data = try Self.encoder.encode(recordings)
-            if !indexFile.save(data) {
+            switch indexFile.save(data) {
+            case .saved:
+                pendingWrite = false
+            case .deferred(let reason):
+                // No plaintext, ever: keep it in memory and write when the key returns.
+                pendingWrite = true
+                AppLog.shared.log("recording", "The recordings index is kept in memory until the key is available (\(reason))")
+            case .refused:
+                pendingWrite = true
+                AppLog.shared.log("recording", "The recordings index was not saved: the file on disk can't be opened and was left alone")
+            case .failed:
                 AppLog.shared.log("recording", "Could not save the recordings index")
             }
         } catch {
             AppLog.shared.log("recording", "Could not save the recordings index: \(error)")
         }
+    }
+
+    /// Read the index that was unreadable at launch and merge it under what
+    /// has happened since. False while it still cannot be read.
+    private func recoverBlockedIndex(_ indexFile: SealedFile) -> Bool {
+        var onDisk: [CallRecording] = []
+        switch indexFile.load() {
+        case .locked:
+            return false
+        case .missing:
+            break
+        case .data(let data, _):
+            guard let decoded = try? Self.decoder.decode([CallRecording].self, from: data) else { return false }
+            onDisk = existing(decoded)
+        }
+        let known = Set(recordings.map(\.id))
+        var merged = recordings + onDisk.filter { !known.contains($0.id) }
+        merged.sort { $0.startedAt > $1.startedAt }
+        recordings = merged
+        loadBlocked = false
+        return true
     }
 
     private static func fileStamp(_ date: Date) -> String {
