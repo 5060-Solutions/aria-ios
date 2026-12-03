@@ -35,11 +35,11 @@ struct IncomingPush: Equatable {
     var holdReturnId: String? = nil
     /// `X-Aria-Hold-Return-Name`: who is back.
     var holdReturnName: String? = nil
-    /// `originateId`: the call is one this user asked another device to
-    /// place (`X-Aria-Originate`), so this phone rings to place it.
-    var originateId: String? = nil
-    /// `originateTo`: the number the PBX will dial once this phone answers.
-    var originateTo: String? = nil
+    /// `originateId` and `originateTo`: the call is one this user asked this
+    /// phone to place (`X-Aria-Originate`). Only a well-formed pair counts;
+    /// anything else is an ordinary call. The push alone never places a call:
+    /// see `OriginatePoller`.
+    var originate: OriginateTarget? = nil
     /// `callerVerification`: the PBX's verdict on a carrier call's caller ID.
     var callerVerification: CallerVerification? = nil
 
@@ -86,11 +86,12 @@ struct IncomingPush: Equatable {
             gatewayUrl = configuredGateway
         }
 
-        // An originate push names the call and the number; one without the
-        // other (or with no dialable digits) is an ordinary call.
-        let pushedOriginateTo = string("originateTo", "originate_to").flatMap(OriginateLabel.dialable)
-        let pushedOriginateId = string("originateId", "originate_id")
-        let isOriginate = pushedOriginateTo != nil && pushedOriginateId != nil
+        // An originate push names the request and the number, both well
+        // formed; anything else is an ordinary call.
+        let originate = OriginateMarkerRules.target(
+            id: string("originateId", "originate_id"),
+            to: string("originateTo", "originate_to")
+        )
 
         return .success(IncomingPush(
             callToken: callToken,
@@ -101,8 +102,7 @@ struct IncomingPush: Equatable {
             moveFrom: string("moveFrom", "move_from"),
             holdReturnId: string("holdReturnId", "hold_return_id"),
             holdReturnName: string("holdReturnName", "hold_return_name"),
-            originateId: isOriginate ? pushedOriginateId : nil,
-            originateTo: isOriginate ? pushedOriginateTo : nil,
+            originate: originate,
             callerVerification: CallerVerification.parse(payload)
         ))
     }
@@ -206,8 +206,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
             moveFrom: parsed.moveFrom,
             holdReturnId: parsed.holdReturnId,
             holdReturnName: parsed.holdReturnName,
-            originateId: parsed.originateId,
-            originateTo: parsed.originateTo,
+            originate: parsed.originate,
             callerVerification: parsed.callerVerification
         ) { error in
             guard error == nil else {

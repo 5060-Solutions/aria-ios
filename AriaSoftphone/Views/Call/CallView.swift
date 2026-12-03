@@ -503,7 +503,7 @@ struct CallView: View {
                 }
             case .held:
                 statusText(String(localized: "On hold"), systemImage: "pause.fill")
-            case .incoming where shown.originateTo != nil:
+            case .incoming where shown.originate != nil:
                 statusText(OriginateLabel.answerPrompt, systemImage: "antenna.radiowaves.left.and.right", ringing: true)
             case .incoming where shown.holdReturnId != nil:
                 holdReturnStatus(shown)

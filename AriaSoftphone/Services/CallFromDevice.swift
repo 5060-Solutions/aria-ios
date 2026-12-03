@@ -1,36 +1,15 @@
 import Foundation
 
 // "Call from another device": ask the PBX to ring one of the user's other
-// devices and have it dial a number (`POST /me/calls`). Also the other end of
-// it: a push that rings this phone for a call the user asked another device
-// to place.
+// devices and have it dial a number (`POST /me/calls`). The other end of it,
+// the push that rings this phone, is in `OriginateCall.swift`.
 //
-// How the PBX does it: it rings ONLY the chosen device with
-// `X-Aria-Originate: <call_id>;to=<digits>` and a From display of
-// "Call to <destination>", sends an in-dialog REFER to the destination once
-// the device answers, then BYE (like click-to-call). A push device is told by
-// the push fields `originateId` and `originateTo`.
+// How the PBX does it for an Aria app: it INVITEs the app's registration with
+// inactive media and a marker (`X-Aria-Originate`), the app answers inactive,
+// the PBX sends an in-dialog REFER and a BYE, and the app then places an
+// ordinary outgoing call to the number itself.
 
-// MARK: - Labels
-
-enum OriginateLabel {
-    /// The digits of a pushed destination: `0-9 + * #`, nothing else. Nil when
-    /// none are left, so a malformed push is an ordinary call.
-    static func dialable(_ value: String) -> String? {
-        let kept = value.filter { $0.isASCII && ($0.isNumber || "+*#".contains($0)) }
-        return kept.isEmpty ? nil : kept
-    }
-
-    /// CallKit's one line for the ring: "Your call to 4155550142".
-    static func callKitName(to destination: String, name: String? = nil) -> String {
-        let target = name.flatMap { $0.isEmpty ? nil : $0 } ?? destination
-        return String(localized: "Your call to \(target)")
-    }
-
-    /// What the in-app call screen says while it rings: the user asked for
-    /// this call, so one tap places it.
-    static var answerPrompt: String { String(localized: "Answer to place your call") }
-}
+enum OriginateLabel {}
 
 // MARK: - Wire
 
@@ -244,6 +223,17 @@ final class OriginateModel: ObservableObject {
     /// calls, and they are not this phone.
     @Published private(set) var devices: [UserDevice] = []
     @Published private(set) var progress: Progress = .idle
+    /// Whether the device the call was asked of is a phone running Aria.
+    private var targetIsPhone = false
+
+    /// What to tell the person, nil when idle. While a phone has not yet
+    /// answered, it says what to do there.
+    var message: String? {
+        switch progress {
+        case .contacting where targetIsPhone, .ringing where targetIsPhone: return OriginateLabel.answerOnPhone
+        default: return progress.message
+        }
+    }
 
     var isBusy: Bool { progress.isInFlight }
 
@@ -333,6 +323,7 @@ final class OriginateModel: ObservableObject {
             return
         }
         let name = device.displayName
+        targetIsPhone = device.isPhone
         progress = .contacting(device: name)
         do {
             let callId = try await backend.placeCall(destination: number, deviceId: device.registrationId)

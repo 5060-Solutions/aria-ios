@@ -20,6 +20,8 @@ class CallManager: NSObject, ObservableObject {
     /// Set when a connected call was lost with the connection (its gateway
     /// instance died): the UI shows "Call dropped — connection lost".
     @Published var droppedCallNotice: DroppedCallNotice?
+    /// Set when a call the user asked this phone to place could not be.
+    @Published var originateFailedNotice: OriginateFailedNotice?
     /// A call ended because Require Encryption is on and its media was plain.
     @Published var encryptionRefusedNotice: EncryptionRefusedNotice?
     /// Set when the PBX released the call into a Hold for me wait: the UI
@@ -197,16 +199,15 @@ class CallManager: NSObject, ObservableObject {
         moveFrom: String? = nil,
         holdReturnId: String? = nil,
         holdReturnName: String? = nil,
-        originateId: String? = nil,
-        originateTo: String? = nil,
+        originate: OriginateTarget? = nil,
         callerVerification: CallerVerification? = nil,
         completion: @escaping (Error?) -> Void
     ) {
         // A call the user asked another device to place rings here so this
         // phone can place it: the number is the party, and the ring says
         // whose call it is. It is never answered for the user.
-        if let originateTo, originateId != nil {
-            reportOriginatePush(uuid: uuid, callToken: callToken, to: originateTo, completion: completion)
+        if let originate {
+            reportOriginatePush(uuid: uuid, callToken: callToken, target: originate, completion: completion)
             return
         }
         // The address book's name for the number when the push has none:
@@ -317,9 +318,10 @@ class CallManager: NSObject, ObservableObject {
     private func reportOriginatePush(
         uuid: UUID,
         callToken: String,
-        to destination: String,
+        target: OriginateTarget,
         completion: @escaping (Error?) -> Void
     ) {
+        let destination = target.to
         let contactName = CallerNames.shared.resolve(uri: destination, current: nil)
         let kitName = OriginateLabel.callKitName(to: destination, name: contactName)
         switch IncomingPushTriage.decide(callToken: callToken, calls: registry.calls, finishedTokens: finishedTokens) {
@@ -349,7 +351,7 @@ class CallManager: NSObject, ObservableObject {
                 direction: .inbound,
                 state: .incoming
             )
-            incoming.originateTo = destination
+            incoming.originate = target
             registry.add(incoming)
             reportIncomingCall(uuid: uuid, callerUri: destination, callerName: kitName) { [weak self] error in
                 guard let self = self else { return }
@@ -367,6 +369,21 @@ class CallManager: NSObject, ObservableObject {
     /// Attach the offer fetched for a pushed call.
     func offerReceived(_ offer: CallOffer) {
         guard let call = registry.call(callToken: offer.callToken) else { return }
+        // A call the PBX asked this phone to place: the offer must repeat the
+        // push's marker exactly, or it is refused. It has no media, so
+        // Require Encryption has nothing to judge.
+        let offered = offer.originate.flatMap { OriginateMarkerRules.target(id: $0.id, to: $0.to) }
+        if call.originate != nil || offer.originate != nil {
+            guard OriginateGuard.offerMatches(pushed: call.originate, offered: offered) else {
+                refuseOriginate(call)
+                return
+            }
+            registry.modify(uuid: call.uuid) {
+                $0.offer = offer
+                $0.originateVerified = true
+            }
+            return
+        }
         // Require Encryption: refuse an offer the core could only answer in
         // plain RTP, before anything is answered.
         if call.state == .incoming, EncryptionPolicy.isRequired(),
@@ -385,6 +402,21 @@ class CallManager: NSObject, ObservableObject {
                 if $0.joinedAt == nil { $0.joinedAt = $0.connectedAt }
             }
         }
+    }
+
+    /// End a call whose originate marker did not check out, or that could not
+    /// be placed: no call is dialed, no history row is written, and the person
+    /// is told. The leg is rejected at the gateway.
+    private func refuseOriginate(_ call: ActiveCall) {
+        AppLog.shared.log("call", "Refused a call the PBX asked this phone to place")
+        var refused = call
+        // Marked so that finishing it leaves no history row, even when only
+        // the offer (not the push) carried a marker.
+        refused.originateRefused = true
+        provider.reportCall(with: call.uuid, endedAt: Date(), reason: .failed)
+        hangUpInEngine(refused)
+        originateFailedNotice = OriginateFailedNotice()
+        finishCall(refused, outcome: .failed)
     }
 
     /// The offer for a pushed call could not be fetched: end it in CallKit.
@@ -840,23 +872,21 @@ class CallManager: NSObject, ObservableObject {
     /// Posted on the main queue after a call has ended and been recorded.
     static let callEndedNotification = Notification.Name("AriaCallEnded")
 
-    /// The history outcome: the user's own call to a number that was never
-    /// picked up here was abandoned or failed, not missed.
-    static func historyOutcome(_ call: ActiveCall, _ outcome: CallOutcome) -> CallOutcome {
-        guard call.originateTo != nil else { return outcome }
-        switch outcome {
-        case .missed: return .failed
-        case .rejected: return .cancelled
-        default: return outcome
-        }
+    /// Whether a call that ends gets a history row. The leg that rings this
+    /// phone for a call the PBX asked it to place is not a call of its own:
+    /// the outgoing call it leads to is the row.
+    static func recordsHistory(_ call: ActiveCall) -> Bool {
+        call.originate == nil && !call.originateRefused
     }
 
     private func finishCall(_ call: ActiveCall, outcome rawOutcome: CallOutcome) {
-        let outcome = Self.historyOutcome(call, rawOutcome)
+        let outcome = rawOutcome
         AppLog.shared.log("call", "\(call.direction == .inbound ? "In" : "Out") \(call.remoteUri) ended: \(outcome.rawValue)")
         var named = call
         named.remoteName = CallerNames.shared.resolve(uri: call.remoteUri, current: call.remoteName)
-        CallHistoryStore.shared.add(CallRecord(call: named, outcome: outcome))
+        if Self.recordsHistory(call) {
+            CallHistoryStore.shared.add(CallRecord(call: named, outcome: outcome))
+        }
         defer { NotificationCenter.default.post(name: Self.callEndedNotification, object: nil) }
         // The core stops a recording when its call ends; close its entry.
         if let callId = call.callId {
@@ -892,7 +922,7 @@ class CallManager: NSObject, ObservableObject {
     /// notification. Not a hold-return ring: the PBX rings up to three rounds
     /// and sends its own Hold for me alert when nobody answered.
     static func notifiesMissedCall(_ call: ActiveCall, outcome: CallOutcome) -> Bool {
-        outcome == .missed && call.holdReturnId == nil && call.originateTo == nil
+        outcome == .missed && call.holdReturnId == nil && Self.recordsHistory(call)
     }
 
     /// Record an incoming call that never became one of ours.
@@ -920,6 +950,10 @@ class CallManager: NSObject, ObservableObject {
     /// `.ended` arrives after the call is already gone and matches nothing.
     func updateCallState(info: CallInfo) {
         guard let call = registry.call(engineCallId: info.callId) else { return }
+        // The originate leg ends with the PBX's BYE after its REFER, and
+        // "connects" with no media: neither means anything here. It is
+        // finished by `finishOriginate`, from the gateway's refer.
+        if call.originate != nil { return }
 
         switch info.state {
         case .ended:
@@ -1093,6 +1127,70 @@ extension CallManager: CXProviderDelegate {
         }
     }
 
+    /// The user tapped to answer the ring for a call they asked this phone to
+    /// place: accept with an inactive answer (no media), wait for the
+    /// gateway's `originate_refer` for up to `OriginatePoller.deadline`, and
+    /// only then place the outgoing call. Runs off the main queue.
+    private func answerOriginate(uuid: UUID, callToken: String, target: OriginateTarget) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let clock = { ProcessInfo.processInfo.systemUptime }
+            let started = clock()
+            var outcome = OriginateOutcome.failed
+            do {
+                try SipEngineManager.shared.ensureReady()
+                // The offer may still be on its way: wait for it to repeat the
+                // marker, within the same deadline. A mismatch ends the call.
+                while true {
+                    let state = DispatchQueue.main.sync { self.registry[uuid].map(\.originateVerified) }
+                    if state == true { break }
+                    guard state != nil, clock() - started < OriginatePoller.deadline else {
+                        DispatchQueue.main.async { self.finishOriginate(uuid: uuid, outcome: .failed) }
+                        return
+                    }
+                    Thread.sleep(forTimeInterval: 0.1)
+                }
+                let info = try SipEngineManager.shared.acceptCall(callToken: callToken)
+                DispatchQueue.main.async { self.registry.modify(uuid: uuid) { $0.callId = info.callId } }
+                outcome = OriginatePoller.run(
+                    expected: target,
+                    fetch: {
+                        // Ended here meanwhile: stop asking.
+                        if DispatchQueue.main.sync(execute: { self.registry[uuid] == nil }) {
+                            throw MobileError.CallFailed(message: "ended here")
+                        }
+                        return try SipEngineManager.shared.fetchOriginateRefer(callToken: callToken)
+                    },
+                    now: clock,
+                    sleep: { Thread.sleep(forTimeInterval: $0) }
+                )
+            } catch {
+                AppLog.shared.log("app", "Could not accept the originate call: \(error)")
+            }
+            DispatchQueue.main.async { self.finishOriginate(uuid: uuid, outcome: outcome) }
+        }
+    }
+
+    /// The end of the originate leg: it is taken down (no history row), and
+    /// when the gateway reported the refer, the outgoing call to the number
+    /// is placed, once per id and never for an emergency number.
+    private func finishOriginate(uuid: UUID, outcome: OriginateOutcome) {
+        guard let call = registry[uuid] else { return }
+        if case .dial = outcome {
+            provider.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded)
+        } else {
+            provider.reportCall(with: uuid, endedAt: Date(), reason: .failed)
+        }
+        finishCall(call, outcome: .answered)
+        hangUpInEngine(call)
+        guard case .dial(let target) = outcome, OriginateGuard.mayDial(target) else {
+            originateFailedNotice = OriginateFailedNotice()
+            return
+        }
+        if startOutgoingCall(uri: target.to) == .refused {
+            originateFailedNotice = OriginateFailedNotice()
+        }
+    }
+
     func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         // Answer with the call token from the push, not the fetched offer: the
         // user can answer before the offer arrives, and accepting only needs
@@ -1100,6 +1198,13 @@ extension CallManager: CXProviderDelegate {
         guard let call = registry[action.callUUID],
               let callToken = call.callToken else {
             action.fail()
+            return
+        }
+
+        if let target = call.originate {
+            registry.modify(uuid: call.uuid) { $0.state = .connecting }
+            action.fulfill()
+            answerOriginate(uuid: call.uuid, callToken: callToken, target: target)
             return
         }
 
@@ -1385,10 +1490,15 @@ struct ActiveCall: Identifiable {
     /// When a hold-return call was answered here: Still on hold is offered
     /// for `HoldReturnRules.stillOnHoldWindow` after it.
     var joinedAt: Date?
-    /// The number of a call the user asked another device to place: this
-    /// phone rang for it (`X-Aria-Originate`) and, once answered, the PBX
-    /// dials this number. Shown and recorded as an outgoing call to it.
-    var originateTo: String?
+    /// The request, when this call is the leg that rings this phone for a call
+    /// the user asked it to place (`X-Aria-Originate`): from the push. Never
+    /// answered for the user, never in history, never carries media.
+    var originate: OriginateTarget?
+    /// The offer repeated the push's marker exactly.
+    var originateVerified = false
+    /// An offer's marker that did not match the push (or came with none): the
+    /// call is ended and, like the leg itself, leaves no history row.
+    var originateRefused = false
     /// The PBX's verdict on the caller ID, from the push.
     var callerVerification: CallerVerification?
 
@@ -1876,6 +1986,12 @@ struct HeldForYouNotice: Identifiable, Equatable {
 }
 
 /// A call that was dropped because the connection was lost.
+/// "Could not place the call": the call this phone was asked to place was not.
+struct OriginateFailedNotice: Identifiable, Equatable {
+    let id = UUID()
+    var message: String { OriginateLabel.couldNotPlace }
+}
+
 struct DroppedCallNotice: Identifiable, Equatable {
     let id = UUID()
     let remote: String

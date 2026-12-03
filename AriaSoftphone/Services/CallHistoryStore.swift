@@ -52,7 +52,7 @@ struct CallRecord: Codable, Identifiable, Equatable {
     /// The record for a call that has just ended.
     init(call: ActiveCall, outcome: CallOutcome, endedAt: Date = Date()) {
         self.init(
-            direction: call.direction == .inbound && call.originateTo == nil ? .inbound : .outbound,
+            direction: call.direction == .inbound ? .inbound : .outbound,
             remoteUri: call.remoteUri,
             remoteName: call.remoteName,
             startedAt: call.startedAt,

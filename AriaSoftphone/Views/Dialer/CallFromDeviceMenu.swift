@@ -43,7 +43,7 @@ struct OriginateProgressBanner: View {
     @ObservedObject private var model = OriginateModel.shared
 
     var body: some View {
-        if let text = model.progress.message {
+        if let text = model.message {
             Banner(message: kind(text), onDismiss: model.progress.isInFlight ? nil : { model.dismiss() })
                 .accessibilityIdentifier("dialer.originateProgress")
                 .padding(.horizontal, Space.screenMargin)

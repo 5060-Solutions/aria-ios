@@ -64,6 +64,25 @@ struct CallNotices: ViewModifier {
                     }
                 }
             }
+            .overlay(alignment: .top) {
+                if let notice = callManager.originateFailedNotice {
+                    Banner(message: .error(notice.message)) {
+                        callManager.originateFailedNotice = nil
+                    }
+                    .padding(.horizontal, Space.screenMargin)
+                    .padding(.top, Space.xs)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .accessibilityIdentifier("notice.originateFailed")
+                    .task(id: notice.id) {
+                        UIAccessibility.post(notification: .announcement, argument: notice.message)
+                        try? await Task.sleep(for: .seconds(6))
+                        if callManager.originateFailedNotice?.id == notice.id {
+                            callManager.originateFailedNotice = nil
+                        }
+                    }
+                }
+            }
+            .animation(.smooth, value: callManager.originateFailedNotice)
             .animation(.smooth, value: callManager.encryptionRefusedNotice)
             .animation(.smooth, value: callManager.droppedCallNotice)
             .animation(.smooth, value: callManager.heldForYouNotice)

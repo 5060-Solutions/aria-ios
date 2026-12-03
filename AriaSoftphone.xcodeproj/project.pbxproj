@@ -166,6 +166,7 @@
 		EB0DC0E6B79631E00D3825EE /* ConnectionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F417E48E79AC5552D6F060B /* ConnectionSheet.swift */; };
 		EC152C1FAEF4C9AECC323F94 /* LaunchIntroTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98BF94E5927B841D7D6A1A95 /* LaunchIntroTests.swift */; };
 		EE9FADDB11605BDADFAD4689 /* ActivityRefresher.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC3EF068B7199B2FE8D0C28B /* ActivityRefresher.swift */; };
+		EEF12637383E7F4B84EB5724 /* OriginateCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94967915FF9E08A8B38AD9A4 /* OriginateCall.swift */; };
 		F0CC25A816844F8610C52FFB /* HoldForMeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 917E1D921D1858B26B88E604 /* HoldForMeViews.swift */; };
 		F0FAD2A121A30CCAB0AEA43E /* PbxApiClient+HoldForMe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CE252665B182CF3A9C58E32 /* PbxApiClient+HoldForMe.swift */; };
 		F14A5BA64EDC32FDCA25CA17 /* PhoneNumberKit in Frameworks */ = {isa = PBXBuildFile; productRef = A9BB8CFA39E3042312860562 /* PhoneNumberKit */; };
@@ -314,6 +315,7 @@
 		917E1D921D1858B26B88E604 /* HoldForMeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldForMeViews.swift; sourceTree = "<group>"; };
 		93BFE1053CFB3959B1113A72 /* HistoryContactsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryContactsTests.swift; sourceTree = "<group>"; };
 		9413BD30F0D5C2BCEB76CECC /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		94967915FF9E08A8B38AD9A4 /* OriginateCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginateCall.swift; sourceTree = "<group>"; };
 		94DAE79E42586BD42D8DEDAB /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		96EE5B4497BF73AFAB012F0C /* CallTranscription.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallTranscription.swift; sourceTree = "<group>"; };
 		977335B2802A80180636380B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -622,6 +624,7 @@
 				EE49A12441ACA8CE02849B15 /* MessagingService.swift */,
 				D0565905F60C630B3C35809D /* MessagingSupport.swift */,
 				DCF6FFA1C928FD6AA26A4BD3 /* NetworkMonitor.swift */,
+				94967915FF9E08A8B38AD9A4 /* OriginateCall.swift */,
 				30EEFD37BBE7F4C7BAB2EEA0 /* PbxApiClient.swift */,
 				9CE252665B182CF3A9C58E32 /* PbxApiClient+HoldForMe.swift */,
 				CF6B562922F5CE76B23AE5A5 /* PbxApiClient+Proximity.swift */,
@@ -1144,6 +1147,7 @@
 				8F35E89286B2F2B2703A40B1 /* MessagingSupport.swift in Sources */,
 				2F571E85A2EA921540C8DF07 /* NetworkMonitor.swift in Sources */,
 				1DE075FE932FDE5606B40D85 /* OnboardingView.swift in Sources */,
+				EEF12637383E7F4B84EB5724 /* OriginateCall.swift in Sources */,
 				F0FAD2A121A30CCAB0AEA43E /* PbxApiClient+HoldForMe.swift in Sources */,
 				5AF70B6B68486EEE013FA88E /* PbxApiClient+Proximity.swift in Sources */,
 				A128F9C70AF1A7237467820D /* PbxApiClient.swift in Sources */,

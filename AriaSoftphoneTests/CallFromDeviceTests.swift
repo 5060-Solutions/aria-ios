@@ -240,7 +240,7 @@ final class CallFromDeviceTests: XCTestCase {
         await model.waitForFollow()
         XCTAssertEqual(model.progress, .ringing(device: "desk"))
         XCTAssertTrue(model.isBusy)
-        XCTAssertEqual(model.progress.message, "Answer the call on desk to place it.")
+        XCTAssertEqual(model.message, "Answer the call on desk to place it.")
     }
 
     @MainActor
@@ -374,65 +374,281 @@ final class CallFromDeviceTests: XCTestCase {
         XCTAssertEqual(model.progress, .idle)
     }
 
-    // MARK: Push that rings this phone
+    // MARK: Requesting side
 
-    func testThePushNamesTheCallAndTheNumber() throws {
-        let payload: [AnyHashable: Any] = ["callToken": "t", "callerUri": "Call to 4155550142",
-                                           "originateId": "o-1", "originateTo": "4155550142"]
-        let push = try IncomingPush.parse(payload, configuredGateway: gateway).get()
-        XCTAssertEqual(push.originateId, "o-1")
-        XCTAssertEqual(push.originateTo, "4155550142")
-    }
-
-    func testAnIncompleteOriginatePushIsAnOrdinaryCall() throws {
-        for extra in [["originateId": "o-1"], ["originateTo": "5551234"], ["originateId": "o", "originateTo": "abc"]] {
-            var payload: [AnyHashable: Any] = ["callToken": "t"]
-            extra.forEach { payload[$0.key] = $0.value }
-            let push = try IncomingPush.parse(payload, configuredGateway: gateway).get()
-            XCTAssertNil(push.originateId)
-            XCTAssertNil(push.originateTo)
+    @MainActor
+    func testAPhoneTargetIsToldToAnswerOnThePhoneWhilePendingAndRinging() async {
+        for status in [PbxApiClient.OriginatedCallStatus.State.pending, .ringing] {
+            let backend = FakeBackend()
+            backend.statuses = [status, status]
+            let model = OriginateModel(backend: backend, ownRegistrationId: { nil }, sleeper: { _ in
+                throw CancellationError()
+            })
+            let iphone = UserDevice(registrationId: "p", label: "Josh's iPhone", userAgent: nil, transport: nil,
+                                    online: true, canPlaceCalls: true)
+            await model.call("5551234", from: iphone)
+            await model.waitForFollow()
+            XCTAssertEqual(model.message, "Answer on your phone to place the call", "\(status)")
         }
     }
 
-    func testOnlyDialableCharactersSurvive() {
-        XCTAssertEqual(OriginateLabel.dialable("+1 (415) 555-0142"), "+14155550142")
-        XCTAssertEqual(OriginateLabel.dialable("*67#"), "*67#")
-        XCTAssertNil(OriginateLabel.dialable("sip:evil"))
-        XCTAssertNil(OriginateLabel.dialable(""))
+    @MainActor
+    func testADeskPhoneKeepsTheOrdinaryWords() async {
+        let backend = FakeBackend()
+        backend.statuses = [.ringing]
+        let model = OriginateModel(backend: backend, ownRegistrationId: { nil }, sleeper: { _ in
+            throw CancellationError()
+        })
+        await model.call("5551234", from: device("desk"))
+        await model.waitForFollow()
+        XCTAssertEqual(model.message, "Answer the call on desk to place it.")
     }
 
-    func testTheRingSaysWhoseCallItIs() {
-        XCTAssertEqual(OriginateLabel.callKitName(to: "4155550142"), "Your call to 4155550142")
-        XCTAssertEqual(OriginateLabel.callKitName(to: "4155550142", name: "Ada"), "Your call to Ada")
-        XCTAssertEqual(OriginateLabel.callKitName(to: "4155550142", name: ""), "Your call to 4155550142")
+    func testWhichDevicesArePhones() {
+        func named(_ label: String?, ua: String? = nil) -> UserDevice {
+            UserDevice(registrationId: "r", label: label, userAgent: ua, transport: nil, online: true)
+        }
+        XCTAssertTrue(named("Josh's iPhone").isPhone)
+        XCTAssertTrue(named(nil, ua: "AriaMobile/0.9 (Android 15)").isPhone)
+        XCTAssertTrue(named("Pixel", ua: "Aria Android").isPhone)
+        XCTAssertFalse(named("Desk phone").isPhone)
+        XCTAssertFalse(named("Aria on Mac").isPhone)
     }
+
+    // MARK: Marker
+
+    private let id1 = "6f1c2a9e-3b4d-4e5f-8a7b-1c2d3e4f5a6b"
+
+    func testThePushNamesTheCallAndTheNumber() throws {
+        let payload: [AnyHashable: Any] = ["callToken": "t", "callerUri": "Call to 4155550142",
+                                           "originateId": id1, "originateTo": "+14155550142"]
+        let push = try IncomingPush.parse(payload, configuredGateway: gateway).get()
+        XCTAssertEqual(push.originate, OriginateTarget(id: id1, to: "+14155550142"))
+    }
+
+    func testAMarkerIsStrictNotCleanedUp() throws {
+        let bad: [(String?, String?)] = [
+            (id1, nil), (nil, "5551234"), ("o-1", "5551234"), (id1, "abc"), (id1, "+"), (id1, ""),
+            (id1, "+1 (415) 555-0142"), (id1, "sip:evil@x"), (id1, "*67#"),
+            (id1, String(repeating: "1", count: 33)), (id1 + "0", "5551234"), (String(id1.dropFirst()), "5551234"),
+            (id1.replacingOccurrences(of: "-", with: ""), "5551234"), (id1, "5551234\n"), (id1, "٣٤٥"),
+        ]
+        for (id, to) in bad {
+            var payload: [AnyHashable: Any] = ["callToken": "t"]
+            if let id { payload["originateId"] = id }
+            if let to { payload["originateTo"] = to }
+            let push = try IncomingPush.parse(payload, configuredGateway: gateway).get()
+            XCTAssertNil(push.originate, "\(String(describing: id)) / \(String(describing: to))")
+            XCTAssertNil(OriginateMarkerRules.target(id: id, to: to))
+        }
+    }
+
+    func testAGoodMarkerIsAccepted() {
+        XCTAssertNotNil(OriginateMarkerRules.target(id: id1.uppercased(), to: "5551234"))
+        XCTAssertNotNil(OriginateMarkerRules.target(id: id1, to: String(repeating: "9", count: 32)))
+        XCTAssertNotNil(OriginateMarkerRules.target(id: id1, to: "+1"))
+    }
+
+    func testTheOfferMustRepeatTheMarkerOfThePush() {
+        let pushed = OriginateTarget(id: id1, to: "+14155550142")
+        XCTAssertTrue(OriginateGuard.offerMatches(pushed: pushed, offered: pushed))
+        XCTAssertFalse(OriginateGuard.offerMatches(pushed: pushed, offered: nil))
+        XCTAssertFalse(OriginateGuard.offerMatches(pushed: nil, offered: pushed))
+        XCTAssertFalse(OriginateGuard.offerMatches(pushed: pushed, offered: OriginateTarget(id: id1, to: "+14155550143")))
+        XCTAssertFalse(OriginateGuard.offerMatches(pushed: pushed,
+                                                   offered: OriginateTarget(id: "11111111-1111-4111-8111-111111111111", to: pushed.to)))
+        XCTAssertTrue(OriginateGuard.offerMatches(pushed: nil, offered: nil))
+    }
+
+    func testTheRingSaysWhoseCallItIsWithTheFormattedNumber() {
+        let formatted = PhoneFormat(country: "US").listed("+14155550142")
+        XCTAssertEqual(OriginateLabel.callKitName(to: "+14155550142", country: "US"), "Your call to \(formatted)")
+        XCTAssertEqual(OriginateLabel.callKitName(to: "+14155550142", name: "Ada", country: "US"), "Your call to Ada")
+        XCTAssertEqual(OriginateLabel.callKitName(to: "+14155550142", name: "", country: "US"), "Your call to \(formatted)")
+    }
+
+    // MARK: Once per id
+
+    private func freshDefaults() -> UserDefaults {
+        let suite = "originate-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return defaults
+    }
+
+    func testAnIdIsClaimedOnce() {
+        let store = OriginateOnceStore(defaults: freshDefaults())
+        XCTAssertTrue(store.claim(id1))
+        XCTAssertFalse(store.claim(id1))
+        XCTAssertFalse(store.claim(id1.uppercased()))
+        XCTAssertTrue(store.claim("11111111-1111-4111-8111-111111111111"))
+    }
+
+    func testAClaimSurvivesARelaunch() {
+        let defaults = freshDefaults()
+        XCTAssertTrue(OriginateOnceStore(defaults: defaults).claim(id1))
+        XCTAssertFalse(OriginateOnceStore(defaults: defaults).claim(id1))
+    }
+
+    func testTheStoreForgetsOnlyTheOldest() {
+        let store = OriginateOnceStore(defaults: freshDefaults(), limit: 3)
+        let ids = (1...4).map { "0000000\($0)-0000-4000-8000-000000000000" }
+        ids.forEach { XCTAssertTrue(store.claim($0)) }
+        XCTAssertTrue(store.claim(ids[0]))
+        XCTAssertFalse(store.claim(ids[3]))
+    }
+
+    func testDialingNeedsAFreshIdAndNoEmergencyNumber() {
+        let store = OriginateOnceStore(defaults: freshDefaults())
+        let target = OriginateTarget(id: id1, to: "+14155550142")
+        XCTAssertTrue(OriginateGuard.mayDial(target, store: store))
+        XCTAssertFalse(OriginateGuard.mayDial(target, store: store))
+        let emergency = OriginateTarget(id: "11111111-1111-4111-8111-111111111111", to: "911")
+        XCTAssertFalse(OriginateGuard.mayDial(emergency, store: store))
+        // A refused emergency number does not use up its id.
+        XCTAssertTrue(store.claim(emergency.id))
+    }
+
+    // MARK: Polling the gateway
+
+    private final class Clock {
+        var elapsed: TimeInterval = 0
+    }
+
+    private func run(
+        _ target: OriginateTarget,
+        clock: Clock = Clock(),
+        advance: ((TimeInterval) -> TimeInterval)? = nil,
+        fetch: @escaping () throws -> OriginateTarget?
+    ) -> (OriginateOutcome, sleeps: [TimeInterval], fetches: Int) {
+        var sleeps: [TimeInterval] = []
+        var fetches = 0
+        let outcome = OriginatePoller.run(
+            expected: target,
+            fetch: { fetches += 1; return try fetch() },
+            now: { clock.elapsed },
+            sleep: { sleeps.append($0); clock.elapsed += advance?($0) ?? $0 }
+        )
+        return (outcome, sleeps, fetches)
+    }
+
+    private var expected: OriginateTarget { OriginateTarget(id: id1, to: "+14155550142") }
+
+    func testItPollsEveryHalfSecondUntilTheReferShows() {
+        var answers: [OriginateTarget?] = [nil, nil, nil]
+        let result = run(expected) { answers.isEmpty ? self.expected : answers.removeFirst() }
+        XCTAssertEqual(result.0, .dial(expected))
+        XCTAssertEqual(result.sleeps, [0.5, 0.5, 0.5])
+        XCTAssertEqual(result.fetches, 4)
+    }
+
+    func testTheDeadlineIsElapsedTimeNotACount() {
+        // Each sleep takes three times as long as asked (a stalled app): the
+        // deadline still lands at 15 s of real time, after far fewer polls.
+        let result = run(expected, advance: { $0 * 3 }) { nil }
+        XCTAssertEqual(result.0, .failed)
+        XCTAssertLessThan(result.fetches, 30)
+        XCTAssertGreaterThanOrEqual(result.fetches, 10)
+    }
+
+    func testAnUnansweredPollEndsAtFifteenSeconds() {
+        let clock = Clock()
+        let result = run(expected, clock: clock) { nil }
+        XCTAssertEqual(result.0, .failed)
+        XCTAssertEqual(clock.elapsed, 15, accuracy: 0.51)
+    }
+
+    func testSlowFetchesCountAgainstTheDeadline() {
+        let clock = Clock()
+        let result = run(expected, clock: clock) { clock.elapsed += 4; return nil }
+        XCTAssertEqual(result.0, .failed)
+        XCTAssertLessThanOrEqual(result.fetches, 4)
+    }
+
+    func testAReferThatDiffersIsRefusedAndNothingIsDialed() {
+        for other in [OriginateTarget(id: id1, to: "+14155550143"),
+                      OriginateTarget(id: "11111111-1111-4111-8111-111111111111", to: "+14155550142")] {
+            let result = run(expected) { other }
+            XCTAssertEqual(result.0, .refused)
+            XCTAssertEqual(result.fetches, 1)
+        }
+    }
+
+    func testTheCoreRefusingTheReferStopsAtOnce() {
+        let result = run(expected) { throw MobileError.InvalidState(message: "differs") }
+        XCTAssertEqual(result.0, .refused)
+        XCTAssertEqual(result.fetches, 1)
+    }
+
+    func testACallThatEndedWithoutAReferFailsAtOnce() {
+        let result = run(expected) { throw MobileError.CallFailed(message: "ended") }
+        XCTAssertEqual(result.0, .failed)
+        XCTAssertEqual(result.fetches, 1)
+    }
+
+    func testTransientErrorsKeepPollingUntilTheReferShows() {
+        var errors: [MobileError] = [.AuthenticationError(message: "401"), .NetworkError(message: "x"), .Timeout(message: "t")]
+        let result = run(expected) {
+            if errors.isEmpty { return self.expected }
+            throw errors.removeFirst()
+        }
+        XCTAssertEqual(result.0, .dial(expected))
+        XCTAssertEqual(result.fetches, 4)
+    }
+
+    func testTransientErrorsThatNeverClearFailAtTheDeadline() {
+        let result = run(expected) { throw MobileError.NetworkError(message: "down") }
+        XCTAssertEqual(result.0, .failed)
+    }
+
+    func testAnUnexpectedErrorIsTransientToo() {
+        var first = true
+        let result = run(expected) {
+            if first { first = false; throw URLError(.notConnectedToInternet) }
+            return self.expected
+        }
+        XCTAssertEqual(result.0, .dial(expected))
+    }
+
+    // MARK: History
 
     private func originateCall() -> ActiveCall {
-        var call = ActiveCall(uuid: UUID(), callToken: "t", remoteUri: "4155550142", remoteName: nil,
+        var call = ActiveCall(uuid: UUID(), callToken: "t", remoteUri: "+14155550142", remoteName: nil,
                               direction: .inbound, state: .incoming)
-        call.originateTo = "4155550142"
+        call.originate = expected
         return call
     }
 
-    func testTheCallIsRecordedAsOutgoingToTheNumber() {
-        let record = CallRecord(call: originateCall(), outcome: .answered)
-        XCTAssertEqual(record.direction, .outbound)
-        XCTAssertEqual(record.remoteUri, "4155550142")
-    }
-
-    func testAnUnansweredOriginateRingIsNotAMissedCall() {
+    func testTheOriginateLegWritesNoHistoryRow() {
         let call = originateCall()
-        XCTAssertEqual(CallManager.historyOutcome(call, .missed), .failed)
-        XCTAssertEqual(CallManager.historyOutcome(call, .rejected), .cancelled)
-        XCTAssertEqual(CallManager.historyOutcome(call, .answered), .answered)
+        XCTAssertFalse(CallManager.recordsHistory(call))
         XCTAssertFalse(CallManager.notifiesMissedCall(call, outcome: .missed))
+        for outcome in [CallOutcome.missed, .rejected, .failed, .cancelled, .answered] {
+            XCTAssertFalse(CallManager.recordsHistory(call), "\(outcome)")
+        }
     }
 
-    func testAnOrdinaryCallKeepsItsOutcome() {
+    func testAnOrdinaryCallStillWritesHistory() {
         let call = ActiveCall(uuid: UUID(), callToken: "t", remoteUri: "1", remoteName: nil,
                               direction: .inbound, state: .incoming)
-        XCTAssertEqual(CallManager.historyOutcome(call, .missed), .missed)
+        XCTAssertTrue(CallManager.recordsHistory(call))
         XCTAssertTrue(CallManager.notifiesMissedCall(call, outcome: .missed))
         XCTAssertEqual(CallRecord(call: call, outcome: .missed).direction, .inbound)
+    }
+
+    func testTheOutgoingCallIsAnOrdinaryOutgoingRow() {
+        let call = ActiveCall(uuid: UUID(), callToken: nil, remoteUri: "+14155550142", remoteName: nil,
+                              direction: .outbound, state: .connecting)
+        XCTAssertTrue(CallManager.recordsHistory(call))
+        XCTAssertEqual(CallRecord(call: call, outcome: .answered).direction, .outbound)
+    }
+
+    // MARK: Registration
+
+    func testNewBuildsRegisterAsAbleToPlaceCalls() {
+        let sip = SipCredentials(username: "u", password: "p", domain: "d", registrar: "r", transport: "udp", port: 5060, authUsername: nil, displayName: "n")
+        let registration = SipEngineManager.registration(pushToken: "t", alertToken: nil, bundleId: "b", sip: sip)
+        XCTAssertTrue(registration.originate)
+        XCTAssertEqual(registration.platform, "ios")
     }
 }

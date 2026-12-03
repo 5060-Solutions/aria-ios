@@ -10033,6 +10033,50 @@
         }
       }
     },
+    "Answer on your phone to place the call" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimm auf deinem Telefon an, um den Anruf zu starten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contesta en tu teléfono para realizar la llamada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répondez sur votre téléphone pour passer l'appel"
+          }
+        }
+      }
+    },
+    "Could not place the call" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Anruf konnte nicht gestartet werden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo realizar la llamada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'appel n'a pas pu être passé"
+          }
+        }
+      }
+    },
     "Call from %@" : {
       "localizations" : {
         "de" : {

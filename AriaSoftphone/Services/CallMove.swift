@@ -92,6 +92,14 @@ struct UserDevice: Decodable, Identifiable, Equatable {
         canPlaceCalls = try container.decodeIfPresent(Bool.self, forKey: .canPlaceCalls) ?? false
     }
 
+    /// A phone running an Aria app, as far as its label and user agent say.
+    /// Only such a device is told "Answer on your phone": a desk phone
+    /// dials without being answered.
+    var isPhone: Bool {
+        let text = [label, userAgent].compactMap { $0 }.joined(separator: " ").lowercased()
+        return ["iphone", "android", "ios", "mobile"].contains { text.contains($0) }
+    }
+
     var displayName: String {
         if let label, !label.isEmpty { return label }
         if let userAgent, !userAgent.isEmpty { return userAgent }
