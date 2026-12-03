@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import PushKit
 import UserNotifications
 
@@ -7,6 +8,7 @@ struct AriaSoftphoneApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var callManager = CallManager.shared
     @StateObject private var sipEngine = SipEngineManager.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -16,6 +18,17 @@ struct AriaSoftphoneApp: App {
                 .modifier(DeepLinkHandling())
                 .modifier(CallNotices())
                 .modifier(CallMoveOverlays())
+                .onChange(of: scenePhase) { _, phase in
+                    // Foreground or background for Bluetooth follows the scene,
+                    // not "resign active", which the permission alert, Control
+                    // Center, the notification shade and banners also cause.
+                    guard !FixtureMode.isActive else { return }
+                    switch phase {
+                    case .background: Proximity.shared.enteredBackground()
+                    case .inactive, .active: Proximity.shared.enteredForeground()
+                    @unknown default: break
+                    }
+                }
         }
     }
 }
@@ -71,6 +84,14 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // the call path). Needs no permission: whether an alert shows is the
         // notification authorization, asked for after sign-in.
         application.registerForRemoteNotifications()
+
+        // Bluetooth proximity, only if the person turned it on: follow
+        // whether a call is up, and pick the scan back up when the system
+        // relaunched the app for it. Nothing here asks for permission.
+        MainActor.assumeIsolated {
+            Proximity.shared.observeCalls(CallManager.shared.$registry.map { !$0.isEmpty }.eraseToAnyPublisher())
+            Proximity.shared.launched()
+        }
 
         return true
     }

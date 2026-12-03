@@ -52,7 +52,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Aria uses Bluetooth only if you turn it on in Settings, so your devices can notice each other and hand a call over. It works only while the app is open.</string>
+	<string>Aria uses Bluetooth only if you turn it on in Settings, so this device can notice your other devices nearby and offer to continue a call here. It only listens, and works best while the app is open or you are on a call.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Aria uses the camera only to scan the setup QR code from your phone system.</string>
 	<key>NSContactsUsageDescription</key>
@@ -77,6 +77,7 @@
 	<array>
 		<string>voip</string>
 		<string>audio</string>
+		<string>bluetooth-central</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

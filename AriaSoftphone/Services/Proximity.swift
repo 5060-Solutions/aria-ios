@@ -1,6 +1,7 @@
 import Foundation
+import Combine
 import CryptoKit
-import CoreBluetooth
+import UIKit
 
 // Device proximity for "continue this call here".
 //
@@ -8,7 +9,8 @@ import CoreBluetooth
 //  - the Wi-Fi network this phone is on, as a hash (never the SSID);
 //  - leaving that network while another of the user's devices has a call
 //    (a `left_network` context event);
-//  - with the user's opt-in, a Bluetooth LE token seen from another device.
+//  - with the user's opt-in, the Bluetooth LE tokens of the user's other
+//    devices heard nearby (scan only; see BleScanning.swift).
 //
 // The server decides when to suggest a handoff (`handoff_suggested`); the app
 // only reports and shows the prompt.
@@ -153,45 +155,6 @@ struct CallHandoffSettings: Codable, Equatable {
     }
 }
 
-/// A server-issued rotating Bluetooth token (`GET .../ble-token`).
-struct BleToken: Decodable, Equatable {
-    /// Lowercase hex, 32 characters (16 bytes).
-    let token: String
-    let rotatesAt: Date?
-
-    enum CodingKeys: String, CodingKey {
-        case token
-        case rotatesAt = "rotates_at"
-    }
-
-    init(token: String, rotatesAt: Date?) {
-        self.token = token
-        self.rotatesAt = rotatesAt
-    }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        token = try c.decode(String.self, forKey: .token)
-        // `rotates_at` is RFC 3339, with or without fractional seconds.
-        if let text = try c.decodeIfPresent(String.self, forKey: .rotatesAt) {
-            let plain = ISO8601DateFormatter()
-            let fractional = ISO8601DateFormatter()
-            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            rotatesAt = plain.date(from: text) ?? fractional.date(from: text)
-        } else {
-            rotatesAt = nil
-        }
-    }
-}
-
-/// One token heard over Bluetooth, with its signal strength.
-struct BleSighting: Equatable {
-    /// The most tokens one report may carry.
-    static let maxPerReport = 32
-    let token: String
-    let rssi: Int
-}
-
 /// What `POST .../context` answered.
 struct ContextResult: Decodable, Equatable {
     /// `moved`, `suggested` or `none`.
@@ -222,50 +185,22 @@ enum ProximityEvent: Equatable {
     }
 }
 
-// MARK: - Bluetooth token encoding
-
-/// A token travels as the advertised service UUID: the server's 16 bytes
-/// (32 hex digits) are exactly one 128-bit UUID. iOS apps cannot advertise
-/// service data, so the UUID is the whole message.
-enum BleTokenCoding {
-    static func serviceUUID(forToken token: String) -> CBUUID? {
-        guard token.count == 32, let bytes = bytes(fromHex: token) else { return nil }
-        return CBUUID(data: Data(bytes))
-    }
-
-    /// The token a service UUID carries; nil for a standard Bluetooth
-    /// service (a 16-bit number or the base UUID widened).
-    static func token(from uuid: CBUUID) -> String? {
-        let data = [UInt8](uuid.data)
-        guard data.count == 16 else { return nil }
-        let hex = data.map { String(format: "%02x", $0) }.joined()
-        guard !hex.hasSuffix("00001000800000805f9b34fb") else { return nil }
-        return hex
-    }
-
-    private static func bytes(fromHex hex: String) -> [UInt8]? {
-        var result: [UInt8] = []
-        var index = hex.startIndex
-        while index < hex.endIndex {
-            let next = hex.index(index, offsetBy: 2)
-            guard let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
-            result.append(byte)
-            index = next
-        }
-        return result
-    }
-}
-
 // MARK: - Backend
+
+/// What the PBX answered to a report.
+struct ProximityReportResult: Equatable {
+    /// How many `ble_seen` entries counted for nothing. All of them is what
+    /// a device the person opted out of gets, among other reasons.
+    var bleIgnored: Int
+}
 
 protocol ProximityBackend {
     func settings() async throws -> CallHandoffSettings
     func saveSettings(_ settings: CallHandoffSettings) async throws -> CallHandoffSettings
     /// Report where this phone is: its network hash, and the tokens it heard.
-    func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws
+    func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws -> ProximityReportResult
     /// Report a context event (`left_network`).
     func reportContext(sipInstance: String, event: String) async throws -> ContextResult
-    func bleToken(sipInstance: String) async throws -> BleToken
 }
 
 struct LiveProximityBackend: ProximityBackend {
@@ -284,7 +219,7 @@ struct LiveProximityBackend: ProximityBackend {
         try await withClient { try await $0.setCallHandoffSettings(jwt: $1, settings) }
     }
 
-    func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws {
+    func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws -> ProximityReportResult {
         try await withClient {
             try await $0.postProximity(jwt: $1, sipInstance: sipInstance, networkHash: networkHash, bleSeen: bleSeen)
         }
@@ -292,10 +227,6 @@ struct LiveProximityBackend: ProximityBackend {
 
     func reportContext(sipInstance: String, event: String) async throws -> ContextResult {
         try await withClient { try await $0.postContext(jwt: $1, sipInstance: sipInstance, event: event) }
-    }
-
-    func bleToken(sipInstance: String) async throws -> BleToken {
-        try await withClient { try await $0.bleToken(jwt: $1, sipInstance: sipInstance) }
     }
 }
 
@@ -310,6 +241,11 @@ final class Proximity: ObservableObject {
     /// A call the server suggests continuing here.
     @Published var suggestion: UserCall?
     @Published var errorMessage: String?
+    /// What the system last said about the Bluetooth permission.
+    @Published private var systemDenied = false
+    /// The system's Bluetooth permission is denied (only the iOS Settings
+    /// app can change it) while the person has Bluetooth on here.
+    var bluetoothDenied: Bool { systemDenied && optedIn }
 
     private let backend: ProximityBackend
     private let moves: CallMoveModel
@@ -317,22 +253,65 @@ final class Proximity: ObservableObject {
     var readNetworkHash: () -> String? = { NetworkIdentity.current() }
     private(set) var lastHash: String?
     private var hasReportedOnce = false
-    let ble: BleProximity
+    let ble: BleScanner
     static let reportInterval: TimeInterval = 60
     private var reportTimer: Timer?
+    /// Whether the app is in the foreground, and whether a call is up on
+    /// this phone: together they set how hard Bluetooth may scan.
+    private var isForeground = false
+    private var callActive = false
+    private var callObserver: AnyCancellable?
+    /// Wraps a report in a background task, so one made on a wake is not cut
+    /// short; replaced in tests.
+    var runInBackgroundTask: (@escaping () async -> Void) async -> Void = { work in
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = await UIApplication.shared.beginBackgroundTask(withName: "ble-proximity-report") {
+            UIApplication.shared.endBackgroundTask(task)
+        }
+        await work()
+        await UIApplication.shared.endBackgroundTask(task)
+    }
 
-    init(backend: ProximityBackend, moves: CallMoveModel, ble: BleProximity = BleProximity()) {
+    /// The person's choice, as of the last time the PBX told us: kept here
+    /// only so a launch the system makes in the background can keep scanning
+    /// without a network round trip. The PBX stays the source of truth and
+    /// replaces it on the next foreground.
+    static let optInKey = "proximity.bleOptIn"
+    private let defaults: UserDefaults
+
+    init(
+        backend: ProximityBackend,
+        moves: CallMoveModel,
+        ble: BleScanner = BleScanner(makeCentral: { CoreBluetoothCentral() }),
+        defaults: UserDefaults = .standard
+    ) {
         self.backend = backend
         self.moves = moves
         self.ble = ble
-        ble.onSeen = { [weak self] seen in
+        self.defaults = defaults
+        ble.onReport = { [weak self] seen in
             Task { @MainActor in await self?.reportBleSeen(seen) }
+        }
+        ble.onPermission = { [weak self] permission in
+            MainActor.assumeIsolated { self?.systemDenied = permission == .denied }
+        }
+    }
+
+    /// Follow whether a call is up on this phone (a call keeps the app
+    /// running when it is not in front).
+    func observeCalls(_ calls: AnyPublisher<Bool, Never>) {
+        callObserver = calls.removeDuplicates().sink { [weak self] active in
+            MainActor.assumeIsolated {
+                self?.callActive = active
+                self?.applyBleMode()
+            }
         }
     }
 
     // MARK: Lifecycle
 
     func becameActive() async {
+        isForeground = true
         guard moves.isSignedIn() else { return }
         if let loaded = try? await backend.settings() { settings = loaded }
         await reportNetworkNow()
@@ -344,13 +323,49 @@ final class Proximity: ObservableObject {
         }
     }
 
+    /// The app stopped being active. That also happens for a moment for the
+    /// Bluetooth permission alert, Control Center, the notification shade and
+    /// banners, so the scan's mode is left alone; `enteredBackground` is the
+    /// real thing.
     func resignedActive() {
         reportTimer?.invalidate()
         reportTimer = nil
-        // The token's rotation would start BLE again in the background.
-        rotation?.cancel()
-        rotation = nil
-        ble.stop()
+    }
+
+    /// The app really went to the background (scene phase `.background`):
+    /// Bluetooth keeps listening with the background rules, the scan is
+    /// restarted on a wake, and a call keeps it going.
+    func enteredBackground() {
+        isForeground = false
+        applyBleMode()
+    }
+
+    /// The app is back in front of the person.
+    func enteredForeground() {
+        isForeground = true
+        applyBleMode()
+    }
+
+    /// The app was launched by the system (or by the person) and the
+    /// person had Bluetooth on: listen again, as a background app, without
+    /// asking the PBX first. A relaunch for a scan result starts here.
+    func launched() {
+        guard storedOptIn, moves.isSignedIn(), moves.ownSipInstance() != nil else { return }
+        ble.start(mode: bleMode)
+        // Scanning from the stored choice is a guess about what the person
+        // wants now; the PBX answers, and an opt-out elsewhere ends the scan.
+        Task { @MainActor in
+            await runInBackgroundTask { [weak self] in await self?.checkServerSetting() }
+        }
+    }
+
+    /// Asks the PBX for the setting and applies it (stops the scan when it
+    /// is off). An unreachable PBX changes nothing: the first report's
+    /// answer decides then.
+    private func checkServerSetting() async {
+        guard moves.isSignedIn(), let loaded = try? await backend.settings() else { return }
+        settings = loaded
+        await updateBle()
     }
 
     func reset() {
@@ -360,9 +375,9 @@ final class Proximity: ObservableObject {
         hasReportedOnce = false
         reportTimer?.invalidate()
         reportTimer = nil
-        rotation?.cancel()
-        rotation = nil
+        storedOptIn = false
         ble.stop()
+        systemDenied = false
     }
 
     // MARK: Settings
@@ -401,7 +416,7 @@ final class Proximity: ObservableObject {
         guard await moves.ownRegistration() != nil, let instance = moves.ownSipInstance() else { return }
         hasReportedOnce = true
         lastHash = hash
-        try? await backend.reportProximity(sipInstance: instance, networkHash: hash, bleSeen: [])
+        _ = try? await backend.reportProximity(sipInstance: instance, networkHash: hash, bleSeen: [])
     }
 
     /// A path change. When this phone left the network it was on while
@@ -465,116 +480,66 @@ final class Proximity: ObservableObject {
 
     // MARK: Bluetooth
 
+    /// Whether the person has Bluetooth on: the PBX's answer once known,
+    /// else what it said last time.
+    private var optedIn: Bool { settings?.ble ?? storedOptIn }
+
+    private var storedOptIn: Bool {
+        get { defaults.bool(forKey: Self.optInKey) }
+        set { defaults.set(newValue, forKey: Self.optInKey) }
+    }
+
+    private var bleMode: BleMode {
+        isForeground ? .foreground : (callActive ? .call : .background)
+    }
+
+    /// Scan only while the person has opted in and is signed in; the system
+    /// asks for Bluetooth permission the first time that is true, never
+    /// before.
     func updateBle() async {
-        guard settings?.ble == true, await moves.ownRegistration() != nil, let instance = moves.ownSipInstance() else {
+        if let settings { storedOptIn = settings.ble }
+        guard optedIn, moves.isSignedIn(), moves.ownSipInstance() != nil else {
             ble.stop()
             return
         }
-        guard let token = try? await backend.bleToken(sipInstance: instance),
-              let uuid = BleTokenCoding.serviceUUID(forToken: token.token) else { return }
-        ble.start(advertising: uuid)
-        // Rotate before it expires.
-        let lifetime = token.rotatesAt.map { max(30, $0.timeIntervalSinceNow - 10) } ?? 300
-        rotation?.cancel()
-        rotation = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(lifetime * 1_000_000_000))
-            if !Task.isCancelled { await self?.rotateIfActive() }
-        }
+        ble.start(mode: bleMode)
     }
 
-    private var rotation: Task<Void, Never>?
-    var hasScheduledRotation: Bool { rotation != nil }
-
-    /// A token rotation: only while the app is visible (a cancelled task, or
-    /// BLE already stopped, restarts nothing).
-    private func rotateIfActive() async {
+    private func applyBleMode() {
         guard ble.isRunning else { return }
-        await updateBle()
+        ble.start(mode: bleMode)
     }
 
-    private func reportBleSeen(_ seen: [BleSighting]) async {
-        guard !seen.isEmpty, await moves.ownRegistration() != nil, let instance = moves.ownSipInstance() else { return }
-        try? await backend.reportProximity(sipInstance: instance, networkHash: lastHash, bleSeen: seen)
-    }
-}
-
-// MARK: - CoreBluetooth
-
-/// Advertises this phone's rotating token and scans for others', in the
-/// foreground only: iOS does not let a backgrounded app advertise a UUID
-/// that other apps can read, and the feature is a nearness hint, not a
-/// tracker. Off unless the user turned it on in Settings; the system asks
-/// for Bluetooth permission the first time it starts.
-final class BleProximity: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegate {
-    /// Tokens seen (other than our own) with their signal strength, at most
-    /// once per `reportInterval`, the strongest 32.
-    var onSeen: (([BleSighting]) -> Void)?
-    static let reportInterval: TimeInterval = 20
-
-    private var peripheral: CBPeripheralManager?
-    private var central: CBCentralManager?
-    private var advertised: CBUUID?
-    private var seen: [String: Int] = [:]
-    private var flushTimer: Timer?
-    private(set) var isRunning = false
-
-    func start(advertising uuid: CBUUID) {
-        advertised = uuid
-        isRunning = true
-        if peripheral == nil { peripheral = CBPeripheralManager(delegate: self, queue: .main) }
-        if central == nil { central = CBCentralManager(delegate: self, queue: .main) }
-        advertiseIfReady()
-        scanIfReady()
-        if flushTimer == nil {
-            flushTimer = Timer.scheduledTimer(withTimeInterval: Self.reportInterval, repeats: true) { [weak self] _ in
-                self?.flush()
-            }
+    /// The person turned Bluetooth off somewhere else (the PBX said 403):
+    /// stop at once and forget the stored choice.
+    private func turnedOffElsewhere() {
+        storedOptIn = false
+        if var current = settings {
+            current.ble = false
+            settings = current
         }
+        ble.stop()
     }
 
-    func stop() {
-        isRunning = false
-        peripheral?.stopAdvertising()
-        central?.stopScan()
-        flushTimer?.invalidate()
-        flushTimer = nil
-        seen = [:]
-    }
-
-    private func flush() {
-        guard !seen.isEmpty else { return }
-        let sightings = seen.sorted { $0.value > $1.value }.prefix(BleSighting.maxPerReport)
-            .map { BleSighting(token: $0.key, rssi: $0.value) }
-        seen = [:]
-        onSeen?(sightings)
-    }
-
-    private func advertiseIfReady() {
-        guard isRunning, let peripheral, peripheral.state == .poweredOn, let uuid = advertised else { return }
-        peripheral.stopAdvertising()
-        peripheral.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [uuid]])
-    }
-
-    private func scanIfReady() {
-        guard isRunning, let central, central.state == .poweredOn else { return }
-        // No service filter: a foreground scan may be unfiltered, and the
-        // tokens are the 128-bit service UUIDs (the standard
-        // 16-bit ones are skipped).
-        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
-    }
-
-    func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) { advertiseIfReady() }
-    func centralManagerDidUpdateState(_ central: CBCentralManager) { scanIfReady() }
-
-    func centralManager(
-        _ central: CBCentralManager,
-        didDiscover peripheral: CBPeripheral,
-        advertisementData: [String: Any],
-        rssi RSSI: NSNumber
-    ) {
-        guard let uuids = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] else { return }
-        for uuid in uuids where uuid != advertised {
-            if let token = BleTokenCoding.token(from: uuid) { seen[token] = max(seen[token] ?? Int.min, RSSI.intValue) }
+    /// Sends what was heard, in the same request as the network hash, and
+    /// honors the answer: a 403 stops scanning; every entry ignored makes
+    /// us ask for the setting (the PBX answers 200 with all of them ignored
+    /// when the person opted out, and for other reasons too, so only the
+    /// setting decides). An error or a 429 (a second report inside 10 s,
+    /// refused whole) puts what the report carried back to be sent again.
+    private func reportBleSeen(_ seen: [BleSighting]) async {
+        guard !seen.isEmpty, optedIn, moves.isSignedIn(), let instance = moves.ownSipInstance() else { return }
+        let hash = lastHash
+        await runInBackgroundTask { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await self.backend.reportProximity(sipInstance: instance, networkHash: hash, bleSeen: seen)
+                if result.bleIgnored >= seen.count { await self.checkServerSetting() }
+            } catch PbxApiClient.ApiError.httpError(statusCode: 403, _) {
+                self.turnedOffElsewhere()
+            } catch {
+                self.ble.reportFailed()
+            }
         }
     }
 }

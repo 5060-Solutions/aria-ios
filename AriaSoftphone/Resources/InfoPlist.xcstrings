@@ -122,19 +122,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aria nutzt Bluetooth nur, wenn du es in den Einstellungen einschaltest, damit deine Geräte sich erkennen und einen Anruf übergeben können. Nur bei geöffneter App."
+            "value" : "Aria nutzt Bluetooth nur, wenn du es in den Einstellungen einschaltest, damit dieses Gerät deine anderen Geräte in der Nähe erkennt und anbietet, einen Anruf hier fortzusetzen. Es hört nur zu und funktioniert am besten bei geöffneter App oder während eines Anrufs."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aria usa Bluetooth solo si lo activas en Ajustes, para que tus dispositivos se detecten entre sí y puedan pasarse una llamada. Solo funciona con la app abierta."
+            "value" : "Aria usa Bluetooth solo si lo activas en Ajustes, para que este dispositivo detecte tus otros dispositivos cercanos y te ofrezca continuar una llamada aquí. Solo escucha y funciona mejor con la app abierta o durante una llamada."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aria utilise le Bluetooth uniquement si vous l’activez dans les Réglages, pour que vos appareils se repèrent et puissent se transmettre un appel. Uniquement lorsque l’app est ouverte."
+            "value" : "Aria utilise le Bluetooth uniquement si vous l’activez dans les Réglages, pour que cet appareil repère vos autres appareils à proximité et vous propose de continuer un appel ici. Il écoute seulement et fonctionne mieux lorsque l’app est ouverte ou pendant un appel."
           }
         }
       }

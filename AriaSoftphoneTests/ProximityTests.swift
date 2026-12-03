@@ -1,5 +1,4 @@
 import XCTest
-import CoreBluetooth
 @testable import AriaSoftphone
 
 final class ProximityTests: XCTestCase {
@@ -55,24 +54,6 @@ final class ProximityTests: XCTestCase {
         XCTAssertNil(NetworkIdentity.current(extensionId: ""))
     }
 
-    // MARK: Bluetooth token
-
-    func testATokenRoundTripsThroughAServiceUUID() throws {
-        // The server's 16 bytes are exactly one 128-bit UUID.
-        let token = "00112233445566778899aabbccddeeff"
-        let uuid = try XCTUnwrap(BleTokenCoding.serviceUUID(forToken: token))
-        XCTAssertEqual(uuid.data.count, 16)
-        XCTAssertEqual(BleTokenCoding.token(from: uuid), token)
-    }
-
-    func testOnlyTokensAreRecognised() {
-        XCTAssertNil(BleTokenCoding.token(from: CBUUID(string: "180D")))
-        XCTAssertNil(BleTokenCoding.token(from: CBUUID(string: "0000FEAA-0000-1000-8000-00805F9B34FB")))
-        XCTAssertNil(BleTokenCoding.serviceUUID(forToken: "short"))
-        XCTAssertNil(BleTokenCoding.serviceUUID(forToken: String(repeating: "z", count: 32)))
-        XCTAssertNil(BleTokenCoding.serviceUUID(forToken: "0123456789abcdef01234567"), "24 hex digits is not a token")
-    }
-
     // MARK: Settings and events
 
     func testSettingsDecodeTheServersKeys() throws {
@@ -87,13 +68,7 @@ final class ProximityTests: XCTestCase {
         XCTAssertEqual(empty, CallHandoffSettings(suggestNearby: true, autoMoveOnLeave: false, ble: false))
     }
 
-    func testTheTokenAndContextAnswersDecode() throws {
-        let token = try JSONDecoder().decode(
-            BleToken.self,
-            from: Data(#"{"token":"00112233445566778899aabbccddeeff","rotates_at":"2026-11-25T22:15:00Z"}"#.utf8)
-        )
-        XCTAssertEqual(token.token.count, 32)
-        XCTAssertEqual(token.rotatesAt, Date(timeIntervalSince1970: 1_795_644_900))
+    func testTheContextAnswerDecodes() throws {
         let moved = try JSONDecoder().decode(
             ContextResult.self, from: Data(#"{"action":"moved","call_id":"c","move_id":"m"}"#.utf8)
         )
@@ -121,22 +96,45 @@ final class ProximityTests: XCTestCase {
 
     // MARK: Routes
 
+    func testTheReportAnswerCarriesTheIgnoredCount() async throws {
+        let client = PbxApiClient(baseUrl: "https://api.example.com", session: StubURLProtocol.session())
+        StubURLProtocol.reset()
+        StubURLProtocol.respond(200, #"{"nearby":["r1"],"ble_ignored":3}"#)
+        let seen = [BleSighting(token: String(repeating: "a", count: 24), ageSecs: 1, rssi: nil)]
+        var result = try await client.postProximity(jwt: "j", sipInstance: "urn:uuid:1", networkHash: nil, bleSeen: seen)
+        XCTAssertEqual(result.bleIgnored, 3)
+        StubURLProtocol.reset()
+        StubURLProtocol.respond(200, "{}")
+        result = try await client.postProximity(jwt: "j", sipInstance: "urn:uuid:1", networkHash: nil, bleSeen: seen)
+        XCTAssertEqual(result.bleIgnored, 0, "an answer without the count says nothing was ignored")
+        StubURLProtocol.reset()
+        StubURLProtocol.respond(200, "")
+        result = try await client.postProximity(jwt: "j", sipInstance: "urn:uuid:1", networkHash: "h", bleSeen: [])
+        XCTAssertEqual(result.bleIgnored, 0)
+    }
+
     func testTheRoutesNameThisPhoneByItsSipInstance() async throws {
         let urn = "urn:uuid:1234"
         let client = PbxApiClient(baseUrl: "https://api.example.com", session: StubURLProtocol.session())
 
         StubURLProtocol.reset()
         StubURLProtocol.respond(200, #"{"nearby":[]}"#)
-        try await client.postProximity(
+        let reported = try await client.postProximity(
             jwt: "jwt", sipInstance: urn, networkHash: String(repeating: "a", count: 64),
-            bleSeen: (0..<40).map { BleSighting(token: String(format: "%032x", $0), rssi: -60) }
+            bleSeen: (0..<40).map { BleSighting(token: String(format: "%024x", $0), ageSecs: 7, rssi: $0 == 0 ? nil : -60) }
         )
+        XCTAssertEqual(reported.bleIgnored, 0)
         var sent = try XCTUnwrap(StubURLProtocol.requests.first)
         XCTAssertEqual(sent.method, "POST")
         XCTAssertEqual(sent.url.path, "/api/v1/me/devices/current/proximity")
         XCTAssertTrue(sent.url.absoluteString.contains("sip_instance=urn%3Auuid%3A1234") || sent.url.absoluteString.contains("sip_instance=urn:uuid:1234"))
         XCTAssertEqual(sent.body?["network_hash"] as? String, String(repeating: "a", count: 64))
-        XCTAssertEqual((sent.body?["ble_seen"] as? [[String: Any]])?.count, 32)
+        let entries = try XCTUnwrap(sent.body?["ble_seen"] as? [[String: Any]])
+        XCTAssertEqual(entries.count, 32, "at most 32 per report")
+        XCTAssertEqual(entries[0]["token"] as? String, String(repeating: "0", count: 24))
+        XCTAssertEqual(entries[0]["age_secs"] as? Int, 7)
+        XCTAssertNil(entries[0]["rssi"], "rssi is optional and left out when unknown")
+        XCTAssertEqual(entries[1]["rssi"] as? Int, -60)
 
         StubURLProtocol.reset()
         StubURLProtocol.respond(200, #"{"action":"suggested","call_id":"c","move_id":null}"#)
@@ -145,13 +143,6 @@ final class ProximityTests: XCTestCase {
         sent = try XCTUnwrap(StubURLProtocol.requests.first)
         XCTAssertEqual(sent.url.path, "/api/v1/me/devices/current/context")
         XCTAssertEqual(sent.body?["event"] as? String, "left_network")
-        XCTAssertTrue(sent.url.absoluteString.contains("sip_instance="))
-
-        StubURLProtocol.reset()
-        StubURLProtocol.respond(200, #"{"token":"00112233445566778899aabbccddeeff","rotates_at":"2026-11-25T22:15:00Z"}"#)
-        _ = try await client.bleToken(jwt: "jwt", sipInstance: urn)
-        sent = try XCTUnwrap(StubURLProtocol.requests.first)
-        XCTAssertEqual(sent.url.path, "/api/v1/me/devices/current/ble-token")
         XCTAssertTrue(sent.url.absoluteString.contains("sip_instance="))
     }
 
@@ -183,17 +174,15 @@ final class ProximityTests: XCTestCase {
             stored = settings
             return settings
         }
-        func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws {
+        func reportProximity(sipInstance: String, networkHash: String?, bleSeen: [BleSighting]) async throws -> ProximityReportResult {
             instances.append(sipInstance)
             if bleSeen.isEmpty { networks.append(networkHash) } else { seen.append(bleSeen) }
+            return ProximityReportResult(bleIgnored: 0)
         }
         func reportContext(sipInstance: String, event: String) async throws -> ContextResult {
             instances.append(sipInstance)
             contexts.append(event)
             return answer
-        }
-        func bleToken(sipInstance: String) async throws -> BleToken {
-            BleToken(token: "00112233445566778899aabbccddeeff", rotatesAt: nil)
         }
     }
 
@@ -202,7 +191,10 @@ final class ProximityTests: XCTestCase {
         model.hasLocalCall = { false }
         model.deviceId = { "dev" }
         model.isSignedIn = { true }
-        return (Proximity(backend: proximity, moves: model), model)
+        let central = FakeBleCentral()
+        let scanner = BleScanner(makeCentral: { central }, clock: { 0 }, schedule: { _, _ in FakeCancellable() })
+        let defaults = UserDefaults(suiteName: "ProximityTests.\(UUID().uuidString)")!
+        return (Proximity(backend: proximity, moves: model, ble: scanner, defaults: defaults), model)
     }
 
     private func call() -> UserCall {
@@ -312,34 +304,5 @@ final class ProximityTests: XCTestCase {
         await proximity.update { $0.ble = true }
         XCTAssertEqual(proximity.settings?.ble, false)
         XCTAssertNotNil(proximity.errorMessage)
-    }
-
-    @MainActor func testBleSeenIsReportedWithTheTokens() async {
-        let backend = FakeProximity()
-        let (proximity, _) = make(backend, FakeMoves())
-        let token = String(repeating: "a", count: 32)
-        proximity.ble.onSeen?([BleSighting(token: token, rssi: -60)])
-        for _ in 0..<20 where backend.seen.isEmpty { try? await Task.sleep(nanoseconds: 50_000_000) }
-        XCTAssertEqual(backend.seen, [[BleSighting(token: token, rssi: -60)]])
-    }
-
-    @MainActor func testResigningCancelsTheTokenRotation() async {
-        let backend = FakeProximity()
-        backend.stored.ble = true
-        let (proximity, _) = make(backend, FakeMoves())
-        await proximity.becameActive()
-        XCTAssertTrue(proximity.hasScheduledRotation)
-        proximity.resignedActive()
-        XCTAssertFalse(proximity.hasScheduledRotation)
-        XCTAssertFalse(proximity.ble.isRunning)
-        await proximity.becameActive()
-        proximity.reset()
-        XCTAssertFalse(proximity.hasScheduledRotation)
-    }
-
-    @MainActor func testBluetoothDoesNotStartWhileOff() async {
-        let (proximity, _) = make(FakeProximity(), FakeMoves())
-        await proximity.becameActive()
-        XCTAssertFalse(proximity.ble.isRunning)
     }
 }
