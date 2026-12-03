@@ -109,7 +109,7 @@ final class CallTranscription {
             try initialise()
             return manager.aiModels().contains { $0.kind == "stt" && $0.installed }
         } catch {
-            print("AI readiness probe failed: \(error)")
+            AppLog.shared.log("app", "AI readiness probe failed: \(error)")
             return false
         }
     }
@@ -123,15 +123,15 @@ final class CallTranscription {
         queue.async {
             guard !self.capturing.contains(callId) else { return }
             guard self.isReady() else {
-                print("Transcription on but no speech model installed; skipping \(callId)")
+                AppLog.shared.log("app", "Transcription on but no speech model installed; skipping \(callId)")
                 return
             }
             do {
                 try SipEngineManager.shared.aiStartCapture(callId: callId)
                 self.capturing.insert(callId)
-                print("Capturing audio for \(callId)")
+                AppLog.shared.log("app", "Capturing audio for \(callId)")
             } catch {
-                print("Could not start capture for \(callId): \(error)")
+                AppLog.shared.log("app", "Could not start capture for \(callId): \(error)")
             }
         }
     }
@@ -152,7 +152,7 @@ final class CallTranscription {
                 manager.aiStopCapture(callId: callId)
                 result = try manager.aiTranscribe(callId: callId)
             } catch {
-                print("Transcription failed for \(callId): \(error)")
+                AppLog.shared.log("app", "Transcription failed for \(callId): \(error)")
                 // Drop the audio rather than leaving it on disk after a failure.
                 manager.aiDiscardCapture(callId: callId)
             }

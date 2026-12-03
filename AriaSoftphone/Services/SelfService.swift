@@ -132,7 +132,7 @@ final class SelfService: ObservableObject {
             let calls = try await backend.callRecords(limit: 100)
             store.importServerCalls(calls, ownExtension: AccountSettings.load().username)
         } catch {
-            print("Server call history unavailable: \(error)")
+            AppLog.shared.log("app", "Server call history unavailable: \(error)")
         }
     }
 

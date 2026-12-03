@@ -914,6 +914,17 @@ public protocol AriaMobileEngineProtocol : AnyObject {
     func startRecording(callId: String, path: String) throws 
     
     /**
+     * `start_recording`, and play the recording consent tone so the far end
+     * knows the call is recorded: 1400 Hz, 200 ms, about -15 dBFS, mixed into
+     * the audio that is sent (so it is in the recording too, and plays
+     * through mute and hold). `repeat_secs` of 0 plays it once when the
+     * recording starts; any other value repeats it that often (at least 5)
+     * until `stop_recording` or the call ends. Not played on the local
+     * speaker. A tone only plays on a call that has media.
+     */
+    func startRecordingWithConsentTone(callId: String, path: String, repeatSecs: UInt32) throws 
+    
+    /**
      * Stop recording a call and finish the WAV file. Returns its path.
      * Reports the call with `recording` false. Throws `InvalidState` when
      * the call is not being recorded, and `MediaError` when the file could
@@ -1620,6 +1631,24 @@ open func startRecording(callId: String, path: String)throws  {try rustCallWithE
     uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(self.uniffiClonePointer(),
         FfiConverterString.lower(callId),
         FfiConverterString.lower(path),$0
+    )
+}
+}
+    
+    /**
+     * `start_recording`, and play the recording consent tone so the far end
+     * knows the call is recorded: 1400 Hz, 200 ms, about -15 dBFS, mixed into
+     * the audio that is sent (so it is in the recording too, and plays
+     * through mute and hold). `repeat_secs` of 0 plays it once when the
+     * recording starts; any other value repeats it that often (at least 5)
+     * until `stop_recording` or the call ends. Not played on the local
+     * speaker. A tone only plays on a call that has media.
+     */
+open func startRecordingWithConsentTone(callId: String, path: String, repeatSecs: UInt32)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(self.uniffiClonePointer(),
+        FfiConverterString.lower(callId),
+        FfiConverterString.lower(path),
+        FfiConverterUInt32.lower(repeatSecs),$0
     )
 }
 }
@@ -5234,6 +5263,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording() != 4927) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording_with_consent_tone() != 6819) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_stop_recording() != 37421) {

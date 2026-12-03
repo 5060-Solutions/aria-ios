@@ -18,6 +18,7 @@ struct AriaSoftphoneApp: App {
                 .modifier(DeepLinkHandling())
                 .modifier(CallNotices())
                 .modifier(CallMoveOverlays())
+                .modifier(AppLockHost())
                 .onChange(of: scenePhase) { _, phase in
                     // Foreground or background for Bluetooth follows the scene,
                     // not "resign active", which the permission alert, Control
@@ -107,7 +108,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFailToRegisterForRemoteNotificationsWithError error: Error
     ) {
-        print("APNs alert registration failed: \(error)")
+        AppLog.shared.log("app", "APNs alert registration failed: \(error)")
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {

@@ -318,6 +318,72 @@
         }
       }
     },
+    "After 1 minute" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después de 1 minuto"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach 1 Minute"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après 1 minute"
+          }
+        }
+      }
+    },
+    "After 15 minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después de 15 minutos"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach 15 Minuten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après 15 minutes"
+          }
+        }
+      }
+    },
+    "After 5 minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después de 5 minutos"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach 5 Minuten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après 5 minutes"
+          }
+        }
+      }
+    },
     "All" : {
       "localizations" : {
         "es" : {
@@ -494,6 +560,72 @@
         }
       }
     },
+    "App Lock" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloqueo de la app"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Sperre"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verrouillage de l’app"
+          }
+        }
+      }
+    },
+    "App Lock asks for Face ID, Touch ID or your passcode to open Aria. Calls still ring and can be answered while it is locked." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El bloqueo de la app pide Face ID, Touch ID o tu código para abrir Aria. Las llamadas siguen sonando y se pueden contestar con la app bloqueada."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die App-Sperre verlangt Face ID, Touch ID oder deinen Code, um Aria zu öffnen. Anrufe klingeln trotzdem und können bei gesperrter App angenommen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le verrouillage de l’app demande Face ID, Touch ID ou votre code pour ouvrir Aria. Les appels sonnent toujours et peuvent être pris même quand l’app est verrouillée."
+          }
+        }
+      }
+    },
+    "App Lock Isn't Available" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El bloqueo de la app no está disponible"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Sperre ist nicht verfügbar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le verrouillage de l’app n’est pas disponible"
+          }
+        }
+      }
+    },
     "Appearance" : {
       "localizations" : {
         "es" : {
@@ -556,6 +688,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aria se connecte au standard via la passerelle. Les appels arrivent par notification même si l’état est hors ligne."
+          }
+        }
+      }
+    },
+    "Aria Is Locked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aria está bloqueada"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aria ist gesperrt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aria est verrouillée"
           }
         }
       }
@@ -647,6 +801,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Audio et enregistrement"
+          }
+        }
+      }
+    },
+    "Auto-Lock" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloqueo automático"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch sperren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verrouillage automatique"
           }
         }
       }
@@ -849,6 +1025,28 @@
         }
       }
     },
+    "Call ended. It couldn't be encrypted, and Require Encryption is on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamada terminada. No se pudo cifrar y «Exigir cifrado» está activado."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anruf beendet. Er ließ sich nicht verschlüsseln, und „Verschlüsselung erzwingen“ ist aktiv."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appel terminé. Il n’a pas pu être chiffré et « Exiger le chiffrement » est activé."
+          }
+        }
+      }
+    },
     "Call Forwarding" : {
       "localizations" : {
         "es" : {
@@ -867,6 +1065,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Renvoi d’appel"
+          }
+        }
+      }
+    },
+    "Call history and recordings saved with a key this iPhone no longer has can't be opened. They are set aside, not deleted, and Aria starts a new history." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El historial de llamadas y las grabaciones guardados con una clave que este iPhone ya no tiene no se pueden abrir. Se apartan, no se borran, y Aria empieza un historial nuevo."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anrufliste und Aufnahmen, die mit einem Schlüssel gespeichert wurden, den dieses iPhone nicht mehr hat, lassen sich nicht öffnen. Sie werden beiseitegelegt, nicht gelöscht, und Aria beginnt eine neue Anrufliste."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’historique des appels et les enregistrements sauvegardés avec une clé que cet iPhone n’a plus ne peuvent pas être ouverts. Ils sont mis de côté, pas supprimés, et Aria démarre un nouvel historique."
           }
         }
       }
@@ -1219,6 +1439,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les appels proposent les codecs activés, du premier au dernier. Opus offre le meilleur son sur une bonne connexion ; G.711 fonctionne avec tous les standards."
+          }
+        }
+      }
+    },
+    "Calls still ring and can be answered." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las llamadas siguen sonando y se pueden contestar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anrufe klingeln weiterhin und können angenommen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les appels sonnent toujours et peuvent être pris."
           }
         }
       }
@@ -2917,6 +3159,50 @@
         }
       }
     },
+    "Every 15 seconds" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada 15 segundos"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle 15 Sekunden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les 15 secondes"
+          }
+        }
+      }
+    },
+    "Every 30 seconds" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada 30 segundos"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle 30 Sekunden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les 30 secondes"
+          }
+        }
+      }
+    },
     "Every call goes to this number. Your phone doesn't ring." : {
       "localizations" : {
         "es" : {
@@ -2935,6 +3221,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tous les appels vont vers ce numéro. Votre téléphone ne sonne pas."
+          }
+        }
+      }
+    },
+    "Every minute" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada minuto"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Minute"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les minutes"
           }
         }
       }
@@ -3419,6 +3727,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Je les préviens — Enregistrer"
+          }
+        }
+      }
+    },
+    "Immediately" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inmediatamente"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sofort"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immédiatement"
           }
         }
       }
@@ -4919,6 +5249,28 @@
         }
       }
     },
+    "Once" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una vez"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einmal"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une fois"
+          }
+        }
+      }
+    },
     "Only continue if you expected a setup link from %@. The link can be used once." : {
       "localizations" : {
         "es" : {
@@ -5425,6 +5777,28 @@
         }
       }
     },
+    "Protected Data Can't Be Read" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pueden leer los datos protegidos"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschützte Daten sind nicht lesbar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les données protégées sont illisibles"
+          }
+        }
+      }
+    },
     "Reconnect" : {
       "localizations" : {
         "es" : {
@@ -5575,6 +5949,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrement arrêté"
+          }
+        }
+      }
+    },
+    "Recording Tone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tono de grabación"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahmeton"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal sonore d’enregistrement"
           }
         }
       }
@@ -5773,6 +6169,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retirer la photo"
+          }
+        }
+      }
+    },
+    "Repeat Tone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repetir el tono"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton wiederholen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répéter le signal"
+          }
+        }
+      }
+    },
+    "Require Encryption" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exigir cifrado"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschlüsselung erzwingen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exiger le chiffrement"
+          }
+        }
+      }
+    },
+    "Require Encryption ends any call that can't be encrypted instead of letting it continue unprotected." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Exigir cifrado» termina cualquier llamada que no se pueda cifrar en lugar de dejarla continuar sin protección."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Verschlüsselung erzwingen“ beendet jeden Anruf, der sich nicht verschlüsseln lässt, statt ihn ungeschützt fortzusetzen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Exiger le chiffrement » met fin à tout appel qui ne peut pas être chiffré au lieu de le laisser se poursuivre sans protection."
           }
         }
       }
@@ -6041,6 +6503,28 @@
         }
       }
     },
+    "Security" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguridad"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherheit"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sécurité"
+          }
+        }
+      }
+    },
     "Send" : {
       "localizations" : {
         "es" : {
@@ -6147,6 +6631,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Serveur"
+          }
+        }
+      }
+    },
+    "Set a passcode in iOS Settings to use App Lock." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Define un código en Ajustes de iOS para usar el bloqueo de la app."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lege in den iOS-Einstellungen einen Code fest, um die App-Sperre zu nutzen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Définissez un code dans les Réglages iOS pour utiliser le verrouillage de l’app."
           }
         }
       }
@@ -6745,6 +7251,50 @@
         }
       }
     },
+    "Start Fresh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar de cero"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu beginnen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repartir de zéro"
+          }
+        }
+      }
+    },
+    "Start Fresh?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Empezar de cero?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu beginnen?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repartir de zéro ?"
+          }
+        }
+      }
+    },
     "Status" : {
       "localizations" : {
         "es" : {
@@ -7093,6 +7643,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le réseau a changé. Reconnexion en cours ; les appels continuent."
+          }
+        }
+      }
+    },
+    "The other person hears a short beep when you start recording, so they know the call is recorded. Off by default." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La otra persona oye un pitido corto cuando empiezas a grabar, así sabe que la llamada se graba. Desactivado por defecto."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die andere Person hört einen kurzen Signalton, wenn du die Aufnahme startest, und weiß so, dass das Gespräch aufgezeichnet wird. Standardmäßig aus."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’autre personne entend un bref signal sonore lorsque vous lancez l’enregistrement, et sait ainsi que l’appel est enregistré. Désactivé par défaut."
           }
         }
       }
@@ -7669,6 +8241,28 @@
         }
       }
     },
+    "Turn on App Lock for Aria." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar el bloqueo de la app en Aria."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Sperre für Aria aktivieren."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer le verrouillage de l’app pour Aria."
+          }
+        }
+      }
+    },
     "Type" : {
       "localizations" : {
         "es" : {
@@ -7731,6 +8325,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appelant inconnu"
+          }
+        }
+      }
+    },
+    "Unlock" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desbloquear"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entsperren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déverrouiller"
+          }
+        }
+      }
+    },
+    "Unlock Aria to see your recordings, messages and voicemail." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desbloquea Aria para ver tus grabaciones, mensajes y buzón de voz."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entsperre Aria, um deine Aufnahmen, Nachrichten und Voicemails zu sehen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déverrouillez Aria pour voir vos enregistrements, messages et messages vocaux."
           }
         }
       }

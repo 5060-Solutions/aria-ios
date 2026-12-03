@@ -305,7 +305,7 @@ class PbxApiClient {
         )
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
-        let (tempURL, response) = try await session.download(for: request)
+        let (tempURL, response) = try await session.download(for: request, delegate: RedirectPolicy(.signedGet))
         guard let http = response as? HTTPURLResponse else { throw ApiError.emptyResponse }
         guard (200..<300).contains(http.statusCode) else {
             throw ApiError.httpError(statusCode: http.statusCode, message: "Audio unavailable")
@@ -778,7 +778,11 @@ class PbxApiClient {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
-        let (data, response) = try await session.data(for: request)
+        // A request with a body is never redirected (a 307 or 308 would send
+        // the body, and its bearer token, to wherever the redirect points).
+        // A GET may follow one, to signed storage, without the bearer token.
+        let policy: RedirectPolicy = method == "GET" ? RedirectPolicy(.signedGet) : RedirectPolicy(.never)
+        let (data, response) = try await session.data(for: request, delegate: policy)
         guard let http = response as? HTTPURLResponse else {
             throw ApiError.emptyResponse
         }
@@ -811,7 +815,9 @@ class PbxApiClient {
 
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await session.data(for: request)
+        // The extension login (the SIP password in the body) and unregister
+        // never follow a redirect, whatever the status.
+        let (data, response) = try await session.data(for: request, delegate: RedirectPolicy(.never))
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw ApiError.emptyResponse
@@ -890,4 +896,61 @@ extension PbxApiClient.Identity {
     /// The PBX offers Hold for me to this credential. Every Hold for me
     /// surface is hidden unless this is true.
     var holdForMe: Bool { features?.contains("hold_for_me") == true }
+}
+
+// MARK: - Redirects
+
+/// What a request does with an HTTP redirect.
+///
+/// The PBX API does not redirect the calls that carry credentials, so a
+/// redirect there is either a misconfiguration or an attack, and following it
+/// would re-send a body (the extension password, a push token) or a bearer
+/// token to another place. Same rule as the desktop's login (aria #116) and
+/// the core's gateway client.
+final class RedirectPolicy: NSObject, URLSessionTaskDelegate {
+    enum Mode {
+        /// Stop at the redirect: the 3xx is the response.
+        case never
+        /// A GET the server may answer with a redirect to signed storage
+        /// (voicemail audio, MMS pictures). Followed over https only, and the
+        /// bearer token does not go to another origin.
+        case signedGet
+    }
+
+    let mode: Mode
+
+    init(_ mode: Mode) {
+        self.mode = mode
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(Self.decide(mode, original: task.originalRequest, redirect: request))
+    }
+
+    /// The request to follow, or nil to stop. Pure, for tests.
+    static func decide(_ mode: Mode, original: URLRequest?, redirect: URLRequest) -> URLRequest? {
+        switch mode {
+        case .never:
+            return nil
+        case .signedGet:
+            guard redirect.url?.scheme?.lowercased() == "https",
+                  redirect.httpMethod == nil || redirect.httpMethod == "GET" else { return nil }
+            var next = redirect
+            if origin(of: redirect.url) != origin(of: original?.url) {
+                next.setValue(nil, forHTTPHeaderField: "Authorization")
+            }
+            return next
+        }
+    }
+
+    private static func origin(of url: URL?) -> String? {
+        guard let url, let host = url.host?.lowercased() else { return nil }
+        return "\(url.scheme?.lowercased() ?? "")://\(host):\(url.port ?? 443)"
+    }
 }

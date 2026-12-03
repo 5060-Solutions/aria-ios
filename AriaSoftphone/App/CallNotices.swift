@@ -46,6 +46,25 @@ struct CallNotices: ViewModifier {
                     }
                 }
             }
+            .overlay(alignment: .top) {
+                if let notice = callManager.encryptionRefusedNotice {
+                    Banner(message: .error(notice.message)) {
+                        callManager.encryptionRefusedNotice = nil
+                    }
+                    .padding(.horizontal, Space.screenMargin)
+                    .padding(.top, Space.xs)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .accessibilityIdentifier("notice.encryptionRequired")
+                    .task(id: notice.id) {
+                        UIAccessibility.post(notification: .announcement, argument: notice.message)
+                        try? await Task.sleep(for: .seconds(8))
+                        if callManager.encryptionRefusedNotice?.id == notice.id {
+                            callManager.encryptionRefusedNotice = nil
+                        }
+                    }
+                }
+            }
+            .animation(.smooth, value: callManager.encryptionRefusedNotice)
             .animation(.smooth, value: callManager.droppedCallNotice)
             .animation(.smooth, value: callManager.heldForYouNotice)
     }

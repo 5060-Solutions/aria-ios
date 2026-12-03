@@ -53,7 +53,7 @@ final class RecordingsStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.recordings.count, 1)
         XCTAssertEqual(reloaded.recordings.first?.duration, 42)
         XCTAssertEqual(reloaded.recordings.first?.url.lastPathComponent, recording.fileName)
-        XCTAssertEqual(reloaded.shareURL(for: reloaded.recordings[0])?.lastPathComponent, recording.fileName)
+        XCTAssertTrue(reloaded.isAvailable(reloaded.recordings[0]))
     }
 
     func testAnEntryWhoseFileIsGoneIsNotListed() throws {

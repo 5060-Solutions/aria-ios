@@ -68,7 +68,7 @@ final class CallHistoryStore: ObservableObject {
         // In memory: fixture records never touch the real history file.
         if FixtureMode.isActive { return CallHistoryStore(fileURL: nil, records: FixtureData.history()) }
         #endif
-        return CallHistoryStore(fileURL: CallHistoryStore.defaultFileURL())
+        return CallHistoryStore(fileURL: CallHistoryStore.defaultFileURL(), vault: .shared)
     }()
 
     static let maxRecords = 500
@@ -76,16 +76,33 @@ final class CallHistoryStore: ObservableObject {
     @Published private(set) var records: [CallRecord] = []
 
     private let fileURL: URL?
+    /// Seals the file at rest (`AtRestCrypto`); nil leaves it plain, as in
+    /// tests that read the JSON back.
+    private let vault: AtRestVault?
 
-    init(fileURL: URL?) {
+    init(fileURL: URL?, vault: AtRestVault? = nil) {
         self.fileURL = fileURL
+        self.vault = vault
         records = load()
+        // History from a build without encryption is sealed now.
+        if vault != nil, let file = sealedFile, case .data(_, true) = file.load() { save() }
     }
 
     /// A store starting from `records` instead of the file's contents.
     init(fileURL: URL?, records: [CallRecord]) {
         self.fileURL = fileURL
+        self.vault = nil
         self.records = records
+    }
+
+    private var sealedFile: SealedFile? {
+        fileURL.map { SealedFile(url: $0, context: "store:call-history", vault: vault) }
+    }
+
+    /// After "Start fresh": set the sealed file aside and start empty.
+    func setAsideUnreadable() {
+        sealedFile?.setAside(stamp: String(Int(Date().timeIntervalSince1970)))
+        records = load()
     }
 
     static func defaultFileURL() -> URL? {
@@ -126,28 +143,25 @@ final class CallHistoryStore: ObservableObject {
     // MARK: - Persistence
 
     private func load() -> [CallRecord] {
-        guard let url = fileURL, let data = try? Data(contentsOf: url) else { return [] }
+        guard let file = sealedFile, case .data(let data, _) = file.load() else { return [] }
         do {
             return try Self.decoder.decode([CallRecord].self, from: data)
         } catch {
-            print("Discarding unreadable call history: \(error)")
+            AppLog.shared.log("history", "Discarding unreadable call history")
             return []
         }
     }
 
     private func save() {
-        guard let url = fileURL else { return }
+        guard let file = sealedFile else { return }
         do {
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            let data = try Self.encoder.encode(records)
             // Readable after first unlock: a call that ends while the phone is
             // locked still has to be recorded.
-            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            if !file.save(try Self.encoder.encode(records)) {
+                AppLog.shared.log("history", "Could not save call history")
+            }
         } catch {
-            print("Failed to save call history: \(error)")
+            AppLog.shared.log("history", "Could not save call history: \(error)")
         }
     }
 

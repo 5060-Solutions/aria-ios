@@ -175,7 +175,7 @@ struct ContactsView: View {
             favorites.seed(from: fetched)
             ContactDirectory.shared.update(fetched)
         } catch {
-            print("Failed to load contacts: \(error)")
+            AppLog.shared.log("app", "Failed to load contacts: \(error)")
             access = .denied
         }
     }
