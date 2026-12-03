@@ -9878,6 +9878,94 @@
           }
         }
       }
+    },
+    "The PBX gave an answer this app does not understand." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Telefonanlage hat eine Antwort gegeben, die diese App nicht versteht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La central dio una respuesta que esta app no entiende."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le PBX a donné une réponse que cette app ne comprend pas."
+          }
+        }
+      }
+    },
+    "Your session has ended. Sign in again to place calls from another device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Sitzung ist beendet. Melde dich erneut an, um Anrufe von einem anderen Gerät zu starten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu sesión ha terminado. Inicia sesión de nuevo para hacer llamadas desde otro dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre session a pris fin. Reconnectez-vous pour passer des appels depuis un autre appareil."
+          }
+        }
+      }
+    },
+    "The PBX can no longer tell how this call is going." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Telefonanlage kann den Stand dieses Anrufs nicht mehr melden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La central ya no puede informar de cómo va esta llamada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le PBX ne peut plus indiquer où en est cet appel."
+          }
+        }
+      }
+    },
+    "Lost contact with the PBX while placing the call." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Verbindung zur Telefonanlage ging beim Starten des Anrufs verloren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perdió el contacto con la central al hacer la llamada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le contact avec le PBX a été perdu pendant l'appel."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

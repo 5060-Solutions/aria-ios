@@ -65,12 +65,15 @@ struct DialerView: View {
             ) { _ in
                 pasteboardHasText = UIPasteboard.general.hasStrings
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                Task { await OriginateModel.shared.loadDevices() }
+            }
             .task {
                 pasteboardHasText = UIPasteboard.general.hasStrings
                 await directory.loadIfAuthorized()
                 await selfService.refresh()
                 await defaultCountry.refresh()
-                await OriginateModel.shared.loadDevices()
+                await OriginateModel.shared.loadDevicesIfNeeded()
             }
         }
     }

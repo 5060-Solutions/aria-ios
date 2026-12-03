@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Next to Call on the dial pad: "Call from <device>" for each of the user's
-/// other devices the PBX says can place a call. Absent when there is none or
-/// nothing is dialed.
+/// other devices the PBX says can place a call. Absent when there is none,
+/// nothing is dialed or the number is an emergency number.
 struct CallFromDeviceMenu: View {
     @ObservedObject private var model = OriginateModel.shared
     let number: String
@@ -10,7 +10,7 @@ struct CallFromDeviceMenu: View {
     let onPlaced: () -> Void
 
     var body: some View {
-        if !number.isEmpty, !model.devices.isEmpty {
+        if model.offersMenu(for: number) {
             Menu {
                 ForEach(model.devices) { device in
                     Button {

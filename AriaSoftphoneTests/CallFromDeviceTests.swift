@@ -52,11 +52,18 @@ final class CallFromDeviceTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.requests.first?.url.path, "/api/v1/tenants/t-1/calls/c-1")
     }
 
-    func testEveryStatusDecodes() throws {
+    func testEveryStatusParses() throws {
         for name in ["pending", "ringing", "connected", "failed", "expired"] {
-            let status = try PbxApiClient.jsonDecoder.decode(PbxApiClient.OriginatedCallStatus.self,
-                                                            from: Data(#"{"status":"\#(name)"}"#.utf8))
+            let status = try PbxApiClient.OriginatedCallStatus.parse(Data(#"{"status":"\#(name)"}"#.utf8))
             XCTAssertEqual(status.status.rawValue, name)
+        }
+    }
+
+    func testAnUnknownOrMissingStatusIsAnError() {
+        for body in [#"{"status":"dancing"}"#, "{}", #"{"state":"ringing"}"#, "[]", "nope", #"{"status":5}"#] {
+            XCTAssertThrowsError(try PbxApiClient.OriginatedCallStatus.parse(Data(body.utf8)), body) {
+                XCTAssertEqual($0 as? OriginateError, .unknownStatus, body)
+            }
         }
     }
 
@@ -81,22 +88,37 @@ final class CallFromDeviceTests: XCTestCase {
         XCTAssertEqual(OriginateError.from(URLError(.timedOut)), .other)
     }
 
+    func testTheStatusErrorsHaveTheirOwnWords() {
+        let errors: [OriginateError] = [.unknownStatus, .statusRejected(statusCode: 404), .lostContact, .timedOut]
+        XCTAssertEqual(Set(errors.map(\.message)).count, errors.count)
+        XCTAssertNotEqual(OriginateError.statusRejected(statusCode: 401).message,
+                          OriginateError.statusRejected(statusCode: 404).message)
+    }
+
     // MARK: Model
 
     private final class FakeBackend: OriginateBackend {
         var deviceList: [UserDevice] = []
         var placeResult: Result<String, Error> = .success("c-1")
         var statuses: [PbxApiClient.OriginatedCallStatus.State] = []
+        var statusError: Error?
+        var deviceError: Error?
+        private(set) var deviceCalls = 0
         private(set) var placed: [(destination: String, deviceId: String)] = []
         private(set) var statusCalls = 0
 
-        func devices() async throws -> [UserDevice] { deviceList }
+        func devices() async throws -> [UserDevice] {
+            deviceCalls += 1
+            if let deviceError { throw deviceError }
+            return deviceList
+        }
         func placeCall(destination: String, deviceId: String) async throws -> String {
             placed.append((destination, deviceId))
             return try placeResult.get()
         }
         func status(callId: String) async throws -> PbxApiClient.OriginatedCallStatus {
             defer { statusCalls += 1 }
+            if let statusError { throw statusError }
             let state = statuses.isEmpty ? .pending : statuses[min(statusCalls, statuses.count - 1)]
             return PbxApiClient.OriginatedCallStatus(status: state, detail: nil)
         }
@@ -121,6 +143,65 @@ final class CallFromDeviceTests: XCTestCase {
         let model = model(backend)
         await model.loadDevices()
         XCTAssertEqual(model.devices.map(\.registrationId), ["a"])
+    }
+
+    func testWithoutAKnownOwnRegistrationNothingIsOffered() {
+        let all = [device("me"), device("a")]
+        XCTAssertTrue(OriginateModel.offered(all, ownRegistrationId: nil).isEmpty)
+    }
+
+    @MainActor
+    func testDevicesAreLoadedOncePerAccount() async {
+        let backend = FakeBackend()
+        backend.deviceList = [device("a")]
+        let model = model(backend)
+        await model.loadDevicesIfNeeded()
+        await model.loadDevicesIfNeeded()
+        XCTAssertEqual(backend.deviceCalls, 1)
+        await model.loadDevices()
+        XCTAssertEqual(backend.deviceCalls, 2)
+        model.reset()
+        await model.loadDevicesIfNeeded()
+        XCTAssertEqual(backend.deviceCalls, 3)
+    }
+
+    @MainActor
+    func testAFailedLoadClearsTheListAndIsTriedAgain() async {
+        let backend = FakeBackend()
+        backend.deviceList = [device("a")]
+        let model = model(backend)
+        await model.loadDevicesIfNeeded()
+        XCTAssertEqual(model.devices.count, 1)
+        backend.deviceError = PbxApiClient.ApiError.httpError(statusCode: 401, message: "")
+        await model.loadDevices()
+        XCTAssertTrue(model.devices.isEmpty)
+        backend.deviceError = nil
+        await model.loadDevicesIfNeeded()
+        XCTAssertEqual(model.devices.count, 1)
+    }
+
+    @MainActor
+    func testResetForgetsTheDevicesOfTheLastAccount() async {
+        let backend = FakeBackend()
+        backend.deviceList = [device("a")]
+        let model = model(backend)
+        await model.loadDevices()
+        model.reset()
+        XCTAssertTrue(model.devices.isEmpty)
+    }
+
+    @MainActor
+    func testTheMenuNeedsADeviceAndASafeNumber() async {
+        let backend = FakeBackend()
+        let model = model(backend)
+        XCTAssertFalse(model.offersMenu(for: "5551234"))
+        backend.deviceList = [device("a")]
+        await model.loadDevices()
+        XCTAssertTrue(model.offersMenu(for: "5551234"))
+        XCTAssertFalse(model.offersMenu(for: ""))
+        for number in ["911", "112", "sip:911@pbx.example.com"] {
+            XCTAssertFalse(model.offersMenu(for: number), number)
+        }
     }
 
     @MainActor
@@ -178,6 +259,42 @@ final class CallFromDeviceTests: XCTestCase {
         await model.call("5551234", from: device("desk"))
         await model.waitForFollow()
         XCTAssertEqual(model.progress, .failed(.timedOut))
+    }
+
+    @MainActor
+    func testARejectedStatusPollFailsAtOnce() async {
+        for code in [401, 403, 404] {
+            let backend = FakeBackend()
+            backend.statusError = PbxApiClient.ApiError.httpError(statusCode: code, message: "")
+            let model = model(backend)
+            await model.call("5551234", from: device("desk"))
+            await model.waitForFollow()
+            XCTAssertEqual(model.progress, .failed(.statusRejected(statusCode: code)), "code \(code)")
+            XCTAssertEqual(backend.statusCalls, 1)
+            XCTAssertFalse(model.isBusy)
+        }
+    }
+
+    @MainActor
+    func testAnUnknownStatusFailsAtOnce() async {
+        let backend = FakeBackend()
+        backend.statusError = OriginateError.unknownStatus
+        let model = model(backend)
+        await model.call("5551234", from: device("desk"))
+        await model.waitForFollow()
+        XCTAssertEqual(model.progress, .failed(.unknownStatus))
+        XCTAssertEqual(backend.statusCalls, 1)
+    }
+
+    @MainActor
+    func testAPollThatKeepsFailingGivesUpWithAMessage() async {
+        let backend = FakeBackend()
+        backend.statusError = URLError(.notConnectedToInternet)
+        let model = model(backend)
+        await model.call("5551234", from: device("desk"))
+        await model.waitForFollow()
+        XCTAssertEqual(model.progress, .failed(.lostContact))
+        XCTAssertEqual(backend.statusCalls, OriginateModel.maxPollFailures)
     }
 
     @MainActor

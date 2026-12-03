@@ -36,10 +36,20 @@ enum OriginateLabel {
 
 extension PbxApiClient {
     /// How a call placed from a device is going (`GET /tenants/{tid}/calls/{id}`).
-    struct OriginatedCallStatus: Decodable, Equatable {
-        enum State: String, Decodable { case pending, ringing, connected, failed, expired }
+    struct OriginatedCallStatus: Equatable {
+        enum State: String { case pending, ringing, connected, failed, expired }
         let status: State
         let detail: String?
+
+        /// The one place the status response is read. The field name (a
+        /// top-level `status`) awaits the PBX contract; a missing or unknown
+        /// value is `OriginateError.unknownStatus`, never a quiet default.
+        static func parse(_ data: Data) throws -> OriginatedCallStatus {
+            guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let raw = json["status"] as? String,
+                  let state = State(rawValue: raw) else { throw OriginateError.unknownStatus }
+            return OriginatedCallStatus(status: state, detail: json["detail"] as? String)
+        }
     }
 
     /// POST /api/v1/me/calls → 201 `{call_id}`.
@@ -68,7 +78,7 @@ extension PbxApiClient {
             path: "/api/v1/tenants/\(try pathSegment(tenantId))/calls/\(try pathSegment(callId))",
             token: jwt
         )
-        return try decode(OriginatedCallStatus.self, from: data)
+        return try OriginatedCallStatus.parse(data)
     }
 }
 
@@ -82,6 +92,12 @@ enum OriginateError: Error, Equatable {
     case failed
     case expired
     case timedOut
+    /// The status answer has no `status`, or one this app does not know.
+    case unknownStatus
+    /// The PBX refused to report on the call (401, 403 or 404).
+    case statusRejected(statusCode: Int)
+    /// The status could not be read, repeatedly.
+    case lostContact
     case other
 
     /// What the user is told, in their words.
@@ -107,9 +123,27 @@ enum OriginateError: Error, Equatable {
             return String(localized: "The device did not answer in time.")
         case .timedOut:
             return String(localized: "The call could not be placed in time.")
+        case .unknownStatus:
+            return String(localized: "The PBX gave an answer this app does not understand.")
+        case .statusRejected(statusCode: 401):
+            return String(localized: "Your session has ended. Sign in again to place calls from another device.")
+        case .statusRejected:
+            return String(localized: "The PBX can no longer tell how this call is going.")
+        case .lostContact:
+            return String(localized: "Lost contact with the PBX while placing the call.")
         case .api, .other:
             return String(localized: "The call could not be placed.")
         }
+    }
+
+    /// A failed status poll: 401, 403 and 404 are final.
+    static func fromStatusPoll(_ error: Error) -> OriginateError? {
+        if let known = error as? OriginateError { return known }
+        if case PbxApiClient.ApiError.httpError(let code, _) = error, [401, 403, 404].contains(code) {
+            return .statusRejected(statusCode: code)
+        }
+        if let session = error as? PbxSessionError, case .notSignedIn = session { return .notSignedIn }
+        return nil
     }
 
     static func from(_ error: Error) -> OriginateError {
@@ -173,6 +207,8 @@ final class OriginateModel: ObservableObject {
     static let pollInterval: TimeInterval = 2
     /// The PBX settles a call well within this; a longer wait is given up on.
     static let timeout: TimeInterval = 45
+    /// Failed polls in a row (network, server error) before giving up.
+    static let maxPollFailures = 3
 
     enum Progress: Equatable {
         case idle
@@ -224,14 +260,49 @@ final class OriginateModel: ObservableObject {
         self.sleeper = sleeper
     }
 
-    /// Devices to offer: `can_place_calls`, online, and not this phone.
+    /// Devices to offer: `can_place_calls`, online, and not this phone. This
+    /// phone is found by its registration id (the one the PBX has for this
+    /// app's device id, see `CallMoveModel.ownRegistration`). When that is
+    /// unknown nothing is offered, so the phone is never offered to itself.
     nonisolated static func offered(_ devices: [UserDevice], ownRegistrationId: String?) -> [UserDevice] {
-        devices.filter { $0.canPlaceCalls && $0.online && $0.registrationId != ownRegistrationId }
+        guard let ownRegistrationId else { return [] }
+        return devices.filter { $0.canPlaceCalls && $0.online && $0.registrationId != ownRegistrationId }
     }
 
+    /// Bumped by `reset()`: a load that began before it must not land after.
+    private var generation = 0
+    private var loaded = false
+
+    /// Once per session and account: the dialer calls this on every
+    /// appearance, only the first does any work.
+    func loadDevicesIfNeeded() async {
+        guard !loaded else { return }
+        await loadDevices()
+    }
+
+    /// Always asks (foreground, refresh). A failure clears the list.
     func loadDevices() async {
-        guard let all = try? await backend.devices() else { return }
-        devices = Self.offered(all, ownRegistrationId: await ownRegistrationId())
+        let started = generation
+        let list: [UserDevice]
+        do {
+            let all = try await backend.devices()
+            list = Self.offered(all, ownRegistrationId: await ownRegistrationId())
+        } catch {
+            guard started == generation else { return }
+            devices = []
+            loaded = false
+            return
+        }
+        guard started == generation else { return }
+        devices = list
+        loaded = true
+    }
+
+    /// The "Call from another device" menu: a device can place the call and
+    /// the number is not an emergency number.
+    func offersMenu(for number: String) -> Bool {
+        let trimmed = number.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && !devices.isEmpty && !EmergencyDialer.isEmergency(trimmed)
     }
 
     func dismiss() {
@@ -243,6 +314,8 @@ final class OriginateModel: ObservableObject {
         pollTask?.cancel()
         pollTask = nil
         devices = []
+        loaded = false
+        generation += 1
         progress = .idle
     }
 
@@ -271,9 +344,12 @@ final class OriginateModel: ObservableObject {
     /// Poll the call until the PBX settles it or the time is up.
     func follow(callId: String, device: String) async {
         var waited: TimeInterval = 0
+        var failures = 0
         while waited <= Self.timeout {
             if Task.isCancelled { return }
-            if let status = try? await backend.status(callId: callId) {
+            do {
+                let status = try await backend.status(callId: callId)
+                failures = 0
                 switch status.status {
                 case .pending: progress = .contacting(device: device)
                 case .ringing: progress = .ringing(device: device)
@@ -285,6 +361,17 @@ final class OriginateModel: ObservableObject {
                     return
                 case .expired:
                     progress = .failed(.expired)
+                    return
+                }
+            } catch {
+                if Task.isCancelled { return }
+                if let final = OriginateError.fromStatusPoll(error) {
+                    progress = .failed(final)
+                    return
+                }
+                failures += 1
+                if failures >= Self.maxPollFailures {
+                    progress = .failed(.lostContact)
                     return
                 }
             }

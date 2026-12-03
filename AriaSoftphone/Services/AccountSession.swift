@@ -37,6 +37,8 @@ final class AccountSession: ObservableObject {
         // replaces it: an account switch resets the engine regardless.
         account.gatewayUrl = AccountSettings.load().gatewayUrl
         account.save()
+        // Another account's devices are never offered to this one.
+        OriginateModel.shared.reset()
         // SIP password is a secret — store it in the Keychain, never UserDefaults.
         KeychainStore.set(credentials.password, forKey: KeychainStore.sipPasswordKey)
     }
@@ -168,6 +170,7 @@ final class AccountSession: ObservableObject {
         VoicemailService.shared.reset()
         MessagingService.shared.reset()
         CallMoveModel.shared.reset()
+        OriginateModel.shared.reset()
         HoldForMeModel.shared.reset()
         Proximity.shared.reset()
         hasSession = false
