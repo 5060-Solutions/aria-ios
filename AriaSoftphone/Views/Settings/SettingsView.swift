@@ -85,6 +85,7 @@ struct SettingsView: View {
                         CallingSection()
                         CallHandoffSection()
                         HoldForMeSection()
+                        CallerVerificationSection()
                         AudioRecordingSection()
                     }
 

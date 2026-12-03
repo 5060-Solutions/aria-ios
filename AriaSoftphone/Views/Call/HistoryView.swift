@@ -238,6 +238,7 @@ enum HistoryGrouping {
 
 struct CallHistoryRow: View {
     @ObservedObject private var defaultCountry = DefaultCountry.shared
+    @AppStorage(CallerVerificationSetting.key) private var showVerification = false
     let record: CallRecord
     let onCall: () -> Void
     let onInfo: () -> Void
@@ -274,13 +275,22 @@ struct CallHistoryRow: View {
         .accessibilityAction(named: Text("Details"), onInfo)
     }
 
+    private var verificationSuffix: String {
+        record.shownVerification(enabled: showVerification).map { " · \($0.label)" } ?? ""
+    }
+
     private var subtitle: Text {
-        Text("\(Image(systemName: record.directionSymbol)) \(record.summary)")
+        Text("\(Image(systemName: record.directionSymbol)) \(record.summary)\(verificationSuffix)")
             .foregroundStyle(record.isMissed ? AriaColor.error : AriaColor.onSurfaceVariant)
     }
 }
 
 extension CallRecord {
+    /// The verdict for the history lines, nil while the setting is off.
+    func shownVerification(enabled: Bool) -> CallerVerification.Badge? {
+        CallerVerificationSetting.badge(for: callerVerification, enabled: enabled)
+    }
+
     var directionSymbol: String {
         switch direction {
         case .inbound:
@@ -314,6 +324,7 @@ extension CallRecord {
 /// One call: who, when, how it went, and Call back.
 struct CallDetailView: View {
     @ObservedObject private var defaultCountry = DefaultCountry.shared
+    @AppStorage(CallerVerificationSetting.key) private var showVerification = false
     let record: CallRecord
     /// In the pane beside the list: centred in it, at a readable width.
     var centersContent = false
@@ -344,6 +355,11 @@ struct CallDetailView: View {
                 SectionCard(title: Text("Call")) {
                     SectionRow(title: Text("Date"), systemImage: "calendar") {
                         Text(record.startedAt, format: .dateTime.month().day().year().hour().minute())
+                    }
+                    if let badge = record.shownVerification(enabled: showVerification) {
+                        SectionRow(title: Text("Caller ID"), systemImage: badge.systemImage) {
+                            Text(badge.label).accessibilityIdentifier("history.detail.verification")
+                        }
                     }
                     SectionRow(title: Text("Type"), systemImage: record.directionSymbol) {
                         Text(record.direction == .inbound ? "Incoming" : "Outgoing")

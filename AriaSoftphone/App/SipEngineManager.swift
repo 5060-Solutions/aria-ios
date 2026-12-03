@@ -552,6 +552,26 @@ class SipEngineManager: ObservableObject {
         }
     }
 
+    /// What the gateway is told about this device. Every registration says it
+    /// can place a call the PBX asks for (`originate`), push-token and
+    /// alert-token refreshes included: the core resends the stored one.
+    static func registration(
+        platform: String = "ios",
+        pushToken: String,
+        alertToken: String?,
+        bundleId: String?,
+        sip: SipCredentials
+    ) -> DeviceRegistration {
+        DeviceRegistration(
+            platform: platform,
+            pushToken: pushToken,
+            bundleId: bundleId,
+            alertToken: alertToken.flatMap { $0.isEmpty ? nil : $0 },
+            originate: true,
+            sip: sip
+        )
+    }
+
     /// Register this device with the push gateway.
     func registerDevice(
         platform: String = "ios",
@@ -564,12 +584,8 @@ class SipEngineManager: ObservableObject {
             throw SipError.notConfigured
         }
 
-        let registration = DeviceRegistration(
-            platform: platform,
-            pushToken: pushToken,
-            bundleId: bundleId,
-            alertToken: alertToken.flatMap { $0.isEmpty ? nil : $0 },
-            sip: sip
+        let registration = Self.registration(
+            platform: platform, pushToken: pushToken, alertToken: alertToken, bundleId: bundleId, sip: sip
         )
 
         let response = try engine.registerDevice(registration: registration)
@@ -628,6 +644,15 @@ class SipEngineManager: ObservableObject {
         return try withAuthRetry {
             try engine.acceptIncomingCall(callToken: callToken, preferredCodecs: codecs)
         }
+    }
+
+    /// For a call accepted as an originate offer: the refer the gateway has
+    /// reported, nil while it has not. Errors as `OriginatePoller` reads them.
+    func fetchOriginateRefer(callToken: String) throws -> OriginateTarget? {
+        guard let engine = engine else {
+            throw SipError.notConfigured
+        }
+        return try engine.fetchOriginateRefer(callToken: callToken).map { OriginateTarget(id: $0.id, to: $0.to) }
     }
 
     /// Reject an incoming call.

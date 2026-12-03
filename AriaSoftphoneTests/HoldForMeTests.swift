@@ -90,7 +90,7 @@ final class HoldForMeTests: XCTestCase {
         manager.loadFixture(calls: [call])
         manager.offerReceived(CallOffer(
             callToken: "tok-hr-4", callerUri: "+18005550100", callerName: "Acme", sdpOffer: "",
-            moveId: nil, holdReturnId: "hw-2", holdReturnName: "Acme Bank"))
+            moveId: nil, holdReturnId: "hw-2", holdReturnName: "Acme Bank", originate: nil))
         let updated = manager.registry.call(callToken: "tok-hr-4")
         XCTAssertEqual(updated?.holdReturnId, "hw-2")
         XCTAssertEqual(updated?.holdReturnName, "Acme Bank")
@@ -273,7 +273,7 @@ final class HoldForMeServiceTests: XCTestCase {
         manager.loadFixture(calls: [call])
         manager.offerReceived(CallOffer(
             callToken: "tok-hr-5", callerUri: "+18005550100", callerName: nil, sdpOffer: "",
-            moveId: nil, holdReturnId: "hw-1", holdReturnName: nil))
+            moveId: nil, holdReturnId: "hw-1", holdReturnName: nil, originate: nil))
         XCTAssertEqual(manager.registry.call(callToken: "tok-hr-5")?.joinedAt, connected)
     }
 

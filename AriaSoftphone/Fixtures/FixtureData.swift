@@ -137,8 +137,8 @@ enum FixtureData {
                                       userAgent: nil, transport: "tls", online: true)
     static let devices: [UserDevice] = [
         ownDevice,
-        UserDevice(registrationId: "reg-fixture-desk", label: "Desk phone", userAgent: nil, transport: "udp", online: true),
-        UserDevice(registrationId: "reg-fixture-mac", label: "Aria on Mac", userAgent: nil, transport: "tls", online: true),
+        UserDevice(registrationId: "reg-fixture-desk", label: "Desk phone", userAgent: nil, transport: "udp", online: true, canPlaceCalls: true),
+        UserDevice(registrationId: "reg-fixture-mac", label: "Aria on Mac", userAgent: nil, transport: "tls", online: true, canPlaceCalls: true),
         UserDevice(registrationId: "reg-fixture-ipad", label: "Aria on iPad", userAgent: nil, transport: "tls", online: false),
     ]
 

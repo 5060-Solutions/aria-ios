@@ -41,6 +41,7 @@ extension CallRecord {
             outcome: outcome
         )
         serverId = call.id
+        callerVerification = call.callerVerification
     }
 
     /// `1001` from `sip:1001@pbx.example.com;user=phone`.
@@ -84,6 +85,9 @@ extension CallHistoryStore {
             let incoming = CallRecord(server: call, ownExtension: ownExtension)
             if let index = records.firstIndex(where: { $0.serverId == nil && $0.matches(server: incoming) }) {
                 records[index].serverId = call.id
+                if records[index].callerVerification == nil {
+                    records[index].callerVerification = incoming.callerVerification
+                }
             } else {
                 records.append(incoming)
             }

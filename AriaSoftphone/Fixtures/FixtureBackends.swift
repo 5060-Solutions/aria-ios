@@ -228,6 +228,14 @@ struct FixtureCallMoveBackend: CallMoveBackend {
     func eventStreamRequest() async throws -> URLRequest? { nil }
 }
 
+struct FixtureOriginateBackend: OriginateBackend {
+    func devices() async throws -> [UserDevice] { FixtureData.devices }
+    func placeCall(destination: String, deviceId: String) async throws -> String { "fx-call-1" }
+    func status(callId: String) async throws -> PbxApiClient.OriginatedCallStatus {
+        PbxApiClient.OriginatedCallStatus(status: .connected, detail: nil)
+    }
+}
+
 // MARK: - Voicemail
 
 /// In-memory mailbox. Audio is a generated silent WAV of the message's

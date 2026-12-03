@@ -30,6 +30,7 @@ struct CallView: View {
     /// The call Record was tapped for while the disclosure was unaccepted.
     @State private var disclosureFor: UUID?
     @State private var banner: BannerMessage?
+    @AppStorage(CallerVerificationSetting.key) private var showVerification = false
 
     var body: some View {
         // The call these controls were drawn for. Buttons act on it, not on
@@ -462,6 +463,11 @@ struct CallView: View {
                     .lineLimit(1)
             }
 
+            if let badge = CallerVerificationSetting.badge(for: shown?.callerVerification, enabled: showVerification) {
+                CallerVerificationLabel(badge: badge)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+
             statusLine(shown)
                 .padding(.top, Space.xxs)
 
@@ -497,6 +503,8 @@ struct CallView: View {
                 }
             case .held:
                 statusText(String(localized: "On hold"), systemImage: "pause.fill")
+            case .incoming where shown.originate != nil:
+                statusText(OriginateLabel.answerPrompt, systemImage: "antenna.radiowaves.left.and.right", ringing: true)
             case .incoming where shown.holdReturnId != nil:
                 holdReturnStatus(shown)
             case .incoming:
