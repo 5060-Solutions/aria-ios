@@ -10,6 +10,7 @@
 		00611F27FD58380C0E3A024A /* Figtree-Light.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 69917C126F3D6E94542ECD66 /* Figtree-Light.ttf */; };
 		0086502758384EC8F1F4AD56 /* Figtree-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C3091A422CF0D40BAA59CEF7 /* Figtree-Medium.ttf */; };
 		0127663218A1A20A219F5E02 /* MessagingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE49A12441ACA8CE02849B15 /* MessagingService.swift */; };
+		01D4D18C4982F78DCCEABEC8 /* SetUpFromPhoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D9954199EEA6120F1438166 /* SetUpFromPhoneView.swift */; };
 		027F149EF906A6786B363F6E /* LayoutUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6EA1356CEA0ACA9DCF3AB6A /* LayoutUITests.swift */; };
 		02B0E2997105BA1BE223C0EC /* CallHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE93BD0B6656A5839ECC05B /* CallHistoryStore.swift */; };
 		0329E06FC3B04D474AEFEF33 /* CallNotices.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F0FEA2A9CE6E1EF4AE0CF0 /* CallNotices.swift */; };
@@ -22,6 +23,7 @@
 		0C9BE60A9D316726D03763B0 /* DialPadMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D5964705C3AAA855E92E512 /* DialPadMetrics.swift */; };
 		0CA0A4884B34CEA3645CDD66 /* EmergencyDialer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08AADD51FE1DAE857DB3B47E /* EmergencyDialer.swift */; };
 		10330959239BC4F68D94F409 /* CallFromDeviceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CD66E99692388B0326EDD51 /* CallFromDeviceTests.swift */; };
+		10AE7158242159C9E4EBC4F2 /* AriaWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFA95005290EECC32919BB58 /* AriaWatchApp.swift */; };
 		1160D6BB87D8143993DE741C /* AriaKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7CB6864B7B5C736ED81D7878 /* AriaKit */; };
 		138578D6A337F430097E6B46 /* AriaUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCA500FB80B913001B930EA2 /* AriaUITestCase.swift */; };
 		13F7A2BA1EBF70A9A922CA55 /* Figtree-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 47F986B73A3EF9C08711F1FB /* Figtree-OFL.txt */; };
@@ -62,7 +64,9 @@
 		487A475359BFF7CA0F63E550 /* LaunchIntro.swift in Sources */ = {isa = PBXBuildFile; fileRef = D49CD4678BD604BEC6FC51C2 /* LaunchIntro.swift */; };
 		4A368D2D3BC2B690E5FCF48A /* ContactsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67AD6441F0C7F4FE54B6431 /* ContactsView.swift */; };
 		4B3DCE22F351CF0FACAE9B25 /* CallMove.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F9B60951C1CF0A502DD22D /* CallMove.swift */; };
+		4D1D96BEB1B9F59E5C950A56 /* AriaWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = FD992F0F3548FCB2137400B1 /* AriaWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4DFDC219DB5F921ED2081607 /* SetupLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CC7328235BDF3F5C90DAA7C /* SetupLink.swift */; };
+		4FD9C6CB4D480C2EB1C6C824 /* AriaKit in Frameworks */ = {isa = PBXBuildFile; productRef = 71EAA28907E03C15DF4FD6EA /* AriaKit */; };
 		504F1FC4BB89E649AD750240 /* AppLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EAFBD5A5DFDE3C74B025AEC /* AppLog.swift */; };
 		52A18BEC94142B24C45ADA99 /* Proximity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A6201649E44BED8F10220D5 /* Proximity.swift */; };
 		52EC2AB979BAC079955053DA /* Containers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5752021CA663F956C6D8E52 /* Containers.swift */; };
@@ -103,6 +107,7 @@
 		81FFEF637871A78E8FC5AFF3 /* FeatureFormStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6543A3ADEA1BFA74052AC847 /* FeatureFormStyles.swift */; };
 		827FA501CCA46B20EC446DE3 /* HoldWaitCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04399F8734445A5F073DBD44 /* HoldWaitCard.swift */; };
 		8333D2D36C5C000857E8E755 /* DialKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56151D77272EC8CB85003538 /* DialKey.swift */; };
+		89AC47816CEBBEBA57F3A6A2 /* WatchEmbeddingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2474C95899F2DA07716168F8 /* WatchEmbeddingTests.swift */; };
 		89B14486BF48BCF41F66E55D /* RecordingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C4D5B9CA8E2429DAB24FDEE /* RecordingsView.swift */; };
 		8B934F118D6BDB53A6DE1537 /* DialerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA65EE9BC777C87EE95AB48C /* DialerView.swift */; };
 		8BC3D666C26DF14A313243A1 /* FixtureModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E32FED50CF08223E364A6773 /* FixtureModeTests.swift */; };
@@ -129,6 +134,7 @@
 		A80C0208337A0E657FBFB9B9 /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0DF8B5FAAE3B38625A8814 /* LocalizationTests.swift */; };
 		A9D8FBD0AB58846F54E43F24 /* EncryptionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5939D6F213F32E4C1CB9A3F9 /* EncryptionPolicyTests.swift */; };
 		AD294B76D2C8420FF343DEB7 /* AudioBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0491015FDD77DD4568E4C0 /* AudioBridge.swift */; };
+		AE268F808CEB42F3C9091766 /* WatchStringsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5EA6EE2B51AB6C20DDC6300 /* WatchStringsTests.swift */; };
 		AF44B02E7060D711AB0874C1 /* AriaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E1FE0C211A74E327ECD496 /* AriaUITests.swift */; };
 		B51E4369CC8AFD0FCD02B34F /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE6F2AB4EF11A2FBD160349 /* AppLanguage.swift */; };
 		BA2EA2C67E6D04A09324DFBC /* AriaKit in Frameworks */ = {isa = PBXBuildFile; productRef = EE67D5C0CEF5BB0FF58D524D /* AriaKit */; };
@@ -162,7 +168,9 @@
 		E4FD4F5AC5A91C5C856E6F84 /* DeepLinkHandling.swift in Sources */ = {isa = PBXBuildFile; fileRef = CACF86647ED1812F92243E9E /* DeepLinkHandling.swift */; };
 		E5CCE7A8F714E61D4321F8AE /* HistoryContactsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93BFE1053CFB3959B1113A72 /* HistoryContactsTests.swift */; };
 		E8B63C7CA74C0374F1190497 /* AriaMobileCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 265BDE95990C3BC0D9B732D0 /* AriaMobileCore.xcframework */; };
+		E979B55791AFBAE47BFBC826 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 93912B35AB855345715854F3 /* Assets.xcassets */; };
 		EAE0B2670FFC393C7066FF2A /* Avatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D70BD257DEA8C77B7FCC1F88 /* Avatar.swift */; };
+		EAE62FBB9DC1827A216815F6 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0D19C697D631F832CAEA3C21 /* Localizable.xcstrings */; };
 		EB0DC0E6B79631E00D3825EE /* ConnectionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F417E48E79AC5552D6F060B /* ConnectionSheet.swift */; };
 		EC152C1FAEF4C9AECC323F94 /* LaunchIntroTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98BF94E5927B841D7D6A1A95 /* LaunchIntroTests.swift */; };
 		EE9FADDB11605BDADFAD4689 /* ActivityRefresher.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC3EF068B7199B2FE8D0C28B /* ActivityRefresher.swift */; };
@@ -184,12 +192,26 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		1DBE7169D9C16C7ED6CC8717 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B4A707710EEB2195642159DC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7128CB29178EA5EE38B2D38D;
+			remoteInfo = AriaWatch;
+		};
 		439987BD70172AACB8DC7904 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = B4A707710EEB2195642159DC /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 421F06353A13FE37BB11223E;
 			remoteInfo = AriaSoftphone;
+		};
+		47322336C9801ABDFD4A7BE4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B4A707710EEB2195642159DC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7128CB29178EA5EE38B2D38D;
+			remoteInfo = AriaWatch;
 		};
 		7AF71D14885080CA4533C969 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -219,6 +241,17 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		74EBA0491F0E3CCDAB005A0B /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				4D1D96BEB1B9F59E5C950A56 /* AriaWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -231,6 +264,7 @@
 		06321946CD2ECD5574978240 /* CallHistoryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallHistoryStoreTests.swift; sourceTree = "<group>"; };
 		08AADD51FE1DAE857DB3B47E /* EmergencyDialer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmergencyDialer.swift; sourceTree = "<group>"; };
 		0A6201649E44BED8F10220D5 /* Proximity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Proximity.swift; sourceTree = "<group>"; };
+		0D19C697D631F832CAEA3C21 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		122F5D32F405133DC375137B /* AtRest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtRest.swift; sourceTree = "<group>"; };
 		125317FA44A9C196C3BE928E /* CallManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallManager.swift; sourceTree = "<group>"; };
 		12806AA2B3C5D135F1023260 /* RedirectPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedirectPolicyTests.swift; sourceTree = "<group>"; };
@@ -244,6 +278,7 @@
 		216C23B5CF220D5FF02B4D4A /* FixtureEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureEvents.swift; sourceTree = "<group>"; };
 		21C31882E379A3720CD29FA0 /* BleProximityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleProximityTests.swift; sourceTree = "<group>"; };
 		244C9E498E95F1F3C1A7EC17 /* Figtree-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Figtree-Bold.ttf"; sourceTree = "<group>"; };
+		2474C95899F2DA07716168F8 /* WatchEmbeddingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchEmbeddingTests.swift; sourceTree = "<group>"; };
 		265BDE95990C3BC0D9B732D0 /* AriaMobileCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = AriaMobileCore.xcframework; sourceTree = "<group>"; };
 		2661676109903C5CE918ED67 /* PhoneFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneFormat.swift; sourceTree = "<group>"; };
 		2A8EE9B3D1D770D8075DC90B /* CodecSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodecSettingsView.swift; sourceTree = "<group>"; };
@@ -261,10 +296,12 @@
 		3C4D5B9CA8E2429DAB24FDEE /* RecordingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingsView.swift; sourceTree = "<group>"; };
 		3CC52B395D197201DC374821 /* SidebarShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarShell.swift; sourceTree = "<group>"; };
 		3D7291AEA5D658E98142CB15 /* HoldActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldActivityController.swift; sourceTree = "<group>"; };
+		3D9954199EEA6120F1438166 /* SetUpFromPhoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetUpFromPhoneView.swift; sourceTree = "<group>"; };
 		3DF0B42626C54A22D43CE332 /* EngineSetupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineSetupTests.swift; sourceTree = "<group>"; };
 		3FFE77B64955D99259D32A57 /* FixtureMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureMode.swift; sourceTree = "<group>"; };
 		4020AF8C411533A96DA54A99 /* aria_mobileFFI.modulemap */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.module-map"; path = aria_mobileFFI.modulemap; sourceTree = "<group>"; };
 		41424CCA1F3ECA5BBA0A80C2 /* ThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadView.swift; sourceTree = "<group>"; };
+		434A024B50095CC95B7F5789 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		4559786832E4AC511A2D5CA0 /* Figtree-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Figtree-SemiBold.ttf"; sourceTree = "<group>"; };
 		457D816EAA63A2636B9661BD /* Typography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Typography.swift; sourceTree = "<group>"; };
 		461C9F297FCCEA7348A009EA /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
@@ -272,6 +309,7 @@
 		47F986B73A3EF9C08711F1FB /* Figtree-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Figtree-OFL.txt"; sourceTree = "<group>"; };
 		48B632B22EA9CBA7C639DAA8 /* NetworkMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMonitorTests.swift; sourceTree = "<group>"; };
 		4917DEA5AB0F34BAE2D0B21B /* BleScanning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleScanning.swift; sourceTree = "<group>"; };
+		4B4BEEEA1CE9E502A7C19D02 /* AriaWatchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AriaWatchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4D5708DF1A3E6AC9E0008A59 /* EmergencyDialerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmergencyDialerTests.swift; sourceTree = "<group>"; };
 		4EE69EC6A23C8B126C1AC79B /* DiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsView.swift; sourceTree = "<group>"; };
 		52D600DB1B22F44048B170F3 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
@@ -312,6 +350,7 @@
 		850E9F3CBF3AD64722A79348 /* ConnectionDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionDetails.swift; sourceTree = "<group>"; };
 		8AB2C430FBD880BA7F2FEEE0 /* CallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallView.swift; sourceTree = "<group>"; };
 		917E1D921D1858B26B88E604 /* HoldForMeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldForMeViews.swift; sourceTree = "<group>"; };
+		93912B35AB855345715854F3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		93BFE1053CFB3959B1113A72 /* HistoryContactsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryContactsTests.swift; sourceTree = "<group>"; };
 		9413BD30F0D5C2BCEB76CECC /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		94967915FF9E08A8B38AD9A4 /* OriginateCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginateCall.swift; sourceTree = "<group>"; };
@@ -370,6 +409,7 @@
 		D2113F4B394A54ACB9986933 /* ServerCallHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerCallHistory.swift; sourceTree = "<group>"; };
 		D3725B4A968B21A006B806EF /* CallerNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallerNames.swift; sourceTree = "<group>"; };
 		D49CD4678BD604BEC6FC51C2 /* LaunchIntro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchIntro.swift; sourceTree = "<group>"; };
+		D5EA6EE2B51AB6C20DDC6300 /* WatchStringsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchStringsTests.swift; sourceTree = "<group>"; };
 		D67AD6441F0C7F4FE54B6431 /* ContactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsView.swift; sourceTree = "<group>"; };
 		D7030C627161C447AD515D15 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		D70BD257DEA8C77B7FCC1F88 /* Avatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Avatar.swift; sourceTree = "<group>"; };
@@ -383,6 +423,7 @@
 		DF0491015FDD77DD4568E4C0 /* AudioBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioBridge.swift; sourceTree = "<group>"; };
 		DF1D09026AEB6AD0B4D98388 /* GatewayTokenRenewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayTokenRenewer.swift; sourceTree = "<group>"; };
 		DF6D9BC40D03D86F5BE0E02B /* IncomingPushTriageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingPushTriageTests.swift; sourceTree = "<group>"; };
+		DFA95005290EECC32919BB58 /* AriaWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaWatchApp.swift; sourceTree = "<group>"; };
 		E22D855711EEB598AE8EC939 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		E32FED50CF08223E364A6773 /* FixtureModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureModeTests.swift; sourceTree = "<group>"; };
 		E5B1F13CA04BA56BB70F0849 /* CallScreenParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallScreenParts.swift; sourceTree = "<group>"; };
@@ -401,6 +442,7 @@
 		FB1E7E533BFCFD88C668FA86 /* CallStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallStateTests.swift; sourceTree = "<group>"; };
 		FC3EF068B7199B2FE8D0C28B /* ActivityRefresher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityRefresher.swift; sourceTree = "<group>"; };
 		FCBADA62E2FA3D21F5E028BD /* ProximityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProximityTests.swift; sourceTree = "<group>"; };
+		FD992F0F3548FCB2137400B1 /* AriaWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AriaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FE9BAB46772E8DA53C11AF76 /* VoicemailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicemailView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -412,6 +454,14 @@
 				E8B63C7CA74C0374F1190497 /* AriaMobileCore.xcframework in Frameworks */,
 				F14A5BA64EDC32FDCA25CA17 /* PhoneNumberKit in Frameworks */,
 				BA2EA2C67E6D04A09324DFBC /* AriaKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A65C9CDDF58B8AE1DBBF7F9E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4FD9C6CB4D480C2EB1C6C824 /* AriaKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -464,6 +514,8 @@
 				557297B649EDAE0B0C3B837E /* AriaSoftphone.app */,
 				7FCAF29FDDD3647DD5435D32 /* AriaSoftphoneTests.xctest */,
 				FA29C78C839E123AD5A938BC /* AriaSoftphoneUITests.xctest */,
+				FD992F0F3548FCB2137400B1 /* AriaWatch.app */,
+				4B4BEEEA1CE9E502A7C19D02 /* AriaWatchTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -577,6 +629,7 @@
 				64341918B4BEAC5FDF651D89 /* SystemDNSTests.swift */,
 				A767DC4DFC564AC998BCDB13 /* TransferTests.swift */,
 				328ED2C538886F86066176F6 /* VoicemailViewTests.swift */,
+				2474C95899F2DA07716168F8 /* WatchEmbeddingTests.swift */,
 			);
 			path = AriaSoftphoneTests;
 			sourceTree = "<group>";
@@ -590,6 +643,15 @@
 				80290E107FB9349B292144E7 /* AriaSoftphone-Bridging-Header.h */,
 			);
 			path = Bridge;
+			sourceTree = "<group>";
+		};
+		6604819861B622DB85575825 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				93912B35AB855345715854F3 /* Assets.xcassets */,
+				0D19C697D631F832CAEA3C21 /* Localizable.xcstrings */,
+			);
+			path = Resources;
 			sourceTree = "<group>";
 		};
 		66D3D2ED6367433B573EC723 /* Packages */ = {
@@ -668,6 +730,14 @@
 				CACF86647ED1812F92243E9E /* DeepLinkHandling.swift */,
 				3CC52B395D197201DC374821 /* SidebarShell.swift */,
 				EC0FCB1E55FF3ED5CFDA83D6 /* SipEngineManager.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		6E296BEC772241490E82C0D8 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				DFA95005290EECC32919BB58 /* AriaWatchApp.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -819,6 +889,14 @@
 			path = Views;
 			sourceTree = "<group>";
 		};
+		E1D005A63B13DB5B7307DF07 /* AriaWatchTests */ = {
+			isa = PBXGroup;
+			children = (
+				D5EA6EE2B51AB6C20DDC6300 /* WatchStringsTests.swift */,
+			);
+			path = AriaWatchTests;
+			sourceTree = "<group>";
+		};
 		E28A16E8B1013B69598EE289 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -829,6 +907,25 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		E63CDA0E168D23757F433024 /* AriaWatch */ = {
+			isa = PBXGroup;
+			children = (
+				434A024B50095CC95B7F5789 /* Info.plist */,
+				6E296BEC772241490E82C0D8 /* App */,
+				6604819861B622DB85575825 /* Resources */,
+				EABD3BD2086F2E24B9B33E68 /* Views */,
+			);
+			path = AriaWatch;
+			sourceTree = "<group>";
+		};
+		EABD3BD2086F2E24B9B33E68 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				3D9954199EEA6120F1438166 /* SetUpFromPhoneView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
 		EE50315A76A6DDA4D1F24E08 = {
 			isa = PBXGroup;
 			children = (
@@ -836,6 +933,8 @@
 				8B1EA6F586C49356A8BCB5E6 /* AriaSoftphone */,
 				4673075F20BDA2019463BC31 /* AriaSoftphoneTests */,
 				A464A428C332452F9EEFFE28 /* AriaSoftphoneUITests */,
+				E63CDA0E168D23757F433024 /* AriaWatch */,
+				E1D005A63B13DB5B7307DF07 /* AriaWatchTests */,
 				66D3D2ED6367433B573EC723 /* Packages */,
 				E28A16E8B1013B69598EE289 /* Frameworks */,
 				1E1162A619C283414BA43EFA /* Products */,
@@ -885,11 +984,13 @@
 				E4142859162505B6264041B9 /* Resources */,
 				338B487A252124C0AB9D1DE0 /* Frameworks */,
 				1B70CE77ED168431AC2C14E4 /* Embed Foundation Extensions */,
+				74EBA0491F0E3CCDAB005A0B /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				DD6C2A34E2BD3D9376A1B954 /* PBXTargetDependency */,
+				41E871CBD6857049A40B08A9 /* PBXTargetDependency */,
 			);
 			name = AriaSoftphone;
 			packageProductDependencies = (
@@ -898,6 +999,26 @@
 			);
 			productName = AriaSoftphone;
 			productReference = 557297B649EDAE0B0C3B837E /* AriaSoftphone.app */;
+			productType = "com.apple.product-type.application";
+		};
+		7128CB29178EA5EE38B2D38D /* AriaWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0BCA693412A3B8CA3DF5A6E4 /* Build configuration list for PBXNativeTarget "AriaWatch" */;
+			buildPhases = (
+				5B4381EC180689392C675DCC /* Sources */,
+				1821D499F6D7758B5B671C4E /* Resources */,
+				A65C9CDDF58B8AE1DBBF7F9E /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AriaWatch;
+			packageProductDependencies = (
+				71EAA28907E03C15DF4FD6EA /* AriaKit */,
+			);
+			productName = AriaWatch;
+			productReference = FD992F0F3548FCB2137400B1 /* AriaWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 		8E22D859F38D3AB8805BE3DA /* AriaHoldActivity */ = {
@@ -918,6 +1039,24 @@
 			productName = AriaHoldActivity;
 			productReference = 796CCCE8651508F6A67F3D7E /* AriaHoldActivity.appex */;
 			productType = "com.apple.product-type.app-extension";
+		};
+		999F4F564B56BDBD7DA5CCBA /* AriaWatchTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0F6C222691F0722BB9F000BF /* Build configuration list for PBXNativeTarget "AriaWatchTests" */;
+			buildPhases = (
+				3B9D5CA83C8C95F91302D7A5 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3A087EABF40370C166D7EA39 /* PBXTargetDependency */,
+			);
+			name = AriaWatchTests;
+			packageProductDependencies = (
+			);
+			productName = AriaWatchTests;
+			productReference = 4B4BEEEA1CE9E502A7C19D02 /* AriaWatchTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		9D2BC916D69ED1716929542A /* AriaSoftphoneUITests */ = {
 			isa = PBXNativeTarget;
@@ -947,6 +1086,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					421F06353A13FE37BB11223E = {
+						DevelopmentTeam = "";
+					};
+					7128CB29178EA5EE38B2D38D = {
 						DevelopmentTeam = "";
 					};
 					8E22D859F38D3AB8805BE3DA = {
@@ -980,6 +1122,8 @@
 			targets = (
 				421F06353A13FE37BB11223E /* AriaSoftphone */,
 				8E22D859F38D3AB8805BE3DA /* AriaHoldActivity */,
+				7128CB29178EA5EE38B2D38D /* AriaWatch */,
+				999F4F564B56BDBD7DA5CCBA /* AriaWatchTests */,
 				29D5A76DDAAB5DD8733DF979 /* AriaSoftphoneTests */,
 				9D2BC916D69ED1716929542A /* AriaSoftphoneUITests */,
 			);
@@ -987,6 +1131,15 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		1821D499F6D7758B5B671C4E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E979B55791AFBAE47BFBC826 /* Assets.xcassets in Resources */,
+				EAE62FBB9DC1827A216815F6 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		74F0F6FD358ADC3BBC140FE1 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1087,6 +1240,24 @@
 				6E3942295828F5AC2A25C253 /* SystemDNSTests.swift in Sources */,
 				2A5D9796A0DF921D4EE8A47D /* TransferTests.swift in Sources */,
 				BFC368D5F03C50A0B8318FAC /* VoicemailViewTests.swift in Sources */,
+				89AC47816CEBBEBA57F3A6A2 /* WatchEmbeddingTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3B9D5CA83C8C95F91302D7A5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AE268F808CEB42F3C9091766 /* WatchStringsTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B4381EC180689392C675DCC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				10AE7158242159C9E4EBC4F2 /* AriaWatchApp.swift in Sources */,
+				01D4D18C4982F78DCCEABEC8 /* SetUpFromPhoneView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1224,6 +1395,16 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		3A087EABF40370C166D7EA39 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7128CB29178EA5EE38B2D38D /* AriaWatch */;
+			targetProxy = 1DBE7169D9C16C7ED6CC8717 /* PBXContainerItemProxy */;
+		};
+		41E871CBD6857049A40B08A9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7128CB29178EA5EE38B2D38D /* AriaWatch */;
+			targetProxy = 47322336C9801ABDFD4A7BE4 /* PBXContainerItemProxy */;
+		};
 		77BBD8F3455AE17FE97BCA6D /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 421F06353A13FE37BB11223E /* AriaSoftphone */;
@@ -1300,10 +1481,10 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Debug;
 		};
@@ -1364,6 +1545,25 @@
 			};
 			name = Debug;
 		};
+		60341885E403B2E60BF4EF1E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AriaWatch/Info.plist;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
 		62B519B18FB35C2388D5F026 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1382,6 +1582,25 @@
 			};
 			name = Release;
 		};
+		668AB365D6209795ADF0E20C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AriaWatch/Info.plist;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
 		6F6D8BC62C25B31FF35368FE /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1397,6 +1616,26 @@
 				SWIFT_VERSION = 5.9;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AriaSoftphone.app/AriaSoftphone";
+			};
+			name = Release;
+		};
+		7DC57447030B9685026F918A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios.watchkitapp.tests;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AriaWatch.app/AriaWatch";
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Release;
 		};
@@ -1530,16 +1769,54 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Release;
+		};
+		FB4131519C015C1FDC44E7B0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.solutions5060.aria.ios.watchkitapp.tests;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AriaWatch.app/AriaWatch";
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		0BCA693412A3B8CA3DF5A6E4 /* Build configuration list for PBXNativeTarget "AriaWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				668AB365D6209795ADF0E20C /* Debug */,
+				60341885E403B2E60BF4EF1E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		0F6C222691F0722BB9F000BF /* Build configuration list for PBXNativeTarget "AriaWatchTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FB4131519C015C1FDC44E7B0 /* Debug */,
+				7DC57447030B9685026F918A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		5E3078EA1C9E69C8CDE8F0C5 /* Build configuration list for PBXNativeTarget "AriaSoftphoneUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -1606,6 +1883,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		71EAA28907E03C15DF4FD6EA /* AriaKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AriaKit;
+		};
 		7CB6864B7B5C736ED81D7878 /* AriaKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AriaKit;

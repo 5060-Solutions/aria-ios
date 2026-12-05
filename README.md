@@ -136,6 +136,36 @@ The app requires:
   Notifications capability and the `voip` background mode; every push is
   reported to CallKit)
 
+## Apple Watch
+
+`AriaWatch` is a watchOS 26 app embedded in the iPhone app (it lands at
+`Aria.app/Watch/AriaWatch.app`). It links `AriaKit` only: no engine, no
+CallKit, no push. For now it shows a "Set up Aria on your iPhone" screen.
+Its strings live in `AriaWatch/Resources/Localizable.xcstrings`; the watch
+tests check that every string has de, es and fr translations and uses
+American English.
+
+```bash
+xcodegen generate
+xcodebuild -project AriaSoftphone.xcodeproj -scheme AriaWatch \
+  -destination 'platform=watchOS Simulator,name=Aria Watch S11' \
+  -derivedDataPath build/dd build
+xcodebuild -project AriaSoftphone.xcodeproj -scheme AriaWatch \
+  -destination 'platform=watchOS Simulator,name=Aria Watch S11' \
+  -derivedDataPath build/dd test
+```
+
+Create the simulator once with `xcrun simctl create "Aria Watch S11"
+com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-11-46mm
+com.apple.CoreSimulator.SimRuntime.watchOS-27-2`.
+
+Before a signed build or TestFlight upload, Josh has to create in the Apple
+developer account: the App ID `com.solutions5060.aria.ios.watchkitapp`, the
+widget App ID `com.solutions5060.aria.ios.watchkitapp.widgets` and the App
+Group `group.com.solutions5060.aria.watch` (watch targets only). The PBX also
+has to accept the device platform `watchos`; until it does, watch registration
+answers 400, which is recorded and is not a pairing failure.
+
 ## Architecture
 
 ```
