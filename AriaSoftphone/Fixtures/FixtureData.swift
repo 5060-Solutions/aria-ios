@@ -110,6 +110,16 @@ enum FixtureData {
             call.holdReturnId = "fx-hold-1"
             call.holdReturnName = "Acme Bank"
             return [call]
+        case .moveTo where ProcessInfo.processInfo.arguments.contains("-FixtureBusyCallScreen"):
+            // Everything that can add a row above the timer: a long name, the
+            // caller verification label, the recording badge, a call on hold.
+            var held = connected(incomingCaller, id: "fx-call-0", since: now.addingTimeInterval(-412))
+            held.setHeld(true)
+            var talking = connected((name: "Maximilian Alexander Fitzgerald-Montgomery of Acme Industrial Supply",
+                                     uri: activeCaller.uri), id: "fx-call-1", since: now.addingTimeInterval(-207))
+            talking.callerVerification = CallerVerification(result: .passed, attest: .a)
+            talking.isRecording = true
+            return [held, talking]
         case .inCall, .inCallHoldForMe, .moveTo:
             return [connected(activeCaller, id: "fx-call-1", since: now.addingTimeInterval(-207))]
         case .inCallUnencrypted:

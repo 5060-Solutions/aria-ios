@@ -21,6 +21,11 @@ struct CallView: View {
     @State private var transferCall: ActiveCall?
     @State private var showAddCall = false
     @State private var showMoveTo = FixtureMode.shows(.moveTo)
+    /// Where the caller block (name, verification, timer, badges) ends and
+    /// where the screen ends, in the window's coordinates: Move to… as a
+    /// sheet takes only what lies between them, so it never covers the timer.
+    @State private var callerBottom: CGFloat = 0
+    @State private var screenBottom: CGFloat = 0
     /// The call the Hold for me sheet is for, fixed when it is tapped.
     @State private var holdForMeCall: ActiveCall?
     @ObservedObject private var holdForMe = HoldForMeModel.shared
@@ -67,6 +72,7 @@ struct CallView: View {
             }
         }
         .environment(\.colorScheme, .dark)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { screenBottom = $0 }
         .banner($banner)
         // A refused Hold for me leaves the call as it was; say why.
         .onChange(of: holdForMe.banner) { _, refusal in
@@ -431,8 +437,15 @@ struct CallView: View {
         // A popover from the overflow at regular width, so it stays clear of
         // the caller and the timer; a half-height sheet on an iPhone.
         .popover(isPresented: $showMoveTo, arrowEdge: .top) {
-            MoveToView()
+            MoveToView(sheetHeight: moveToSheetHeight)
         }
+    }
+
+    /// The height left under the caller block for the Move to… sheet, or nil
+    /// until both edges are measured.
+    private var moveToSheetHeight: CGFloat? {
+        guard callerBottom > 0, screenBottom > callerBottom else { return nil }
+        return screenBottom - callerBottom - Space.s
     }
 
     // MARK: Caller
@@ -476,6 +489,7 @@ struct CallView: View {
                     .transition(.scale.combined(with: .opacity))
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { callerBottom = $0 }
     }
 
     @ViewBuilder
