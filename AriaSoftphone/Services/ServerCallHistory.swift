@@ -18,27 +18,14 @@ extension CallRecord {
     /// The history entry for a PBX call record, from the point of view of
     /// `ownExtension`.
     init(server call: PbxApiClient.ServerCall, ownExtension: String) {
-        let fromUser = Self.userPart(call.fromNumber ?? call.fromUri)
-        let outbound: Bool
-        switch call.direction.lowercased() {
-        case "outbound": outbound = true
-        case "inbound": outbound = false
-        default:
-            // Internal: outbound when this extension placed it.
-            outbound = !ownExtension.isEmpty && fromUser == ownExtension
-        }
-        let remote = outbound
-            ? (call.toNumber.flatMap { $0.isEmpty ? nil : $0 } ?? Self.userPart(call.toUri))
-            : (call.fromNumber.flatMap { $0.isEmpty ? nil : $0 } ?? fromUser)
-        let name = outbound ? call.toName : call.fromName
-        let answered = call.disposition.lowercased() == "answered"
-        let outcome: CallOutcome = answered ? .answered : (outbound ? .failed : .missed)
+        let party = ServerCallParty(call: call, ownExtension: ownExtension)
+        let outcome: CallOutcome = party.answered ? .answered : (party.outbound ? .failed : .missed)
         self.init(
-            direction: outbound ? .outbound : .inbound,
-            remoteUri: remote,
-            remoteName: name.flatMap { $0.isEmpty ? nil : $0 },
+            direction: party.outbound ? .outbound : .inbound,
+            remoteUri: party.remote,
+            remoteName: party.name,
             startedAt: call.startedAt,
-            duration: answered ? TimeInterval(call.durationSecs) : 0,
+            duration: party.answered ? TimeInterval(call.durationSecs) : 0,
             outcome: outcome
         )
         serverId = call.id
@@ -46,17 +33,7 @@ extension CallRecord {
     }
 
     /// `1001` from `sip:1001@pbx.example.com;user=phone`.
-    static func userPart(_ uri: String) -> String {
-        var value = uri.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let colon = value.firstIndex(of: ":"),
-           ["sip", "sips", "tel"].contains(value[..<colon].lowercased()) {
-            value = String(value[value.index(after: colon)...])
-        }
-        if let cut = value.firstIndex(where: { $0 == "@" || $0 == ";" }) {
-            value = String(value[..<cut])
-        }
-        return value
-    }
+    static func userPart(_ uri: String) -> String { ServerCallParty.userPart(uri) }
 
     /// Whether two numbers are the same party: equal user parts, or the same
     /// last ten digits for phone numbers (`+15551234567` vs `5551234567`).

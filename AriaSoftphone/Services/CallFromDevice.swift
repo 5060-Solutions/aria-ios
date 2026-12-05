@@ -106,11 +106,11 @@ struct LiveOriginateBackend: OriginateBackend {
 final class OriginateModel: ObservableObject {
     static let shared = OriginateModel(backend: OriginateBackends.current)
     /// How often the call is asked about.
-    static let pollInterval: TimeInterval = 2
+    static let pollInterval = OriginatePolling.pollInterval
     /// The PBX settles a call well within this; a longer wait is given up on.
-    static let timeout: TimeInterval = 45
+    static let timeout = OriginatePolling.timeout
     /// Failed polls in a row (network, server error) before giving up.
-    static let maxPollFailures = 3
+    static let maxPollFailures = OriginatePolling.maxPollFailures
 
     enum Progress: Equatable {
         case idle
@@ -257,42 +257,23 @@ final class OriginateModel: ObservableObject {
 
     /// Poll the call until the PBX settles it or the time is up.
     func follow(callId: String, device: String) async {
-        var waited: TimeInterval = 0
-        var failures = 0
-        while waited <= Self.timeout {
-            if Task.isCancelled { return }
-            do {
-                let status = try await backend.status(callId: callId)
-                failures = 0
-                switch status.status {
-                case .pending: progress = .contacting(device: device)
-                case .ringing: progress = .ringing(device: device)
-                case .connected:
-                    progress = .connected(device: device)
-                    return
-                case .failed:
-                    progress = .failed(.failed(detail: status.detail))
-                    return
-                case .expired:
-                    progress = .failed(.expired)
-                    return
-                }
-            } catch {
-                if Task.isCancelled { return }
-                if let final = OriginateError.fromStatusPoll(error) {
-                    progress = .failed(final)
-                    return
-                }
-                failures += 1
-                if failures >= Self.maxPollFailures {
-                    progress = .failed(.lostContact)
-                    return
-                }
-            }
-            do { try await sleeper(Self.pollInterval) } catch { return }
-            waited += Self.pollInterval
+        let final = await OriginatePolling.follow(
+            status: { [backend] in try await backend.status(callId: callId) },
+            sleeper: sleeper,
+            onUpdate: { [weak self] update in self?.progress = Self.progress(update, device: device) }
+        )
+        // Canceled: leave `progress` as it is.
+        guard let final else { return }
+        progress = Self.progress(final, device: device)
+    }
+
+    private static func progress(_ update: OriginateProgress, device: String) -> Progress {
+        switch update {
+        case .pending: return .contacting(device: device)
+        case .ringing: return .ringing(device: device)
+        case .connected: return .connected(device: device)
+        case .failed(let error): return .failed(error)
         }
-        progress = .failed(.timedOut)
     }
 
     /// Wait for the poll to finish (tests).
