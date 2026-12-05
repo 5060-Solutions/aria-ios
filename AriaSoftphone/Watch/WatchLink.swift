@@ -1,0 +1,82 @@
+import Foundation
+import WatchConnectivity
+
+/// The phone's connection to the Aria watch app. `WCWatchLink` is the real
+/// one; tests use a fake.
+///
+/// Messages hold the SIP password: never log or print them. Log the kind at
+/// most.
+protocol WatchLink: AnyObject {
+    /// A paired Apple Watch with the Aria watch app installed.
+    var hasWatchApp: Bool { get }
+    /// userInfo from the watch, on the main actor.
+    var onMessage: (([String: Any]) -> Void)? { get set }
+    /// The watch was paired, unpaired, or the watch app installed or removed;
+    /// on the main actor.
+    var onStateChange: (() -> Void)? { get set }
+    func activate()
+    /// WCSession.transferUserInfo: queued, delivered when the watch app next runs.
+    func transfer(_ message: [String: Any])
+    /// WCSession.updateApplicationContext.
+    func updateState(_ context: [String: Any]) throws
+}
+
+/// `WatchLink` over the default `WCSession`.
+final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
+    var onMessage: (([String: Any]) -> Void)?
+    var onStateChange: (() -> Void)?
+
+    private var session: WCSession? {
+        WCSession.isSupported() ? WCSession.default : nil
+    }
+
+    var hasWatchApp: Bool {
+        guard let session, session.activationState == .activated else { return false }
+        return session.isPaired && session.isWatchAppInstalled
+    }
+
+    func activate() {
+        guard let session else { return }
+        session.delegate = self
+        session.activate()
+    }
+
+    func transfer(_ message: [String: Any]) {
+        session?.transferUserInfo(message)
+    }
+
+    func updateState(_ context: [String: Any]) throws {
+        guard let session else { return }
+        try session.updateApplicationContext(context)
+    }
+
+    // MARK: WCSessionDelegate (called on a background queue)
+
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
+                 error: Error?) {
+        notifyStateChange()
+    }
+
+    func sessionDidBecomeInactive(_ session: WCSession) {}
+
+    /// The user switched to another watch: activate again for the new one.
+    func sessionDidDeactivate(_ session: WCSession) {
+        session.activate()
+    }
+
+    func sessionWatchStateDidChange(_ session: WCSession) {
+        notifyStateChange()
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        DispatchQueue.main.async { [weak self] in
+            self?.onMessage?(userInfo)
+        }
+    }
+
+    private func notifyStateChange() {
+        DispatchQueue.main.async { [weak self] in
+            self?.onStateChange?()
+        }
+    }
+}

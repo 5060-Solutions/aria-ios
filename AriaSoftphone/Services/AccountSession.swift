@@ -148,6 +148,9 @@ final class AccountSession: ObservableObject {
         let deviceId = defaults.string(forKey: AccountSettings.Key.pbxDeviceId) ?? ""
         let apiUrl = defaults.string(forKey: AccountSettings.Key.apiUrl) ?? ""
 
+        // The watch first, with the values read before anything is cleared.
+        WatchPairingController.shared.signOut(jwt: jwt, apiUrl: apiUrl)
+
         // Unregister device from PBX in background
         if !jwt.isEmpty && !deviceId.isEmpty && !apiUrl.isEmpty {
             Task {

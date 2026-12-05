@@ -59,6 +59,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // Initialize the Rust runtime
         initRuntime()
 
+        // Apple Watch setup: WatchConnectivity, for the Settings switch and
+        // the watch's answers. Not in fixture mode (returned above).
+        MainActor.assumeIsolated { WatchPairingController.shared.activate() }
+
         // Rebuild the SIP engine from the stored account. Without this the
         // engine existed only after an interactive login, so a relaunched app
         // could neither place calls nor fetch an incoming call's offer.
