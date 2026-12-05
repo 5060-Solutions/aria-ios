@@ -38,6 +38,9 @@ struct NumberView: View {
     let recent: RecentCall
     var onCall: ((String) -> Void)?
     var onQuickCall: ((String) -> Void)?
+    /// Texts: a Message button shows when the number can be texted and an
+    /// inbox exists.
+    var messages: MessagesModel?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -54,6 +57,14 @@ struct NumberView: View {
             CallButton(enabled: recent.dialable != nil && onCall != nil,
                        onTap: { recent.dialable.map { onCall?($0) } },
                        onLongPress: { recent.dialable.map { onQuickCall?($0) } })
+            if let messages, let inbox = messages.defaultInbox, let to = MessageNumber.e164(recent.number) {
+                NavigationLink {
+                    ReplyView(model: messages, didId: inbox.didId, to: to)
+                } label: {
+                    Label("Message", systemImage: "message.fill")
+                        .frame(maxWidth: .infinity)
+                }
+            }
         }
         .navigationBarTitleDisplayMode(.inline)
     }

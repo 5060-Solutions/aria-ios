@@ -4,6 +4,7 @@ import SwiftUI
 struct RecentsView: View {
     let pbx: WatchPBX
     @State var model: RecentsModel
+    var messages: MessagesModel?
 
     var body: some View {
         Group {
@@ -22,7 +23,7 @@ struct RecentsView: View {
                 List(calls) { call in
                     NavigationLink {
                         TalkOnHost(pbx: pbx) { onCall, onQuickCall in
-                            NumberView(recent: call, onCall: onCall, onQuickCall: onQuickCall)
+                            NumberView(recent: call, onCall: onCall, onQuickCall: onQuickCall, messages: messages)
                         }
                     } label: {
                         RecentRow(call: call)

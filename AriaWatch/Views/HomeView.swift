@@ -5,11 +5,13 @@ struct HomeView: View {
     let state: WatchState
     let pbx: WatchPBX
     @State private var voicemail: VoicemailModel
+    @State private var messages: MessagesModel
 
     init(state: WatchState, pbx: WatchPBX) {
         self.state = state
         self.pbx = pbx
         _voicemail = State(initialValue: VoicemailModel(pbx: pbx))
+        _messages = State(initialValue: MessagesModel(pbx: pbx))
     }
 
     var body: some View {
@@ -25,9 +27,17 @@ struct HomeView: View {
                 NavigationLink {
                     RecentsView(pbx: pbx, model: RecentsModel(
                         pbx: pbx, ownExtension: state.store.account?.extensionNumber ?? "",
-                        seen: { UserDefaults.standard.set($0, forKey: "glance.recentsSeenAt") }))
+                        seen: { UserDefaults.standard.set($0, forKey: "glance.recentsSeenAt") }),
+                        messages: messages)
                 } label: {
                     Label("Recents", systemImage: "clock")
+                }
+                if !messages.inboxes.isEmpty {
+                    NavigationLink {
+                        MessagesView(model: messages)
+                    } label: {
+                        Label("Messages", systemImage: "message")
+                    }
                 }
                 NavigationLink {
                     VoicemailListView(pbx: pbx, model: voicemail)
@@ -52,7 +62,10 @@ struct HomeView: View {
                 }
             }
             .navigationTitle("Aria")
-            .task { await voicemail.refresh() }
+            .task {
+                await voicemail.refresh()
+                await messages.refresh()
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {

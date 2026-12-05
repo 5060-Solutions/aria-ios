@@ -89,6 +89,42 @@ final class FixtureWatchPBX: WatchPBX {
         return url
     }
 
+    func inboxes() async throws -> [PbxApiClient.MessagingInbox] {
+        [PbxApiClient.MessagingInbox(didId: "fx-did", number: "+13035550142", lastInboundAt: nil, enabled: true)]
+    }
+
+    func conversations(didId: String) async throws -> [PbxApiClient.MessagingConversation] {
+        let now = Date()
+        return [
+            PbxApiClient.MessagingConversation(
+                remoteNumber: "+13035550100", messageCount: 3, lastBody: "Are we still on for 3?",
+                lastDirection: "inbound", lastStatus: "received", lastAt: now.addingTimeInterval(-300),
+                lastHasMedia: false, optedOut: false),
+            PbxApiClient.MessagingConversation(
+                remoteNumber: "+13035550177", messageCount: 1, lastBody: "STOP", lastDirection: "inbound",
+                lastStatus: "received", lastAt: now.addingTimeInterval(-86_400), lastHasMedia: false,
+                optedOut: true),
+        ]
+    }
+
+    func thread(didId: String, number: String) async throws -> PbxApiClient.MessagingThread {
+        let now = Date()
+        func message(_ id: String, _ direction: String, _ body: String, minutesAgo: Double)
+            -> PbxApiClient.MessagingMessage {
+            PbxApiClient.MessagingMessage(
+                id: id, direction: direction, body: body,
+                status: direction == "inbound" ? "received" : "delivered",
+                createdAt: now.addingTimeInterval(-minutesAgo * 60), remoteNumber: number)
+        }
+        return PbxApiClient.MessagingThread(remoteNumber: number, optedOut: number == "+13035550177", messages: [
+            message("m3", "inbound", "Are we still on for 3?", minutesAgo: 5),
+            message("m2", "outbound", "Yes, Room B.", minutesAgo: 30),
+            message("m1", "inbound", "Morning! Can we meet today?", minutesAgo: 90),
+        ])
+    }
+
+    func send(didId: String, to: String, body: String, idempotencyKey: String) async throws {}
+
     func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall] {
         let now = Date()
         func call(_ id: String, _ direction: String, _ number: String, _ name: String?,

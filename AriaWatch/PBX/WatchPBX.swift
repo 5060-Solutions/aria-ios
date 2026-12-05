@@ -34,6 +34,14 @@ protocol WatchPBX: AnyObject {
                        enabled: Bool) async throws -> PbxApiClient.CallForward
     func updateForward(id: String, destination: String, ringTimeoutSecs: Int,
                        enabled: Bool) async throws -> PbxApiClient.CallForward
+
+    /// The inboxes (numbers that text) this extension may use; empty when it has none.
+    func inboxes() async throws -> [PbxApiClient.MessagingInbox]
+    func conversations(didId: String) async throws -> [PbxApiClient.MessagingConversation]
+    /// The last 20 messages with `number`, as the PBX sends them.
+    func thread(didId: String, number: String) async throws -> PbxApiClient.MessagingThread
+    /// A retry that reuses `idempotencyKey` does not send twice.
+    func send(didId: String, to: String, body: String, idempotencyKey: String) async throws
 }
 
 /// `WatchPBX` over the watch's own REST session.
@@ -150,6 +158,34 @@ final class LiveWatchPBX: WatchPBX {
         return try await session.authorized { jwt in
             try await api.updateForward(jwt: jwt, id: id, destination: destination,
                                         ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
+        }
+    }
+
+    func inboxes() async throws -> [PbxApiClient.MessagingInbox] {
+        guard let api = client(), let tenantId = store.tenantId else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in try await api.messagingInboxes(jwt: jwt, tenantId: tenantId) }
+    }
+
+    func conversations(didId: String) async throws -> [PbxApiClient.MessagingConversation] {
+        guard let api = client(), let tenantId = store.tenantId else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in
+            try await api.messagingConversations(jwt: jwt, tenantId: tenantId, didId: didId, limit: 50)
+        }
+    }
+
+    func thread(didId: String, number: String) async throws -> PbxApiClient.MessagingThread {
+        guard let api = client(), let tenantId = store.tenantId else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in
+            try await api.messagingThread(jwt: jwt, tenantId: tenantId, didId: didId, number: number,
+                                          limit: MessagesModel.threadLimit)
+        }
+    }
+
+    func send(didId: String, to: String, body: String, idempotencyKey: String) async throws {
+        guard let api = client(), let tenantId = store.tenantId else { throw PbxSessionError.notSignedIn }
+        _ = try await session.authorized { jwt in
+            try await api.sendMessage(jwt: jwt, tenantId: tenantId, didId: didId, to: to, body: body,
+                                      attachmentIds: [], idempotencyKey: idempotencyKey)
         }
     }
 

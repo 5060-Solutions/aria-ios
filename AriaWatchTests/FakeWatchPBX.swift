@@ -106,4 +106,32 @@ final class FakeWatchPBX: WatchPBX {
         return PbxApiClient.CallForward(id: id, forwardType: type, destination: destination,
                                         ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
     }
+
+    var inboxList: Result<[PbxApiClient.MessagingInbox], Error> = .success([])
+    /// Conversations by inbox id.
+    var conversationLists: [String: [PbxApiClient.MessagingConversation]] = [:]
+    var threadResult: Result<PbxApiClient.MessagingThread, Error> = .success(
+        PbxApiClient.MessagingThread(remoteNumber: "", optedOut: false, messages: []))
+    private(set) var threadAsks: [(didId: String, number: String)] = []
+    /// Answered in order; the last one repeats. Empty: every send succeeds.
+    var sendResults: [Result<Void, Error>] = []
+    private(set) var sent: [(didId: String, to: String, body: String, key: String)] = []
+
+    func inboxes() async throws -> [PbxApiClient.MessagingInbox] { try inboxList.get() }
+
+    func conversations(didId: String) async throws -> [PbxApiClient.MessagingConversation] {
+        conversationLists[didId] ?? []
+    }
+
+    func thread(didId: String, number: String) async throws -> PbxApiClient.MessagingThread {
+        threadAsks.append((didId, number))
+        return try threadResult.get()
+    }
+
+    func send(didId: String, to: String, body: String, idempotencyKey: String) async throws {
+        let index = sent.count
+        sent.append((didId, to, body, idempotencyKey))
+        guard !sendResults.isEmpty else { return }
+        try sendResults[min(index, sendResults.count - 1)].get()
+    }
 }
