@@ -39,6 +39,7 @@ final class VoicemailModel {
 
     /// Mark a message read: at once on screen, undone if the PBX refuses.
     func open(_ id: String) async {
+        error = nil
         guard let index = messages.firstIndex(where: { $0.id == id }), !messages[index].read else { return }
         messages[index].read = true
         do {

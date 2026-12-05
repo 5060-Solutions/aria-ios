@@ -277,7 +277,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Borrar"
+            "value": "Eliminar"
           }
         },
         "fr": {
@@ -1119,7 +1119,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supprimer ce message vocal ?"
+            "value": "Supprimer ce message vocal ?"
           }
         }
       }
@@ -1208,6 +1208,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Impossible de supprimer ce message vocal."
+          }
+        }
+      }
+    },
+    "Downloading": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird geladen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléchargement"
           }
         }
       }

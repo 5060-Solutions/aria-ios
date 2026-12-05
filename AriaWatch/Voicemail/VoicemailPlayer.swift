@@ -52,7 +52,7 @@ final class VoicemailPlayer: NSObject, VoicemailPlaying, AVAudioPlayerDelegate {
     }
 
     private func deactivate() {
-        try? AVAudioSession.sharedInstance().setActive(false)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {

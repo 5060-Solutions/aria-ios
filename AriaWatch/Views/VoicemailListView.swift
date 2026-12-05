@@ -42,7 +42,8 @@ private struct VoicemailRow: View {
             Circle()
                 .fill(message.read ? Color.clear : Color.accentColor)
                 .frame(width: 8, height: 8)
-                .accessibilityLabel(message.read ? Text("") : Text("Unread"))
+                .accessibilityHidden(message.read)
+                .accessibilityLabel(Text("Unread"))
             VStack(alignment: .leading, spacing: 0) {
                 Text(message.callerId.isEmpty ? String(localized: "Unknown") : message.callerId)
                     .fontWeight(message.read ? .regular : .bold)

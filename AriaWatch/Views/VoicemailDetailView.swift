@@ -10,10 +10,7 @@ struct VoicemailDetailView: View {
     var sessionEnded: @MainActor () -> Void = { WatchState.shared.reload() }
 
     @Environment(\.dismiss) private var dismiss
-    @State private var player = VoicemailPlayer()
-    @State private var audioURL: URL?
-    @State private var downloading = false
-    @State private var playbackFailed = false
+    @State private var playback: VoicemailPlayback?
     @State private var confirmingDelete = false
 
     private var message: PbxApiClient.VoicemailMessage? {
@@ -32,7 +29,7 @@ struct VoicemailDetailView: View {
                             Text("No transcript").foregroundStyle(.secondary)
                         }
                         playButton
-                        if playbackFailed {
+                        if playback?.failed == true {
                             Text("Couldn't play this voicemail.").font(.footnote).foregroundStyle(.red)
                         }
                         if let error = model.error {
@@ -57,17 +54,24 @@ struct VoicemailDetailView: View {
         .confirmationDialog("Delete this voicemail?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 Task {
-                    player.stop()
+                    // Also cancels a download that is still running.
+                    playback?.close()
                     if await model.delete(messageId) { dismiss() }
                 }
             }
         }
-        .task { await model.open(messageId) }
-        .onDisappear {
-            player.stop()
-            if let audioURL { try? FileManager.default.removeItem(at: audioURL) }
-            audioURL = nil
+        .task {
+            if playback == nil {
+                playback = VoicemailPlayback(
+                    player: VoicemailPlayer(),
+                    download: { [pbx, messageId] in try await pbx.downloadVoicemailAudio(id: messageId) },
+                    sessionEnded: sessionEnded)
+            }
+            await model.open(messageId)
         }
+        // Also fires when Talk on is pushed over this screen. Stopping the
+        // audio then is intended: a call is starting. Play downloads again.
+        .onDisappear { playback?.close() }
     }
 
     private func header(_ message: PbxApiClient.VoicemailMessage) -> some View {
@@ -82,37 +86,20 @@ struct VoicemailDetailView: View {
 
     @ViewBuilder
     private var playButton: some View {
-        if downloading {
-            ProgressView().frame(maxWidth: .infinity)
+        if playback?.downloading == true {
+            ProgressView()
+                .accessibilityLabel(Text("Downloading"))
+                .frame(maxWidth: .infinity)
         } else {
             Button {
-                Task { await togglePlayback() }
+                playback?.toggle()
             } label: {
-                if player.isPlaying {
+                if playback?.isPlaying == true {
                     Label("Pause", systemImage: "pause.fill")
                 } else {
                     Label("Play", systemImage: "play.fill")
                 }
             }
-        }
-    }
-
-    private func togglePlayback() async {
-        playbackFailed = false
-        if player.isPlaying {
-            player.pause()
-            return
-        }
-        do {
-            if audioURL == nil {
-                downloading = true
-                defer { downloading = false }
-                audioURL = try await pbx.downloadVoicemailAudio(id: messageId)
-            }
-            if let audioURL { try player.play(audioURL) }
-        } catch {
-            if case PbxSessionError.notSignedIn = error { sessionEnded() }
-            playbackFailed = true
         }
     }
 }

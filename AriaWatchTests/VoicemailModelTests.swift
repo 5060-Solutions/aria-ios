@@ -34,6 +34,16 @@ final class VoicemailModelTests: XCTestCase {
         XCTAssertEqual(pbx.markedRead, ["m1"], "an already read message is not marked again")
     }
 
+    func testOpeningAnotherMessageClearsAStaleError() async {
+        let (model, pbx) = await loaded([message("m1", at: 100), message("m2", at: 200)])
+        pbx.markReadResult = .failure(URLError(.notConnectedToInternet))
+        await model.open("m1")
+        XCTAssertNotNil(model.error)
+        pbx.markReadResult = .success(())
+        await model.open("m2")
+        XCTAssertNil(model.error)
+    }
+
     func testMarkReadFailureReverts() async {
         let (model, pbx) = await loaded([message("m1", at: 100)])
         pbx.markReadResult = .failure(URLError(.notConnectedToInternet))
