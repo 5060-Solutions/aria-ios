@@ -108,4 +108,46 @@ final class GlanceRefresherTests: XCTestCase {
         XCTAssertEqual(store.load().missedCalls, 0)
         XCTAssertEqual(store.recentsSeenAt, Date(timeIntervalSince1970: 200))
     }
+
+    private func loadedVoicemail(_ store: GlanceStore, _ pbx: FakeWatchPBX) async -> VoicemailModel {
+        pbx.voicemail = .success([message("a", read: false), message("b", read: false)])
+        let model = VoicemailModel(pbx: pbx, glance: store, sessionEnded: {})
+        await model.refresh()
+        return model
+    }
+
+    func testOpeningAMessageLowersTheGlance() async {
+        let store = makeStore()
+        let pbx = FakeWatchPBX()
+        let model = await loadedVoicemail(store, pbx)
+        XCTAssertEqual(store.load().unreadVoicemail, 2)
+        await model.open("a")
+        XCTAssertEqual(store.load().unreadVoicemail, 1)
+    }
+
+    func testAFailedMarkReadRestoresTheGlance() async {
+        let store = makeStore()
+        let pbx = FakeWatchPBX()
+        let model = await loadedVoicemail(store, pbx)
+        pbx.markReadResult = .failure(URLError(.notConnectedToInternet))
+        await model.open("a")
+        XCTAssertEqual(store.load().unreadVoicemail, 2)
+    }
+
+    func testDeletingAnUnreadMessageLowersTheGlance() async {
+        let store = makeStore()
+        let pbx = FakeWatchPBX()
+        let model = await loadedVoicemail(store, pbx)
+        _ = await model.delete("b")
+        XCTAssertEqual(store.load().unreadVoicemail, 1)
+    }
+
+    func testAFailedDeleteLeavesTheGlance() async {
+        let store = makeStore()
+        let pbx = FakeWatchPBX()
+        let model = await loadedVoicemail(store, pbx)
+        pbx.deleteResult = .failure(URLError(.timedOut))
+        _ = await model.delete("b")
+        XCTAssertEqual(store.load().unreadVoicemail, 2)
+    }
 }

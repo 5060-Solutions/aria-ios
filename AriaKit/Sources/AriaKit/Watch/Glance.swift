@@ -38,4 +38,19 @@ public enum GlanceText {
         if total == 0 { return "" }
         return total > 99 ? "99+" : String(total)
     }
+
+    /// What VoiceOver reads for the complication: "2 unread voicemails,
+    /// 1 missed call", leaving out a zero part. The caller supplies the
+    /// localized, plural-aware phrases, so this stays free of any catalog.
+    public static func accessibilitySummary(
+        _ glance: WatchGlance,
+        voicemail: (Int) -> String,
+        missed: (Int) -> String,
+        none: String
+    ) -> String {
+        var parts: [String] = []
+        if glance.unreadVoicemail > 0 { parts.append(voicemail(glance.unreadVoicemail)) }
+        if glance.missedCalls > 0 { parts.append(missed(glance.missedCalls)) }
+        return parts.isEmpty ? none : parts.joined(separator: ", ")
+    }
 }

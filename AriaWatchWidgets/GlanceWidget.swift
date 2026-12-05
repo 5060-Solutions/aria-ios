@@ -38,6 +38,8 @@ struct GlanceWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: GlanceProvider()) { entry in
             GlanceWidgetView(glance: entry.glance)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(GlanceWidgetView.spokenSummary(entry.glance))
                 .containerBackground(.clear, for: .widget)
         }
         .configurationDisplayName("Aria")
@@ -82,6 +84,15 @@ struct GlanceWidgetView: View {
                 }
             }
         }
+    }
+
+    /// "2 unread voicemails, 1 missed call" for VoiceOver, in the user's language.
+    static func spokenSummary(_ glance: WatchGlance) -> String {
+        GlanceText.accessibilitySummary(
+            glance,
+            voicemail: { String(localized: "\($0) unread voicemails") },
+            missed: { String(localized: "\($0) missed calls") },
+            none: String(localized: "No new voicemail or missed calls"))
     }
 
     /// "2 voicemail · 1 missed", leaving out a zero part; "No new calls" when

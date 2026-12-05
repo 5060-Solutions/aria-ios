@@ -29,4 +29,25 @@ final class GlanceTests: XCTestCase {
     func testAppGroupMatchesTheEntitlement() {
         XCTAssertEqual(WatchGlance.appGroup, "group.com.solutions5060.aria.watch")
     }
+
+    private func summary(_ voicemail: Int, _ missed: Int) -> String {
+        GlanceText.accessibilitySummary(
+            .init(unreadVoicemail: voicemail, missedCalls: missed, updatedAt: nil),
+            voicemail: { "\($0) unread voicemails" },
+            missed: { "\($0) missed calls" },
+            none: "nothing new")
+    }
+
+    func testSummaryNamesBothParts() {
+        XCTAssertEqual(summary(2, 1), "2 unread voicemails, 1 missed calls")
+    }
+
+    func testSummaryOmitsAZeroPart() {
+        XCTAssertEqual(summary(2, 0), "2 unread voicemails")
+        XCTAssertEqual(summary(0, 3), "3 missed calls")
+    }
+
+    func testSummaryWhenNothingIsNew() {
+        XCTAssertEqual(summary(0, 0), "nothing new")
+    }
 }

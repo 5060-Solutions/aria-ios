@@ -36,8 +36,7 @@ final class VoicemailModel {
                 messages = []
             }
             error = nil
-            let unread = unreadCount
-            glance?.update { $0.unreadVoicemail = unread; $0.updatedAt = Date() }
+            publishGlance()
         } catch {
             fail(error, String(localized: "Couldn't load. Tap to try again."))
         }
@@ -48,10 +47,12 @@ final class VoicemailModel {
         error = nil
         guard let index = messages.firstIndex(where: { $0.id == id }), !messages[index].read else { return }
         messages[index].read = true
+        publishGlance()
         do {
             try await pbx.markVoicemailRead(id: id)
         } catch {
             if let again = messages.firstIndex(where: { $0.id == id }) { messages[again].read = false }
+            publishGlance()
             fail(error, String(localized: "Couldn't mark it as read."))
         }
     }
@@ -61,11 +62,19 @@ final class VoicemailModel {
             try await pbx.deleteVoicemail(id: id)
             messages.removeAll { $0.id == id }
             error = nil
+            publishGlance()
             return true
         } catch {
             fail(error, String(localized: "Couldn't delete this voicemail."))
             return false
         }
+    }
+
+    /// Tells the complication the current unread count, so it never lags what
+    /// the screen shows.
+    private func publishGlance() {
+        let unread = unreadCount
+        glance?.update { $0.unreadVoicemail = unread; $0.updatedAt = Date() }
     }
 
     private func fail(_ cause: Error, _ message: String) {
