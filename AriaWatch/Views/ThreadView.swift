@@ -8,7 +8,7 @@ struct ThreadView: View {
     let number: String
 
     private var thread: PbxApiClient.MessagingThread? {
-        model.thread?.remoteNumber == number ? model.thread : nil
+        model.isThread(didId: didId, number: number) ? model.thread : nil
     }
 
     var body: some View {

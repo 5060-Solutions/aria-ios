@@ -16,6 +16,8 @@ final class MessagesModel {
     /// Every inbox's conversations, newest first.
     private(set) var rows: [Row] = []
     private(set) var thread: PbxApiClient.MessagingThread?
+    /// The inbox `thread` belongs to: two inboxes can text the same number.
+    private(set) var threadDidId: String?
     /// `thread`'s messages, oldest first, sorted once when it loads.
     private(set) var threadMessages: [PbxApiClient.MessagingMessage] = []
     private(set) var sending = false
@@ -86,15 +88,22 @@ final class MessagesModel {
         }
     }
 
-    /// The last messages with `number`.
+    /// Whether `thread` is the one between inbox `didId` and `number`.
+    func isThread(didId: String, number: String) -> Bool {
+        thread != nil && threadDidId == didId && thread?.remoteNumber == number
+    }
+
+    /// The last messages between inbox `didId` and `number`.
     func open(didId: String, number: String) async {
-        if thread?.remoteNumber != number {
+        if !isThread(didId: didId, number: number) {
             thread = nil
+            threadDidId = nil
             threadMessages = []
         }
         do {
             let loaded = try await pbx.thread(didId: didId, number: number)
             thread = loaded
+            threadDidId = didId
             threadMessages = loaded.messages.sorted { $0.createdAt < $1.createdAt }
             error = nil
         } catch {
@@ -110,14 +119,14 @@ final class MessagesModel {
     }
 
     private func loadThreadIfNeeded(didId: String, number: String) async {
-        if thread?.remoteNumber != number { await open(didId: didId, number: number) }
+        if !isThread(didId: didId, number: number) { await open(didId: didId, number: number) }
     }
 
     /// Send `body`. A failed send keeps its key: sending the same body to the
     /// same number again reuses it.
     func reply(didId: String, to: String, body: String) async -> Bool {
         await loadThreadIfNeeded(didId: didId, number: to)
-        let optedOut = thread?.remoteNumber == to && thread?.optedOut == true
+        let optedOut = isThread(didId: didId, number: to) && thread?.optedOut == true
         switch QuickReplies.problem(body: body, optedOut: optedOut) {
         case .empty: error = String(localized: "Write a message"); return false
         case .tooLong: error = String(localized: "Too long for a text"); return false
@@ -137,7 +146,7 @@ final class MessagesModel {
         do {
             try await pbx.send(didId: didId, to: to, body: body, idempotencyKey: attempt.key)
             pending = nil
-            if let thread, thread.remoteNumber == to { await open(didId: didId, number: to) }
+            if isThread(didId: didId, number: to) { await open(didId: didId, number: to) }
             return true
         } catch {
             if case PbxApiClient.ApiError.httpError = error { pending = nil }

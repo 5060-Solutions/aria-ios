@@ -11,7 +11,7 @@ struct ReplyView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
 
-    private var optedOut: Bool { model.thread?.remoteNumber == to && model.thread?.optedOut == true }
+    private var optedOut: Bool { model.isThread(didId: didId, number: to) && model.thread?.optedOut == true }
 
     private var problem: QuickReplies.Problem? {
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)

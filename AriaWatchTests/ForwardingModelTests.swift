@@ -95,6 +95,45 @@ final class ForwardingModelTests: XCTestCase {
         XCTAssertEqual(pbx.forwardCalls, [])
     }
 
+    /// A forwards failure after DND loads leaves the switches locked, so a
+    /// toggle can't create a second forward over an empty list (409).
+    func testForwardsFailureAfterDndLeavesTheSwitchesLocked() async {
+        let pbx = FakeWatchPBX()
+        pbx.dndState = .success(true)
+        pbx.forwardList = .failure(URLError(.timedOut))
+        let model = ForwardingModel(pbx: pbx, sessionEnded: {})
+        await model.refresh()
+        XCTAssertNil(model.dnd)
+        XCTAssertEqual(model.forwards.map(\.id), [])
+        XCTAssertNotNil(model.error)
+    }
+
+    func testReloadFailureKeepsTheLoadedState() async {
+        let (model, pbx) = await loaded(dnd: true, [forward("f1", .busy, "+13035550100")])
+        pbx.forwardList = .failure(URLError(.timedOut))
+        await model.refresh()
+        XCTAssertEqual(model.dnd, true)
+        XCTAssertEqual(model.forwards.map(\.id), ["f1"])
+        XCTAssertNotNil(model.error)
+    }
+
+    /// A forward to an emergency number set elsewhere is never switched on
+    /// from the watch.
+    func testReenablingAnEmergencyForwardIsRefused() async {
+        let (model, pbx) = await loaded([forward("f1", .unconditional, "9-1-1", enabled: false)])
+        let done = await model.setEnabled(.unconditional, true)
+        XCTAssertTrue(done)
+        XCTAssertEqual(model.error, "Calls can't be forwarded to emergency numbers.")
+        XCTAssertEqual(pbx.forwardCalls, [])
+        XCTAssertEqual(model.forwards.first?.enabled, false)
+    }
+
+    func testDisablingAnEmergencyForwardIsAllowed() async {
+        let (model, pbx) = await loaded([forward("f1", .unconditional, "911")])
+        _ = await model.setEnabled(.unconditional, false)
+        XCTAssertEqual(pbx.forwardCalls, [.update(id: "f1", destination: "911", ringTimeoutSecs: 20, enabled: false)])
+    }
+
     func testRefusedSignInEndsTheSession() async {
         let pbx = FakeWatchPBX()
         pbx.dndState = .failure(PbxSessionError.notSignedIn)

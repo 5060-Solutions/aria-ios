@@ -275,4 +275,25 @@ final class MessagesModelTests: XCTestCase {
         await model.open(didId: "0100", number: "+13035550001")
         XCTAssertEqual(model.threadMessages.map(\.id), ["old", "mid", "new"])
     }
+
+    /// Two inboxes texting the same number keep separate threads: the opt-out
+    /// of one inbox's thread is checked, not the other's.
+    func testThreadIsPerInboxAndNumber() async {
+        let pbx = FakeWatchPBX()
+        let model = model(pbx)
+        pbx.threadResult = .success(PbxApiClient.MessagingThread(remoteNumber: "+13035550001", optedOut: false,
+                                                                 messages: []))
+        await model.open(didId: "d1", number: "+13035550001")
+        XCTAssertTrue(model.isThread(didId: "d1", number: "+13035550001"))
+        XCTAssertFalse(model.isThread(didId: "d2", number: "+13035550001"))
+
+        pbx.threadResult = .success(PbxApiClient.MessagingThread(remoteNumber: "+13035550001", optedOut: true,
+                                                                 messages: []))
+        let sent = await model.reply(didId: "d2", to: "+13035550001", body: "Hi")
+        XCTAssertFalse(sent)
+        XCTAssertEqual(model.error, "This person opted out of texts")
+        XCTAssertEqual(pbx.sent.count, 0)
+        XCTAssertEqual(pbx.threadAsks.map(\.didId), ["d1", "d2"])
+        XCTAssertTrue(model.isThread(didId: "d2", number: "+13035550001"))
+    }
 }

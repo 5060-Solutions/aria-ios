@@ -27,9 +27,13 @@ final class ForwardingModel {
     }
 
     func refresh() async {
+        // Both load before either shows: a forwards failure after DND loads
+        // keeps `dnd` nil, so the switches stay locked over an empty list.
         do {
-            dnd = try await pbx.features().doNotDisturb
-            forwards = try await pbx.forwards()
+            let loadedDnd = try await pbx.features().doNotDisturb
+            let loadedForwards = try await pbx.forwards()
+            dnd = loadedDnd
+            forwards = loadedForwards
             error = nil
         } catch {
             fail(error, String(localized: "Couldn't load. Tap to try again."))
@@ -57,6 +61,12 @@ final class ForwardingModel {
         let existing = forward(type)
         if ForwardingRules.needsDestination(existing: existing, enabling: enabled) { return false }
         guard let existing else { return true }
+        // A forward set elsewhere to an emergency number is never switched on
+        // from the watch; switching it off is fine.
+        if enabled, ForwardingRules.destinationProblem(existing.destination) == .emergency {
+            error = Self.emergencyMessage
+            return true
+        }
         await save(type, destination: existing.destination, ringTimeoutSecs: existing.ringTimeoutSecs, enabled: enabled)
         return true
     }
@@ -70,7 +80,7 @@ final class ForwardingModel {
             error = String(localized: "Enter a number")
             return
         case .emergency:
-            error = String(localized: "Calls can't be forwarded to emergency numbers.")
+            error = Self.emergencyMessage
             return
         case nil:
             break
@@ -80,6 +90,10 @@ final class ForwardingModel {
         await save(type, destination: number,
                    ringTimeoutSecs: existing?.ringTimeoutSecs ?? ForwardingRules.defaultRingTimeoutSecs,
                    enabled: enabling || (existing?.enabled ?? true))
+    }
+
+    private static var emergencyMessage: String {
+        String(localized: "Calls can't be forwarded to emergency numbers.")
     }
 
     private func save(_ type: PbxApiClient.ForwardType, destination: String, ringTimeoutSecs: Int,
