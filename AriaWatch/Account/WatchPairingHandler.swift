@@ -35,7 +35,9 @@ struct WatchPairingHandler {
             send(WatchPairResult(generation: generation, deviceId: nil, error: .rejected))
             return
         }
-        if WatchPairingRules.needsWipeBefore(payload, held: store.account) {
+        // A refused re-login removes the password but leaves the ids, glance
+        // and files: the stored identity still says whose they are.
+        if WatchPairingRules.needsWipeBefore(payload, held: store.heldIdentity) {
             store.wipe()
             await accountChanged()
         }

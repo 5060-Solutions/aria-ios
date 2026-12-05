@@ -81,6 +81,33 @@ final class WatchPairingHandlerTests: XCTestCase {
         XCTAssertEqual(lastResult, WatchPairResult(generation: 30, deviceId: "d2", error: nil))
     }
 
+    /// A refused re-login removes the password; the old ids and choices stay.
+    /// A pair for another account must still wipe them.
+    func testPairForAnotherAccountWipesLeftoversAfterARefusedRelogin() async throws {
+        let (store, defaults) = makeTestStore()
+        self.store = store
+        store.save(testPayload(generation: 20, extensionNumber: "101"))
+        store.jwt = "jwt-old"
+        store.pbxDeviceId = "d-old"
+        store.extensionId = "ext-old"
+        store.tenantId = "tenant-old"
+        store.heldGeneration = 20
+        defaults.set("last-choice", forKey: UserDefaultsLastChoiceStore.key)
+        KeychainStore.remove(KeychainStore.sipPasswordKey)
+        XCTAssertNil(store.account)
+
+        var leftoversAtSignIn: [String?] = []
+        let handler = handler(.signedIn(deviceId: "d2")) { [unowned self] in
+            leftoversAtSignIn = [store.pbxDeviceId, store.extensionId, store.tenantId,
+                                 defaults.string(forKey: UserDefaultsLastChoiceStore.key)]
+        }
+        await handler.handlePair(try testPayload(generation: 30, extensionNumber: "102").message())
+        XCTAssertEqual(leftoversAtSignIn.count, 4)
+        XCTAssertTrue(leftoversAtSignIn.allSatisfy { $0 == nil }, "\(leftoversAtSignIn)")
+        XCTAssertEqual(accountChanges, 1)
+        XCTAssertEqual(store.account?.extensionNumber, "102")
+    }
+
     func testSignInRefusedRepliesAndWipes() async throws {
         store.lastUnpairedGeneration = 5
         await handler(.needsPairing).handlePair(try testPayload(generation: 20).message())

@@ -58,9 +58,20 @@ final class WatchAccountStore {
 
     /// Nil without a stored password.
     var account: WatchAccountPayload? {
+        guard let password = KeychainStore.get(KeychainStore.sipPasswordKey), !password.isEmpty else { return nil }
+        return storedAccount(password: password)
+    }
+
+    /// The stored account with an empty password: who the watch last held,
+    /// even after a refused re-login removed the password. Only for telling
+    /// accounts apart.
+    var heldIdentity: WatchAccountPayload? {
+        storedAccount(password: "")
+    }
+
+    private func storedAccount(password: String) -> WatchAccountPayload? {
         guard let data = defaults.data(forKey: Key.account),
-              let stored = try? JSONDecoder().decode(StoredAccount.self, from: data),
-              let password = KeychainStore.get(KeychainStore.sipPasswordKey), !password.isEmpty
+              let stored = try? JSONDecoder().decode(StoredAccount.self, from: data)
         else { return nil }
         return WatchAccountPayload(
             version: stored.version, generation: stored.generation, apiUrl: stored.apiUrl,
