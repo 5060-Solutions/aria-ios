@@ -247,4 +247,67 @@ final class ChatModelTests: XCTestCase {
         XCTAssertNil(model.peer)
         XCTAssertTrue(pbx.chatMarkedRead.isEmpty)
     }
+
+    private func threeUnread(_ pbx: FakeWatchPBX) {
+        pbx.chatList = .success([conversation("p1", minutesAgo: 1, unread: 3)])
+        pbx.chatThread = .success([message("m3", from: "p1", to: "me", minutesAgo: 1, read: false),
+                                   message("m2", from: "p1", to: "me", minutesAgo: 2, read: false),
+                                   message("m1", from: "p1", to: "me", minutesAgo: 3, read: false)])
+    }
+
+    /// A signed-out session ends the mark-read loop at once: one PATCH, one
+    /// session end, and the model wiped.
+    func testNotSignedInWhileMarkingReadStopsTheLoop() async {
+        let pbx = FakeWatchPBX()
+        threeUnread(pbx)
+        var ended = 0
+        let model = model(pbx, ended: { ended += 1 })
+        await model.refresh()
+        pbx.chatReadError = PbxSessionError.notSignedIn
+        await model.open(model.conversations[0])
+        XCTAssertEqual(pbx.chatMarkedRead.count, 1)
+        XCTAssertEqual(ended, 1)
+        XCTAssertTrue(model.conversations.isEmpty)
+        XCTAssertNil(model.peer)
+    }
+
+    /// The thread's screen going away (its task canceled) stops the loop; the
+    /// count shows what the PBX did not confirm.
+    func testCanceledOpenStopsMarkingRead() async {
+        let pbx = FakeWatchPBX()
+        threeUnread(pbx)
+        let model = model(pbx)
+        await model.refresh()
+        pbx.onChatRead = { withUnsafeCurrentTask { $0?.cancel() } }
+        let conversation = model.conversations[0]
+        let opening = Task { await model.open(conversation) }
+        await opening.value
+        XCTAssertEqual(pbx.chatMarkedRead.count, 1)
+        XCTAssertEqual(model.conversations[0].unreadCount, 2)
+    }
+
+    /// Dictation adds a trailing newline: the body is trimmed before it is sent.
+    func testReplyIsTrimmed() async {
+        let pbx = FakeWatchPBX()
+        pbx.chatList = .success([conversation("p1", minutesAgo: 1)])
+        let model = model(pbx)
+        await model.refresh()
+        await model.open(model.conversations[0])
+        let ok = await model.reply("  On my way\n")
+        XCTAssertTrue(ok)
+        XCTAssertEqual(pbx.chatSent.map(\.body), ["On my way"])
+        XCTAssertEqual(model.conversations.first?.lastMessagePreview, "On my way")
+    }
+
+    func testBlankReplyIsEmpty() async {
+        let pbx = FakeWatchPBX()
+        pbx.chatList = .success([conversation("p1", minutesAgo: 1)])
+        let model = model(pbx)
+        await model.refresh()
+        await model.open(model.conversations[0])
+        let ok = await model.reply(" \n\t ")
+        XCTAssertFalse(ok)
+        XCTAssertEqual(model.error, "Write a message")
+        XCTAssertTrue(pbx.chatSent.isEmpty)
+    }
 }

@@ -183,8 +183,15 @@ final class FakeWatchPBX: WatchPBX {
                                         createdAt: Date(timeIntervalSince1970: 1_800_000_900))
     }
 
+    /// Thrown by every `markChatRead`, when set.
+    var chatReadError: Error?
+    /// Runs as `markChatRead` is asked, before it answers.
+    var onChatRead: (() -> Void)?
+
     func markChatRead(id: String) async throws {
         chatMarkedRead.append(id)
+        onChatRead?()
+        if let chatReadError { throw chatReadError }
         if chatReadFailures.contains(id) { throw URLError(.timedOut) }
     }
 }

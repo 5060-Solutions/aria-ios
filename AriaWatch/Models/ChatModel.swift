@@ -5,9 +5,10 @@ import Observation
 /// Internal chat on the watch: the conversation list, one open thread and
 /// short replies. Loaded when a screen shows, never polled.
 ///
-/// Like every model it belongs to one account: the home screen is rebuilt
-/// when the account changes, and `wipe()` also drops an answer still on its
-/// way from the old one.
+/// Like every model it belongs to one account: the home screen, and this
+/// model with it, is rebuilt when the account changes. `wipe()` runs when the
+/// PBX says the session has ended: it forgets everything and drops any answer
+/// still on its way, which also stops a mark-read loop.
 @MainActor @Observable
 final class ChatModel {
     /// Conversations, newest first.
@@ -44,7 +45,7 @@ final class ChatModel {
         return conversation.extensionNumber.isEmpty ? String(localized: "Unknown") : conversation.extensionNumber
     }
 
-    /// Forget everything: sign-out, unpair, or another account.
+    /// Forget everything, and drop answers asked for before: the session ended.
     func wipe() {
         epoch += 1
         conversations = []
@@ -104,11 +105,18 @@ final class ChatModel {
         setUnread(0, of: conversation.peerId)
         var confirmed = 0
         for message in unread {
+            // The thread's screen went away: stop, and show what is unconfirmed.
+            if Task.isCancelled { break }
             do {
                 try await pbx.markChatRead(id: message.id)
                 confirmed += 1
+            } catch PbxSessionError.notSignedIn {
+                guard asked == epoch else { return }
+                wipe()
+                sessionEnded()
+                return
             } catch {
-                if case PbxSessionError.notSignedIn = error { sessionEnded() }
+                // Best-effort: the count goes back up by the ones not confirmed.
             }
             guard asked == epoch else { return }
         }
@@ -117,10 +125,11 @@ final class ChatModel {
         }
     }
 
-    /// Send `body` to the open thread's peer. Chat has no segments: the limit
-    /// is a number of characters.
-    func reply(_ body: String) async -> Bool {
-        guard let peer else { return false }
+    /// Send `body`, trimmed, to the open thread's peer. Chat has no segments:
+    /// the limit is a number of characters. A blank body is empty.
+    func reply(_ text: String) async -> Bool {
+        guard let peer, !sending else { return false }
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch QuickReplies.chatProblem(body: body) {
         case .empty: error = String(localized: "Write a message"); return false
         case .tooLong: error = String(localized: "Too long for a chat message"); return false
