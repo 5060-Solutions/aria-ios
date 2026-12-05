@@ -15,28 +15,28 @@ import Security
 /// This is the single secure store for the app — all credential paths (setup,
 /// settings, outgoing/incoming call) read secrets from here rather than
 /// `UserDefaults`.
-enum KeychainStore {
+public enum KeychainStore {
     /// Fixed service name namespacing all items owned by this helper.
     private static let service = "com.solutions5060.aria.keychain"
 
     // MARK: - Well-known keys
 
     /// SIP account password used to authenticate the extension to the registrar.
-    static let sipPasswordKey = "sipPassword"
+    public static let sipPasswordKey = "sipPassword"
 
     /// Bearer JWT returned by `POST /api/v1/auth/extension-login`.
-    static let jwtKey = "jwt"
+    public static let jwtKey = "jwt"
 
     /// Push-gateway credential returned by `POST /api/v1/devices/register`.
-    static let gatewayTokenKey = "gatewayToken"
+    public static let gatewayTokenKey = "gatewayToken"
 
     /// The most recent VoIP push token, so a cold launch can register with
     /// the gateway before PushKit redelivers it.
-    static let pushTokenKey = "voipPushToken"
+    public static let pushTokenKey = "voipPushToken"
 
     /// The regular APNs device token (hex) for text-message alerts: not the
     /// PushKit token above. Sent to the gateway as `alert_token`.
-    static let alertTokenKey = "apnsAlertToken"
+    public static let alertTokenKey = "apnsAlertToken"
 
     /// Items read while handling a push, possibly before the user unlocks.
     private static let backgroundReadableKeys: Set<String> = [
@@ -56,7 +56,7 @@ enum KeychainStore {
     /// Store (or overwrite) a string value for the given key.
     /// Passing an empty string removes the item, keeping the store tidy.
     @discardableResult
-    static func set(_ value: String, forKey key: String) -> Bool {
+    public static func set(_ value: String, forKey key: String) -> Bool {
         guard !value.isEmpty else {
             return remove(key)
         }
@@ -95,7 +95,7 @@ enum KeychainStore {
     /// Read the string value for the given key, or `nil` if absent.
     /// The outcome of a read, telling "not there" apart from "there but
     /// unreadable right now".
-    enum ReadResult: Equatable {
+    public enum ReadResult: Equatable {
         case value(String)
         case notFound
         /// The item exists but cannot be read yet — typically
@@ -104,7 +104,7 @@ enum KeychainStore {
         /// treat the account as gone.
         case unavailable(OSStatus)
 
-        var value: String? {
+        public var value: String? {
             if case .value(let value) = self { return value }
             return nil
         }
@@ -112,11 +112,11 @@ enum KeychainStore {
 
     /// Read the string value for the given key, or `nil` if absent or
     /// unreadable. Use `read(_:)` where the difference matters.
-    static func get(_ key: String) -> String? {
+    public static func get(_ key: String) -> String? {
         read(key).value
     }
 
-    static func read(_ key: String) -> ReadResult {
+    public static func read(_ key: String) -> ReadResult {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -143,7 +143,7 @@ enum KeychainStore {
 
     /// Remove the item for the given key. Succeeds if the item is already absent.
     @discardableResult
-    static func remove(_ key: String) -> Bool {
+    public static func remove(_ key: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -156,12 +156,12 @@ enum KeychainStore {
     // MARK: - One-time migration off UserDefaults
 
     /// UserDefaults key previously used to persist the SIP password in cleartext.
-    static let legacySipPasswordDefaultsKey = "sipPassword_temp"
+    public static let legacySipPasswordDefaultsKey = "sipPassword_temp"
 
     /// Migrate any secrets left in `UserDefaults` by older builds into the
     /// Keychain, then scrub them from `UserDefaults`. Safe to call on every
     /// launch — it is a no-op once migration has completed.
-    static func migrateLegacyDefaultsIfNeeded() {
+    public static func migrateLegacyDefaultsIfNeeded() {
         migrateLegacyDefaults(
             defaults: .standard,
             read: { read($0) },
@@ -176,7 +176,7 @@ enum KeychainStore {
     /// already there. On a locked first launch the Keychain can be neither
     /// read nor written, and scrubbing then deleted the only copy of the
     /// password. Now the migration just runs again on a later launch.
-    static func migrateLegacyDefaults(
+    public static func migrateLegacyDefaults(
         defaults: UserDefaults,
         read: (String) -> ReadResult,
         write: (String, String) -> Bool

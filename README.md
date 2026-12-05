@@ -136,6 +136,50 @@ The app requires:
   Notifications capability and the `voip` background mode; every push is
   reported to CallKit)
 
+## Apple Watch
+
+`AriaWatch` is a watchOS 26 app embedded in the iPhone app (it lands at
+`Aria.app/Watch/AriaWatch.app`). It links `AriaKit` only: no engine, no
+CallKit, no push. Paired from the iPhone's Settings, it shows voicemail, recent
+calls, texts, internal chat and forwarding, and places calls on another of
+your devices.
+Its strings live in `AriaWatch/Resources/Localizable.xcstrings`; the watch
+tests check that every string has de, es and fr translations and uses
+American English.
+
+```bash
+xcodegen generate
+xcodebuild -project AriaSoftphone.xcodeproj -scheme AriaWatch \
+  -destination 'platform=watchOS Simulator,name=Aria Watch S11' \
+  -derivedDataPath build/dd build
+xcodebuild -project AriaSoftphone.xcodeproj -scheme AriaWatch \
+  -destination 'platform=watchOS Simulator,name=Aria Watch S11' \
+  -derivedDataPath build/dd test
+```
+
+Create the simulator once with `xcrun simctl create "Aria Watch S11"
+com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-11-46mm
+com.apple.CoreSimulator.SimRuntime.watchOS-27-2`.
+
+Before a signed build or TestFlight upload, Josh has to create in the Apple
+developer account: the App ID `com.solutions5060.aria.ios.watchkitapp`, the
+widget App ID `com.solutions5060.aria.ios.watchkitapp.widgets` and the App
+Group `group.com.solutions5060.aria.watch` (watch targets only), and the App
+Store profiles `scripts/testflight-release.sh` exports the watch app and
+widget with: "Aria iOS Watch App Store" and "Aria iOS Watch Widgets App Store"
+(override with `ARIA_WATCH_PROFILE` and `ARIA_WATCH_WIDGET_PROFILE`), both with
+the App Group. Without them the TestFlight export fails. The PBX also
+has to accept the device platform `watchos`; until it does, watch registration
+answers 400, which is recorded and is not a pairing failure.
+
+The complication (`AriaWatchWidgets`, unread voicemail and missed calls) reads
+the numbers the watch app stores in the App Group, so both watch App IDs need
+the App Groups capability with `group.com.solutions5060.aria.watch` before a
+signed build. The watch app asks the system for a background refresh every 30
+minutes; watchOS decides when it actually runs, so the complication can lag.
+Add the complication from the watch face editor (Aria, in the complication
+list) to check it on a device; the simulator does not always offer it.
+
 ## Architecture
 
 ```

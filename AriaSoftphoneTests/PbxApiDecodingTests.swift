@@ -1,3 +1,4 @@
+import AriaKit
 import XCTest
 @testable import AriaSoftphone
 

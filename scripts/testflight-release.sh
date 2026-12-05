@@ -8,10 +8,12 @@
 # The archive is signed automatically (development signing, driven by an App
 # Store Connect API key). The export for the App Store is signed with the team's
 # Apple Distribution certificate, which must be in the login keychain, and the
-# App Store profiles for the app and its extension, which must be installed
+# App Store profiles for the app, its extension, the embedded watch app and the
+# watch widget, which must be installed
 # (~/Library/Developer/Xcode/UserData/Provisioning Profiles). Cloud-managed
 # signing would need an Admin-role key, which this does not use. The profile
-# names default to "Aria iOS App Store" and "Aria iOS Hold Activity App Store".
+# names default to "Aria iOS App Store", "Aria iOS Hold Activity App Store",
+# "Aria iOS Watch App Store" and "Aria iOS Watch Widgets App Store".
 # Configure the key once in ~/.config/aria/app-store/api.env:
 #
 #   ARIA_ASC_KEY_ID=ABC123XYZ9          # the key's ID
@@ -20,6 +22,8 @@
 #   ARIA_APPLE_TEAM=6CF5T9S4B7          # optional; this is the default
 #   ARIA_APP_PROFILE="Aria iOS App Store"                  # optional
 #   ARIA_EXT_PROFILE="Aria iOS Hold Activity App Store"    # optional
+#   ARIA_WATCH_PROFILE="Aria iOS Watch App Store"          # optional
+#   ARIA_WATCH_WIDGET_PROFILE="Aria iOS Watch Widgets App Store"  # optional
 #
 # The version follows the tag on HEAD, as on Android:
 #   no release tag     -> MARKETING_VERSION from project.yml
@@ -41,7 +45,7 @@ while [ $# -gt 0 ]; do
     --core) CORE_DIR="$2"; shift 2 ;;
     --skip-core) SKIP_CORE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
-    -h|--help) sed -n 2,25p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,29p "$0"; exit 0 ;;
     *) echo "testflight: unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -56,6 +60,8 @@ fi
 TEAM="${ARIA_APPLE_TEAM:-6CF5T9S4B7}"
 APP_PROFILE="${ARIA_APP_PROFILE:-Aria iOS App Store}"
 EXT_PROFILE="${ARIA_EXT_PROFILE:-Aria iOS Hold Activity App Store}"
+WATCH_PROFILE="${ARIA_WATCH_PROFILE:-Aria iOS Watch App Store}"
+WATCH_WIDGET_PROFILE="${ARIA_WATCH_WIDGET_PROFILE:-Aria iOS Watch Widgets App Store}"
 APP_ID=$(sed -n 's/^ *PRODUCT_BUNDLE_IDENTIFIER: *\([A-Za-z0-9.-]*\).*/\1/p' project.yml | head -1)
 KEY="${ARIA_ASC_KEY:-}"
 KEY="${KEY/#\~/$HOME}"
@@ -114,6 +120,8 @@ cat > "$OUT/ExportOptions.plist" <<PLIST
   <dict>
     <key>$APP_ID</key><string>$APP_PROFILE</string>
     <key>$APP_ID.holdactivity</key><string>$EXT_PROFILE</string>
+    <key>$APP_ID.watchkitapp</key><string>$WATCH_PROFILE</string>
+    <key>$APP_ID.watchkitapp.widgets</key><string>$WATCH_WIDGET_PROFILE</string>
   </dict>
   <key>uploadSymbols</key><true/>
   <key>manageAppVersionAndBuildNumber</key><false/>

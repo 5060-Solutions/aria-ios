@@ -50,7 +50,7 @@ enum AboutLinks {
     static let acknowledgements = URL(string: "https://github.com/5060-Solutions/aria/network/dependencies")!
 }
 
-/// Settings (DESIGN.md §5): Account, Calling, Audio & recording,
+/// Settings (DESIGN.md §5): Account, Calling, Audio & recording, Apple Watch,
 /// Appearance, Transcription, Diagnostics, About, then Sign out.
 struct SettingsView: View {
     @EnvironmentObject var sipEngine: SipEngineManager
@@ -87,6 +87,7 @@ struct SettingsView: View {
                         HoldForMeSection()
                         CallerVerificationSection()
                         AudioRecordingSection()
+                        WatchSection()
                     }
 
                     SecuritySection(hasAccount: hasAccount)

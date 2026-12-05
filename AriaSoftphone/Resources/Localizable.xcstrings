@@ -252,6 +252,28 @@
         }
       }
     },
+    "Add this watch" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Watch hinzufügen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir este reloj"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter cette montre"
+          }
+        }
+      }
+    },
     "Add to Favorites" : {
       "localizations" : {
         "es" : {
@@ -648,6 +670,28 @@
         }
       }
     },
+    "Apple Watch" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        }
+      }
+    },
     "Aria" : {
       "localizations" : {
         "es" : {
@@ -710,6 +754,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aria est verrouillée"
+          }
+        }
+      }
+    },
+    "Aria is set up on your Apple Watch." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aria ist auf deiner Apple Watch eingerichtet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aria está configurada en tu Apple Watch."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aria est configurée sur votre Apple Watch."
           }
         }
       }
@@ -5315,6 +5381,28 @@
         }
       }
     },
+    "Open Aria on your watch to finish setting it up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Aria auf deiner Watch, um die Einrichtung abzuschließen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre Aria en tu reloj para terminar de configurarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez Aria sur votre montre pour terminer la configuration."
+          }
+        }
+      }
+    },
     "Open Settings" : {
       "localizations" : {
         "es" : {
@@ -8809,6 +8897,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’administrateur de votre standard vous donne un code ou un lien. Vous pouvez aussi saisir vos informations à la main."
+          }
+        }
+      }
+    },
+    "Your watch couldn't reach your phone system. It tries again when you open Aria on your watch." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Watch konnte deine Telefonanlage nicht erreichen. Sie versucht es erneut, wenn du Aria auf deiner Watch öffnest."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu reloj no pudo contactar con tu centralita. Lo volverá a intentar cuando abras Aria en tu reloj."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre montre n’a pas pu joindre votre standard. Elle réessaiera quand vous ouvrirez Aria sur votre montre."
+          }
+        }
+      }
+    },
+    "Your watch couldn't sign in. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Watch konnte sich nicht anmelden. Versuche es erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu reloj no pudo iniciar sesión. Inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre montre n’a pas pu se connecter. Réessayez."
+          }
+        }
+      }
+    },
+    "Your watch refused an old setup request. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Watch hat eine alte Einrichtungsanfrage abgelehnt. Versuche es erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu reloj rechazó una solicitud de configuración antigua. Inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre montre a refusé une ancienne demande de configuration. Réessayez."
           }
         }
       }

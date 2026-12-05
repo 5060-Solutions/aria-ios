@@ -4,38 +4,58 @@ import Foundation
 ///
 /// Handles extension login + device registration, replacing the old
 /// direct-to-gateway auth flow.
-class PbxApiClient {
-    let baseUrl: String
+public class PbxApiClient {
+    public let baseUrl: String
     /// `.shared` in the app; a session with a stub `URLProtocol` in tests.
-    let session: URLSession
+    public let session: URLSession
 
-    init(baseUrl: String, session: URLSession = .shared) {
+    /// Sends one JSON API request in place of `session.data(for:delegate:)`.
+    /// Tests only (`@testable import`): on watchOS a stub `URLProtocol` only
+    /// sees GET requests. A transport must honor the redirect delegate.
+    typealias Transport = (URLRequest, URLSessionTaskDelegate) async throws -> (Data, URLResponse)
+    private var transport: Transport?
+
+    public init(baseUrl: String, session: URLSession = .shared) {
         self.baseUrl = baseUrl.hasSuffix("/") ? String(baseUrl.dropLast()) : baseUrl
         self.session = session
     }
 
-    // MARK: - Response Types
-
-    struct LoginResponse {
-        let jwt: String
-        let extensionId: String
-        let tenantId: String
+    /// A client whose requests go through `transport`. Tests only.
+    /// `session` carries the downloads, which never go through `transport`.
+    convenience init(baseUrl: String, session: URLSession = .shared, transport: @escaping Transport) {
+        self.init(baseUrl: baseUrl, session: session)
+        self.transport = transport
     }
 
-    struct DeviceResponse {
-        let deviceId: String
-        let sipDomain: String
+    private func data(for request: URLRequest, delegate: URLSessionTaskDelegate) async throws -> (Data, URLResponse) {
+        if let transport {
+            return try await transport(request, delegate)
+        }
+        return try await session.data(for: request, delegate: delegate)
+    }
+
+    // MARK: - Response Types
+
+    public struct LoginResponse {
+        public let jwt: String
+        public let extensionId: String
+        public let tenantId: String
+    }
+
+    public struct DeviceResponse {
+        public let deviceId: String
+        public let sipDomain: String
         /// `udp`, `tcp` or `tls` — the transport `sipPort` belongs to. Empty
         /// from a PBX that predates the field.
-        let sipTransport: String
-        let sipPort: Int
-        let gatewayUrl: String
-        let gatewayToken: String
+        public let sipTransport: String
+        public let sipPort: Int
+        public let gatewayUrl: String
+        public let gatewayToken: String
     }
 
     // MARK: - API Errors
 
-    enum ApiError: LocalizedError {
+    public enum ApiError: LocalizedError {
         case invalidURL
         case emptyResponse
         case httpError(statusCode: Int, message: String)
@@ -44,7 +64,7 @@ class PbxApiClient {
         /// token for it (502/503). Renew one for `deviceId`.
         case gatewayTokenUnavailable(deviceId: String, statusCode: Int, message: String)
 
-        var errorDescription: String? {
+        public var errorDescription: String? {
             switch self {
             case .invalidURL:
                 return "Invalid API URL"
@@ -62,7 +82,7 @@ class PbxApiClient {
 
     // MARK: - POST /api/v1/auth/extension-login
 
-    func extensionLogin(
+    public func extensionLogin(
         extensionNumber: String,
         password: String,
         tenantDomain: String
@@ -88,15 +108,20 @@ class PbxApiClient {
 
     // MARK: - POST /api/v1/devices/register
 
-    func registerDevice(
+    public func registerDevice(
         jwt: String,
         pushToken: String,
-        platform: String
+        platform: String,
+        deviceName: String? = nil
     ) async throws -> DeviceResponse {
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "push_token": pushToken,
             "platform": platform,
         ]
+        // Only when given, so the iPhone's request stays unchanged.
+        if let deviceName {
+            body["device_name"] = deviceName
+        }
 
         let data: Data
         do {
@@ -112,7 +137,7 @@ class PbxApiClient {
         return try Self.parseDeviceResponse(data)
     }
 
-    static func parseDeviceResponse(_ data: Data) throws -> DeviceResponse {
+    public static func parseDeviceResponse(_ data: Data) throws -> DeviceResponse {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let deviceId = json["device_id"] as? String else {
             throw ApiError.decodingError("Missing device_id")
@@ -130,9 +155,9 @@ class PbxApiClient {
 
     // MARK: - POST /api/v1/devices/{id}/gateway-token
 
-    struct GatewayTokenResponse: Decodable {
-        let gatewayToken: String
-        let expiresIn: Int?
+    public struct GatewayTokenResponse: Decodable {
+        public let gatewayToken: String
+        public let expiresIn: Int?
 
         enum CodingKeys: String, CodingKey {
             case gatewayToken = "gateway_token"
@@ -141,7 +166,7 @@ class PbxApiClient {
     }
 
     /// A fresh push-gateway token for this device.
-    func renewGatewayToken(jwt: String, deviceId: String) async throws -> String {
+    public func renewGatewayToken(jwt: String, deviceId: String) async throws -> String {
         let data = try await send(
             "POST",
             path: "/api/v1/devices/\(try pathSegment(deviceId))/gateway-token",
@@ -156,7 +181,7 @@ class PbxApiClient {
 
     // MARK: - PUT /api/v1/devices/{id}/push-token
 
-    func updatePushToken(jwt: String, deviceId: String, pushToken: String) async throws {
+    public func updatePushToken(jwt: String, deviceId: String, pushToken: String) async throws {
         _ = try await send(
             "PUT",
             path: "/api/v1/devices/\(try pathSegment(deviceId))/push-token",
@@ -167,7 +192,7 @@ class PbxApiClient {
 
     // MARK: - POST /api/v1/devices/unregister
 
-    func unregisterDevice(jwt: String, deviceId: String) async throws {
+    public func unregisterDevice(jwt: String, deviceId: String) async throws {
         let url = try buildURL(path: "/api/v1/devices/unregister")
 
         let body: [String: Any] = [
@@ -182,20 +207,20 @@ class PbxApiClient {
     // Self-service routes: an extension-login JWT may read and manage the
     // mailbox of the extension it was issued for.
 
-    struct Identity: Decodable {
+    public struct Identity: Decodable {
         /// The extension the credential acts as on self-service routes.
-        let actingExtension: String?
+        public let actingExtension: String?
         /// The company's calling country (ISO 3166-1 alpha-2), when set.
-        let callingCountry: String?
-        let homeAreaCode: String?
-        let role: String?
-        let isSuperadmin: Bool?
+        public let callingCountry: String?
+        public let homeAreaCode: String?
+        public let role: String?
+        public let isSuperadmin: Bool?
         /// Optional capabilities the PBX offers this credential; absent on an
         /// older PBX.
-        let features: [String]?
+        public let features: [String]?
 
         /// May read `calling/settings` (a tenant-admin route).
-        var isAdmin: Bool {
+        public var isAdmin: Bool {
             isSuperadmin == true || ["superadmin", "tenant_admin", "admin", "reseller_admin"].contains(role ?? "")
         }
 
@@ -209,18 +234,29 @@ class PbxApiClient {
         }
     }
 
-    struct VoicemailBox: Decodable {
-        let id: String
+    public struct VoicemailBox: Decodable {
+        public let id: String
     }
 
-    struct VoicemailMessage: Decodable, Identifiable, Equatable {
-        let id: String
-        let boxId: String
-        let callerId: String
-        let durationSecs: Int
-        var read: Bool
-        let createdAt: Date
-        let transcription: String?
+    public struct VoicemailMessage: Decodable, Identifiable, Equatable {
+        public let id: String
+        public let boxId: String
+        public let callerId: String
+        public let durationSecs: Int
+        public var read: Bool
+        public let createdAt: Date
+        public let transcription: String?
+
+        public init(id: String, boxId: String, callerId: String, durationSecs: Int, read: Bool,
+                    createdAt: Date, transcription: String?) {
+            self.id = id
+            self.boxId = boxId
+            self.callerId = callerId
+            self.durationSecs = durationSecs
+            self.read = read
+            self.createdAt = createdAt
+            self.transcription = transcription
+        }
 
         enum CodingKeys: String, CodingKey {
             case id
@@ -233,9 +269,9 @@ class PbxApiClient {
         }
     }
 
-    struct MediaGrant: Decodable {
-        let token: String
-        let expiresIn: Int
+    public struct MediaGrant: Decodable {
+        public let token: String
+        public let expiresIn: Int
 
         enum CodingKeys: String, CodingKey {
             case token
@@ -244,14 +280,14 @@ class PbxApiClient {
     }
 
     /// GET /api/v1/me
-    func identity(jwt: String) async throws -> Identity {
+    public func identity(jwt: String) async throws -> Identity {
         let data = try await send("GET", path: "/api/v1/me", token: jwt)
         return try decode(Identity.self, from: data)
     }
 
     /// GET /api/v1/tenants/{tenant_id}/calling/settings, its `country`
     /// (ISO 3166-1 alpha-2). A tenant-admin route: a seat is refused.
-    func callingCountry(jwt: String, tenantId: String) async throws -> String? {
+    public func callingCountry(jwt: String, tenantId: String) async throws -> String? {
         let data = try await send("GET", path: "/api/v1/tenants/\(try pathSegment(tenantId))/calling/settings", token: jwt)
         struct Settings: Decodable { let country: String? }
         return try decode(Settings.self, from: data).country
@@ -259,7 +295,7 @@ class PbxApiClient {
 
     /// GET /api/v1/extensions/{ext_id}/voicemail — nil when the extension
     /// has no mailbox.
-    func voicemailBox(jwt: String, extensionId: String) async throws -> VoicemailBox? {
+    public func voicemailBox(jwt: String, extensionId: String) async throws -> VoicemailBox? {
         do {
             let data = try await send("GET", path: "/api/v1/extensions/\(try pathSegment(extensionId))/voicemail", token: jwt)
             return try decode(VoicemailBox.self, from: data)
@@ -269,7 +305,7 @@ class PbxApiClient {
     }
 
     /// GET /api/v1/voicemail/boxes/{box_id}/messages
-    func voicemailMessages(jwt: String, boxId: String, limit: Int = 200) async throws -> [VoicemailMessage] {
+    public func voicemailMessages(jwt: String, boxId: String, limit: Int = 200) async throws -> [VoicemailMessage] {
         let data = try await send(
             "GET",
             path: "/api/v1/voicemail/boxes/\(try pathSegment(boxId))/messages",
@@ -280,12 +316,12 @@ class PbxApiClient {
     }
 
     /// PATCH /api/v1/voicemail/messages/{id}/read
-    func markVoicemailRead(jwt: String, messageId: String) async throws {
+    public func markVoicemailRead(jwt: String, messageId: String) async throws {
         _ = try await send("PATCH", path: "/api/v1/voicemail/messages/\(try pathSegment(messageId))/read", token: jwt)
     }
 
     /// DELETE /api/v1/voicemail/messages/{id}
-    func deleteVoicemail(jwt: String, messageId: String) async throws {
+    public func deleteVoicemail(jwt: String, messageId: String) async throws {
         _ = try await send("DELETE", path: "/api/v1/voicemail/messages/\(try pathSegment(messageId))", token: jwt)
     }
 
@@ -294,7 +330,7 @@ class PbxApiClient {
     /// Uses the server's short-lived, single-object grant in `?token=` rather
     /// than the session JWT: the audio route may redirect to a presigned
     /// object-store URL, and a bearer header must not follow it there.
-    func downloadVoicemailAudio(jwt: String, messageId: String) async throws -> URL {
+    public func downloadVoicemailAudio(jwt: String, messageId: String) async throws -> URL {
         let segment = try pathSegment(messageId)
         let grantData = try await send("POST", path: "/api/v1/voicemail/messages/\(segment)/audio-grant", token: jwt)
         let grant = try decode(MediaGrant.self, from: grantData)
@@ -333,8 +369,10 @@ class PbxApiClient {
     // extension only. `extensionId` is the extension's UUID (`/me`'s
     // `acting_extension`, or `extension_id` from the login).
 
-    struct ExtensionFeatures: Decodable, Equatable {
-        let doNotDisturb: Bool
+    public struct ExtensionFeatures: Decodable, Equatable {
+        public let doNotDisturb: Bool
+
+        public init(doNotDisturb: Bool) { self.doNotDisturb = doNotDisturb }
 
         enum CodingKeys: String, CodingKey {
             case doNotDisturb = "do_not_disturb"
@@ -343,14 +381,14 @@ class PbxApiClient {
 
     /// GET /api/v1/extensions/{ext_id}/features. The PBX creates the row
     /// with its defaults on first read.
-    func features(jwt: String, extensionId: String) async throws -> ExtensionFeatures {
+    public func features(jwt: String, extensionId: String) async throws -> ExtensionFeatures {
         let data = try await send("GET", path: "/api/v1/extensions/\(try pathSegment(extensionId))/features", token: jwt)
         return try decode(ExtensionFeatures.self, from: data)
     }
 
     /// PUT /api/v1/extensions/{ext_id}/features `{do_not_disturb}` → 204.
     /// Only DND: the call limit and hot-desking are the administrator's.
-    func setDoNotDisturb(jwt: String, extensionId: String, enabled: Bool) async throws {
+    public func setDoNotDisturb(jwt: String, extensionId: String, enabled: Bool) async throws {
         _ = try await send(
             "PUT",
             path: "/api/v1/extensions/\(try pathSegment(extensionId))/features",
@@ -359,12 +397,20 @@ class PbxApiClient {
         )
     }
 
-    struct CallForward: Decodable, Identifiable, Equatable {
-        let id: String
-        let forwardType: ForwardType
-        let destination: String
-        let ringTimeoutSecs: Int
-        let enabled: Bool
+    public struct CallForward: Decodable, Identifiable, Equatable {
+        public let id: String
+        public let forwardType: ForwardType
+        public let destination: String
+        public let ringTimeoutSecs: Int
+        public let enabled: Bool
+
+        public init(id: String, forwardType: ForwardType, destination: String, ringTimeoutSecs: Int, enabled: Bool) {
+            self.id = id
+            self.forwardType = forwardType
+            self.destination = destination
+            self.ringTimeoutSecs = ringTimeoutSecs
+            self.enabled = enabled
+        }
 
         enum CodingKeys: String, CodingKey {
             case id
@@ -376,16 +422,16 @@ class PbxApiClient {
     }
 
     /// The kinds of forward the PBX acts on; one of each per extension.
-    enum ForwardType: String, Codable, CaseIterable, Identifiable {
+    public enum ForwardType: String, Codable, CaseIterable, Identifiable {
         case unconditional
         case busy
         case noAnswer = "no_answer"
 
-        var id: String { rawValue }
+        public var id: String { rawValue }
     }
 
     /// GET /api/v1/extensions/{ext_id}/forwards
-    func forwards(jwt: String, extensionId: String) async throws -> [CallForward] {
+    public func forwards(jwt: String, extensionId: String) async throws -> [CallForward] {
         let data = try await send("GET", path: "/api/v1/extensions/\(try pathSegment(extensionId))/forwards", token: jwt)
         return try decode([CallForward].self, from: data)
     }
@@ -394,7 +440,7 @@ class PbxApiClient {
     /// second forward of the same type is a 409; the PBX refuses feature
     /// codes, emergency numbers and destinations the calling profile cannot
     /// reach with a 422 whose message says why.
-    func createForward(
+    public func createForward(
         jwt: String,
         extensionId: String,
         type: ForwardType,
@@ -417,7 +463,7 @@ class PbxApiClient {
     }
 
     /// PUT /api/v1/forwards/{id}: a partial update; returns the forward.
-    func updateForward(
+    public func updateForward(
         jwt: String,
         id: String,
         destination: String? = nil,
@@ -433,30 +479,52 @@ class PbxApiClient {
     }
 
     /// DELETE /api/v1/forwards/{id} → 204.
-    func deleteForward(jwt: String, id: String) async throws {
+    public func deleteForward(jwt: String, id: String) async throws {
         _ = try await send("DELETE", path: "/api/v1/forwards/\(try pathSegment(id))", token: jwt)
     }
 
     /// One call from the PBX's records (`OwnCall`).
-    struct ServerCall: Decodable, Identifiable, Equatable {
-        let id: String
+    public struct ServerCall: Decodable, Identifiable, Equatable {
+        public let id: String
         /// `inbound`, `outbound` or `internal`.
-        let direction: String
-        let fromUri: String
-        let toUri: String
-        let fromNumber: String?
-        let fromName: String?
-        let toNumber: String?
-        let toName: String?
+        public let direction: String
+        public let fromUri: String
+        public let toUri: String
+        public let fromNumber: String?
+        public let fromName: String?
+        public let toNumber: String?
+        public let toName: String?
         /// `answered`, `no_answer`, `busy`, `failed`, `refused`, ...
-        let disposition: String
-        let startedAt: Date
-        let answeredAt: Date?
-        let endedAt: Date?
-        let durationSecs: Int
+        public let disposition: String
+        public let startedAt: Date
+        public let answeredAt: Date?
+        public let endedAt: Date?
+        public let durationSecs: Int
         /// The PBX's verdict on the caller ID of a carrier call, `null` or
         /// absent for any other call.
-        var callerVerification: CallerVerification? = nil
+        public var callerVerification: CallerVerification? = nil
+
+        public init(
+            id: String, direction: String, fromUri: String, toUri: String,
+            fromNumber: String?, fromName: String?, toNumber: String?, toName: String?,
+            disposition: String, startedAt: Date, answeredAt: Date?, endedAt: Date?, durationSecs: Int,
+            callerVerification: CallerVerification? = nil
+        ) {
+            self.id = id
+            self.direction = direction
+            self.fromUri = fromUri
+            self.toUri = toUri
+            self.fromNumber = fromNumber
+            self.fromName = fromName
+            self.toNumber = toNumber
+            self.toName = toName
+            self.disposition = disposition
+            self.startedAt = startedAt
+            self.answeredAt = answeredAt
+            self.endedAt = endedAt
+            self.durationSecs = durationSecs
+            self.callerVerification = callerVerification
+        }
 
         enum CodingKeys: String, CodingKey {
             case id, direction, disposition
@@ -476,7 +544,7 @@ class PbxApiClient {
 
     /// GET /api/v1/extensions/{ext_id}/cdrs: the extension's calls, newest
     /// first. At most 200 per page.
-    func callRecords(jwt: String, extensionId: String, limit: Int = 100, offset: Int = 0) async throws -> [ServerCall] {
+    public func callRecords(jwt: String, extensionId: String, limit: Int = 100, offset: Int = 0) async throws -> [ServerCall] {
         let data = try await send(
             "GET",
             path: "/api/v1/extensions/\(try pathSegment(extensionId))/cdrs",
@@ -495,12 +563,19 @@ class PbxApiClient {
     // take any role in the tenant, and the server limits a seat to the
     // inboxes assigned to it, directly or through a ring group.
 
-    struct MessagingInbox: Decodable, Identifiable, Equatable {
-        let didId: String
-        let number: String
-        let lastInboundAt: Date?
-        let enabled: Bool
-        var id: String { didId }
+    public struct MessagingInbox: Decodable, Identifiable, Equatable {
+        public let didId: String
+        public let number: String
+        public let lastInboundAt: Date?
+        public let enabled: Bool
+        public var id: String { didId }
+
+        public init(didId: String, number: String, lastInboundAt: Date?, enabled: Bool) {
+            self.didId = didId
+            self.number = number
+            self.lastInboundAt = lastInboundAt
+            self.enabled = enabled
+        }
 
         enum CodingKeys: String, CodingKey {
             case didId = "did_id"
@@ -510,16 +585,28 @@ class PbxApiClient {
         }
     }
 
-    struct MessagingConversation: Decodable, Identifiable, Equatable {
-        let remoteNumber: String
-        let messageCount: Int
-        let lastBody: String
-        let lastDirection: String
-        let lastStatus: String
-        let lastAt: Date
-        let lastHasMedia: Bool
-        let optedOut: Bool
-        var id: String { remoteNumber }
+    public struct MessagingConversation: Decodable, Identifiable, Equatable {
+        public let remoteNumber: String
+        public let messageCount: Int
+        public let lastBody: String
+        public let lastDirection: String
+        public let lastStatus: String
+        public let lastAt: Date
+        public let lastHasMedia: Bool
+        public let optedOut: Bool
+        public var id: String { remoteNumber }
+
+        public init(remoteNumber: String, messageCount: Int, lastBody: String, lastDirection: String,
+                    lastStatus: String, lastAt: Date, lastHasMedia: Bool, optedOut: Bool) {
+            self.remoteNumber = remoteNumber
+            self.messageCount = messageCount
+            self.lastBody = lastBody
+            self.lastDirection = lastDirection
+            self.lastStatus = lastStatus
+            self.lastAt = lastAt
+            self.lastHasMedia = lastHasMedia
+            self.optedOut = optedOut
+        }
 
         enum CodingKeys: String, CodingKey {
             case remoteNumber = "remote_number"
@@ -533,10 +620,16 @@ class PbxApiClient {
         }
     }
 
-    struct MessagingAttachment: Decodable, Identifiable, Equatable {
-        let id: String
-        let contentType: String
-        let sizeBytes: Int
+    public struct MessagingAttachment: Decodable, Identifiable, Equatable {
+        public let id: String
+        public let contentType: String
+        public let sizeBytes: Int
+
+        public init(id: String, contentType: String, sizeBytes: Int) {
+            self.id = id
+            self.contentType = contentType
+            self.sizeBytes = sizeBytes
+        }
 
         enum CodingKeys: String, CodingKey {
             case id
@@ -544,21 +637,21 @@ class PbxApiClient {
             case sizeBytes = "size_bytes"
         }
 
-        var isImage: Bool { contentType.lowercased().hasPrefix("image/") }
+        public var isImage: Bool { contentType.lowercased().hasPrefix("image/") }
     }
 
-    struct MessagingMessage: Decodable, Identifiable, Equatable {
-        let id: String
-        let direction: String
-        let body: String
+    public struct MessagingMessage: Decodable, Identifiable, Equatable {
+        public let id: String
+        public let direction: String
+        public let body: String
         /// `pending`, `sent`, `delivered`, `failed` or `received`.
-        let status: String
-        let errorMessage: String?
-        let createdAt: Date
-        let remoteNumber: String
-        let attachments: [MessagingAttachment]
+        public let status: String
+        public let errorMessage: String?
+        public let createdAt: Date
+        public let remoteNumber: String
+        public let attachments: [MessagingAttachment]
 
-        var isOutbound: Bool { direction == "outbound" }
+        public var isOutbound: Bool { direction == "outbound" }
 
         enum CodingKeys: String, CodingKey {
             case id, direction, body, status, attachments
@@ -567,7 +660,7 @@ class PbxApiClient {
             case remoteNumber = "remote_number"
         }
 
-        init(from decoder: Decoder) throws {
+        public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.decode(String.self, forKey: .id)
             direction = try c.decode(String.self, forKey: .direction)
@@ -579,7 +672,7 @@ class PbxApiClient {
             attachments = try c.decodeIfPresent([MessagingAttachment].self, forKey: .attachments) ?? []
         }
 
-        init(id: String, direction: String, body: String, status: String, errorMessage: String? = nil,
+        public init(id: String, direction: String, body: String, status: String, errorMessage: String? = nil,
              createdAt: Date, remoteNumber: String, attachments: [MessagingAttachment] = []) {
             self.id = id
             self.direction = direction
@@ -592,11 +685,17 @@ class PbxApiClient {
         }
     }
 
-    struct MessagingThread: Decodable, Equatable {
-        let remoteNumber: String
-        let optedOut: Bool
+    public struct MessagingThread: Decodable, Equatable {
+        public let remoteNumber: String
+        public let optedOut: Bool
         /// Newest first, as the server sends them.
-        let messages: [MessagingMessage]
+        public let messages: [MessagingMessage]
+
+        public init(remoteNumber: String, optedOut: Bool, messages: [MessagingMessage]) {
+            self.remoteNumber = remoteNumber
+            self.optedOut = optedOut
+            self.messages = messages
+        }
 
         enum CodingKeys: String, CodingKey {
             case remoteNumber = "remote_number"
@@ -606,13 +705,13 @@ class PbxApiClient {
     }
 
     /// GET .../messaging/inboxes
-    func messagingInboxes(jwt: String, tenantId: String) async throws -> [MessagingInbox] {
+    public func messagingInboxes(jwt: String, tenantId: String) async throws -> [MessagingInbox] {
         let data = try await send("GET", path: "/api/v1/tenants/\(try pathSegment(tenantId))/messaging/inboxes", token: jwt)
         return try decode([MessagingInbox].self, from: data)
     }
 
     /// GET .../messaging/inboxes/{did}/conversations
-    func messagingConversations(jwt: String, tenantId: String, didId: String,
+    public func messagingConversations(jwt: String, tenantId: String, didId: String,
                                 limit: Int = 200) async throws -> [MessagingConversation] {
         let data = try await send(
             "GET",
@@ -624,7 +723,7 @@ class PbxApiClient {
     }
 
     /// GET .../messaging/inboxes/{did}/conversations/{number}
-    func messagingThread(jwt: String, tenantId: String, didId: String, number: String,
+    public func messagingThread(jwt: String, tenantId: String, didId: String, number: String,
                          limit: Int = 200) async throws -> MessagingThread {
         // `+` is legal in a path but a number may also hold spaces or
         // parentheses; encode it as one segment.
@@ -641,7 +740,7 @@ class PbxApiClient {
 
     /// POST .../messaging/inboxes/{did}/messages. A retry that reuses
     /// `idempotencyKey` returns the first message instead of sending again.
-    func sendMessage(jwt: String, tenantId: String, didId: String, to: String, body: String,
+    public func sendMessage(jwt: String, tenantId: String, didId: String, to: String, body: String,
                      attachmentIds: [String], idempotencyKey: String) async throws -> MessagingMessage {
         var payload: [String: Any] = ["to": to, "body": body]
         if !attachmentIds.isEmpty { payload["attachment_ids"] = attachmentIds }
@@ -656,7 +755,7 @@ class PbxApiClient {
     }
 
     /// POST .../messaging/attachments (multipart `file`).
-    func uploadMessagingAttachment(jwt: String, tenantId: String, data fileData: Data, filename: String,
+    public func uploadMessagingAttachment(jwt: String, tenantId: String, data fileData: Data, filename: String,
                                    contentType: String) async throws -> MessagingAttachment {
         let boundary = "aria-\(UUID().uuidString)"
         var body = Data()
@@ -676,7 +775,7 @@ class PbxApiClient {
     }
 
     /// GET .../messaging/attachments/{id}: the file's bytes.
-    func messagingAttachmentData(jwt: String, tenantId: String, attachmentId: String) async throws -> Data {
+    public func messagingAttachmentData(jwt: String, tenantId: String, attachmentId: String) async throws -> Data {
         try await send(
             "GET",
             path: "/api/v1/tenants/\(try pathSegment(tenantId))/messaging/attachments/\(try pathSegment(attachmentId))",
@@ -688,7 +787,7 @@ class PbxApiClient {
 
     /// The event stream's URL: the API's, over wss. The session JWT goes in
     /// the `Authorization` header of the upgrade, never in the URL.
-    func eventStreamURL() throws -> URL {
+    public func eventStreamURL() throws -> URL {
         guard var components = URLComponents(string: baseUrl + "/api/v1/ws") else { throw ApiError.invalidURL }
         switch components.scheme?.lowercased() {
         case "https": components.scheme = "wss"
@@ -707,7 +806,7 @@ class PbxApiClient {
 
     /// Ids come from the server, but they still go into a path: refuse
     /// anything that is not a plain token rather than let it change the route.
-    func pathSegment(_ value: String) throws -> String {
+    public func pathSegment(_ value: String) throws -> String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
         guard !value.isEmpty, value.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
             throw ApiError.invalidURL
@@ -724,7 +823,7 @@ class PbxApiClient {
         return url
     }
 
-    func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+    public func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         do {
             return try Self.jsonDecoder.decode(type, from: data)
         } catch {
@@ -732,9 +831,9 @@ class PbxApiClient {
         }
     }
 
-    /// chrono serialises timestamps as RFC 3339, with or without fractional
+    /// chrono serializes timestamps as RFC 3339, with or without fractional
     /// seconds.
-    static let jsonDecoder: JSONDecoder = {
+    public static let jsonDecoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
@@ -754,10 +853,10 @@ class PbxApiClient {
 
     /// The JSON body of the last non-2xx response from `send`, for routes
     /// whose errors carry fields beyond the message.
-    private(set) var lastErrorBody: [String: Any]?
+    public private(set) var lastErrorBody: [String: Any]?
 
     /// Send a request and return the body of a 2xx response.
-    func send(
+    public func send(
         _ method: String,
         path: String,
         query: [URLQueryItem] = [],
@@ -791,7 +890,7 @@ class PbxApiClient {
         // the bearer token. Every JSON API call stops at the redirect.
         let policy: RedirectPolicy = method == "GET" && followsSignedRedirect
             ? RedirectPolicy(.signedGet) : RedirectPolicy(.never)
-        let (data, response) = try await session.data(for: request, delegate: policy)
+        let (data, response) = try await self.data(for: request, delegate: policy)
         guard let http = response as? HTTPURLResponse else {
             throw ApiError.emptyResponse
         }
@@ -826,7 +925,7 @@ class PbxApiClient {
 
         // The extension login (the SIP password in the body) and unregister
         // never follow a redirect, whatever the status.
-        let (data, response) = try await session.data(for: request, delegate: RedirectPolicy(.never))
+        let (data, response) = try await self.data(for: request, delegate: RedirectPolicy(.never))
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw ApiError.emptyResponse
@@ -853,20 +952,20 @@ class PbxApiClient {
 
 extension PbxApiClient {
     /// GET /api/v1/me/calls/active
-    func activeCalls(jwt: String) async throws -> [UserCall] {
+    public func activeCalls(jwt: String) async throws -> [UserCall] {
         let data = try await send("GET", path: "/api/v1/me/calls/active", token: jwt)
         return try decode([UserCall].self, from: data)
     }
 
     /// GET /api/v1/me/devices
-    func userDevices(jwt: String) async throws -> [UserDevice] {
+    public func userDevices(jwt: String) async throws -> [UserDevice] {
         let data = try await send("GET", path: "/api/v1/me/devices", token: jwt)
         return try decode([UserDevice].self, from: data)
     }
 
     /// GET /api/v1/me/devices/current?sip_instance=<urn>: this phone's own
     /// registration.
-    func currentDevice(jwt: String, sipInstance: String) async throws -> UserDevice {
+    public func currentDevice(jwt: String, sipInstance: String) async throws -> UserDevice {
         let data = try await send(
             "GET",
             path: "/api/v1/me/devices/current",
@@ -879,7 +978,7 @@ extension PbxApiClient {
     /// POST /api/v1/me/calls/{id}/move → 202 `{move_id}`. 404: not the
     /// user's call; 409: not answered or in a transfer; 422: device unknown
     /// or offline.
-    func moveCall(jwt: String, callId: String, toRegistrationId: String) async throws -> String {
+    public func moveCall(jwt: String, callId: String, toRegistrationId: String) async throws -> String {
         let data = try await send(
             "POST",
             path: "/api/v1/me/calls/\(try pathSegment(callId))/move",
@@ -895,7 +994,7 @@ extension PbxApiClient {
 
     /// GET /api/v1/me/moves/{move_id}: `pending`, `ringing`, `moved` or
     /// `failed` (with a `detail`).
-    func moveStatus(jwt: String, moveId: String) async throws -> MoveStatus {
+    public func moveStatus(jwt: String, moveId: String) async throws -> MoveStatus {
         let data = try await send("GET", path: "/api/v1/me/moves/\(try pathSegment(moveId))", token: jwt)
         return try decode(MoveStatus.self, from: data)
     }
@@ -904,62 +1003,5 @@ extension PbxApiClient {
 extension PbxApiClient.Identity {
     /// The PBX offers Hold for me to this credential. Every Hold for me
     /// surface is hidden unless this is true.
-    var holdForMe: Bool { features?.contains("hold_for_me") == true }
-}
-
-// MARK: - Redirects
-
-/// What a request does with an HTTP redirect.
-///
-/// The PBX API does not redirect the calls that carry credentials, so a
-/// redirect there is either a misconfiguration or an attack, and following it
-/// would re-send a body (the extension password, a push token) or a bearer
-/// token to another place. Same rule as the desktop's login (aria #116) and
-/// the core's gateway client.
-final class RedirectPolicy: NSObject, URLSessionTaskDelegate {
-    enum Mode {
-        /// Stop at the redirect: the 3xx is the response.
-        case never
-        /// A GET the server may answer with a redirect to signed storage
-        /// (voicemail audio, MMS pictures). Followed over https only, and the
-        /// bearer token does not go to another origin.
-        case signedGet
-    }
-
-    let mode: Mode
-
-    init(_ mode: Mode) {
-        self.mode = mode
-    }
-
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        completionHandler(Self.decide(mode, original: task.originalRequest, redirect: request))
-    }
-
-    /// The request to follow, or nil to stop. Pure, for tests.
-    static func decide(_ mode: Mode, original: URLRequest?, redirect: URLRequest) -> URLRequest? {
-        switch mode {
-        case .never:
-            return nil
-        case .signedGet:
-            guard redirect.url?.scheme?.lowercased() == "https",
-                  redirect.httpMethod == nil || redirect.httpMethod == "GET" else { return nil }
-            var next = redirect
-            if origin(of: redirect.url) != origin(of: original?.url) {
-                next.setValue(nil, forHTTPHeaderField: "Authorization")
-            }
-            return next
-        }
-    }
-
-    private static func origin(of url: URL?) -> String? {
-        guard let url, let host = url.host?.lowercased() else { return nil }
-        return "\(url.scheme?.lowercased() ?? "")://\(host):\(url.port ?? 443)"
-    }
+    public var holdForMe: Bool { features?.contains("hold_for_me") == true }
 }

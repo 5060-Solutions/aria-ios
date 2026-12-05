@@ -1,4 +1,5 @@
 #if DEBUG
+import AriaKit
 import Foundation
 
 /// In-memory DND, forwards and server call records for fixture mode.
