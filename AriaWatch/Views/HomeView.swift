@@ -7,13 +7,23 @@ struct HomeView: View {
     @State private var voicemail: VoicemailModel
     @State private var messages: MessagesModel
     @State private var chat: ChatModel
+    @State private var recents: RecentsModel
+    @State private var forwarding: ForwardingModel
 
+    /// Every screen's model is made here, never in `body`: `@State` keeps the
+    /// first ones for as long as this HomeView lives, which is one account
+    /// (the app gives HomeView a new identity per account).
     init(state: WatchState, pbx: WatchPBX) {
         self.state = state
         self.pbx = pbx
-        _voicemail = State(initialValue: VoicemailModel(pbx: pbx, glance: AccountGlance(account: state.store)))
+        let glance = AccountGlance(account: state.store)
+        _voicemail = State(initialValue: VoicemailModel(pbx: pbx, glance: glance))
         _messages = State(initialValue: MessagesModel(pbx: pbx))
         _chat = State(initialValue: ChatModel(pbx: pbx))
+        _recents = State(initialValue: RecentsModel(
+            pbx: pbx, ownExtension: state.store.account?.extensionNumber ?? "",
+            seen: { glance.seen($0) }, glance: glance))
+        _forwarding = State(initialValue: ForwardingModel(pbx: pbx))
     }
 
     /// Chat is the extension's: with no extension id held there is nothing to ask for.
@@ -35,11 +45,7 @@ struct HomeView: View {
                     Label("Keypad", systemImage: "circle.grid.3x3.fill")
                 }
                 NavigationLink {
-                    let glance = AccountGlance(account: state.store)
-                    RecentsView(pbx: pbx, model: RecentsModel(
-                        pbx: pbx, ownExtension: state.store.account?.extensionNumber ?? "",
-                        seen: { glance.seen($0) }, glance: glance),
-                        messages: messages)
+                    RecentsView(pbx: pbx, model: recents, messages: messages)
                 } label: {
                     Label("Recents", systemImage: "clock")
                 }
@@ -85,7 +91,7 @@ struct HomeView: View {
                 }
                 NavigationLink {
                     ForwardingView(pbx: pbx, ownExtension: state.store.account?.extensionNumber ?? "",
-                                   model: ForwardingModel(pbx: pbx))
+                                   model: forwarding)
                 } label: {
                     Label("Forwarding", systemImage: "phone.arrow.right")
                 }

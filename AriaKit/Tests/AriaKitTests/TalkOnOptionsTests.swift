@@ -18,6 +18,16 @@ final class TalkOnOptionsTests: XCTestCase {
         ])
     }
 
+    /// Each choice is listed once, so its target can be the list's identity.
+    func testEachDeviceIsListedOnce() {
+        let options = TalkOnOptions.build(
+            destination: "102", watchReason: nil,
+            devices: [device("desk", label: "Desk"), device("desk", label: "Desk again"), device("iphone")])
+        XCTAssertEqual(options.map(\.target), [.watch, .device(registrationId: "desk"), .device(registrationId: "iphone")])
+        XCTAssertEqual(options[1].label, "Desk")
+        XCTAssertEqual(Set(options.map(\.target)).count, options.count)
+    }
+
     func testWatchEnabledWithoutReason() {
         let options = TalkOnOptions.build(destination: "102", watchReason: nil, devices: [])
         XCTAssertEqual(options, [TalkOnOption(target: .watch, label: nil, enabled: true, reason: nil)])

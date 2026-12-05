@@ -62,11 +62,13 @@ struct TalkOnView: View {
     @State private var noteTarget: TalkOn?
     /// The long-press route applies to the first load only.
     @State private var routed = false
+    /// Made once per call, when a device is chosen, never in `body`.
+    @State private var call: RemoteCallModel?
 
     var body: some View {
         Group {
-            if case .calling(let destination, let device) = screen {
-                RemoteCallView(model: RemoteCallModel(pbx: pbx), destination: destination, device: device,
+            if case .calling(let destination, let device) = screen, let call {
+                RemoteCallView(model: call, destination: destination, device: device,
                                onChooseAnother: { Task { await load() } },
                                onDone: { dismiss() })
             } else {
@@ -95,7 +97,7 @@ struct TalkOnView: View {
                     .font(.footnote)
                 Button("Retry") { Task { await load() } }
             }
-            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+            ForEach(options, id: \.target) { option in
                 Button {
                     choose(option.target)
                 } label: {
@@ -150,6 +152,7 @@ struct TalkOnView: View {
             EmergencyHandoff.open(dial)
             dismiss()
         case .onDevice(let destination, let device):
+            call = RemoteCallModel(pbx: pbx)
             screen = .calling(destination: destination, device: device)
         case .onWatch:
             // Not reachable while the watch row is off.

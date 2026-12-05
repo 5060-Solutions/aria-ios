@@ -2,7 +2,7 @@ import Foundation
 
 /// Where the person talks: on the watch itself, or on one of their devices
 /// that the PBX rings and has dial the number (`POST /me/calls`).
-public enum TalkOn: Equatable {
+public enum TalkOn: Hashable {
     case watch
     case device(registrationId: String)
 }
@@ -45,10 +45,14 @@ public enum TalkOnOptions {
     /// Watch first (disabled with `watchReason` when non-nil), then each online
     /// device with canPlaceCalls, in the PBX's order. Devices are disabled with
     /// `.notANumber` when `destination` is not a phone number or extension.
+    /// A registration the PBX lists twice is offered once (its first row), so
+    /// each option's target is unique.
     public static func build(destination: String, watchReason: TalkOnReason?, devices: [UserDevice]) -> [TalkOnOption] {
         let dialable = RemoteDestination.normalize(destination) != nil
         let watch = TalkOnOption(target: .watch, label: nil, enabled: watchReason == nil, reason: watchReason)
-        return [watch] + callable(devices).map { device in
+        var seen = Set<String>()
+        let unique = callable(devices).filter { seen.insert($0.registrationId).inserted }
+        return [watch] + unique.map { device in
             TalkOnOption(target: .device(registrationId: device.registrationId),
                          label: [device.label, device.userAgent].compactMap { $0 }.first { !$0.isEmpty },
                          enabled: dialable, reason: dialable ? nil : .notANumber)

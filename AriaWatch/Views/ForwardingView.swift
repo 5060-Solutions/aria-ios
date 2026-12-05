@@ -5,7 +5,7 @@ import SwiftUI
 struct ForwardingView: View {
     let pbx: WatchPBX
     let ownExtension: String
-    @State var model: ForwardingModel
+    let model: ForwardingModel
     /// The forward whose destination is being chosen.
     @State private var choosing: Choice?
 
