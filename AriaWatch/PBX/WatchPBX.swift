@@ -96,90 +96,113 @@ final class LiveWatchPBX: WatchPBX {
         return (api, extensionId, tenantId)
     }
 
+    /// Runs `operation` with a JWT, but only while the account the operation
+    /// started under is still held. A 401 retry logs in with the account held
+    /// now; after an account switch that would send the new account's JWT to
+    /// the old account's server, so it throws `notSignedIn` instead.
+    private func authorized<T>(_ generation: Int64?,
+                               _ operation: @escaping (String) async throws -> T) async throws -> T {
+        try await session.authorized { jwt in
+            guard store.heldGeneration == generation else { throw PbxSessionError.notSignedIn }
+            return try await operation(jwt)
+        }
+    }
+
     func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall] {
+        let generation = store.heldGeneration
         let (api, extensionId, _) = try await signedIn()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.callRecords(jwt: jwt, extensionId: extensionId, limit: limit)
         }
     }
 
     func devices() async throws -> [UserDevice] {
+        let generation = store.heldGeneration
         let api = try apiClient()
-        return try await session.authorized { jwt in try await api.userDevices(jwt: jwt) }
+        return try await authorized(generation) { jwt in try await api.userDevices(jwt: jwt) }
     }
 
     func placeCall(destination: String, deviceId: String) async throws -> String {
+        let generation = store.heldGeneration
         let api = try apiClient()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.placeCall(jwt: jwt, destination: destination, deviceId: deviceId)
         }
     }
 
     func callStatus(callId: String) async throws -> PbxApiClient.OriginatedCallStatus {
+        let generation = store.heldGeneration
         let (api, _, tenantId) = try await signedIn()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.originatedCallStatus(jwt: jwt, tenantId: tenantId, callId: callId)
         }
     }
 
     func voicemailMessages() async throws -> [PbxApiClient.VoicemailMessage]? {
-        let (api, extensionId, _) = try await signedIn()
         let generation = store.heldGeneration
+        let (api, extensionId, _) = try await signedIn()
         let boxId: String
         if let cached = cachedBox.withLock({ $0 }), cached.generation == generation,
            cached.extensionId == extensionId {
             boxId = cached.boxId
         } else {
-            let box = try await session.authorized { jwt in
+            let box = try await authorized(generation) { jwt in
                 try await api.voicemailBox(jwt: jwt, extensionId: extensionId)
             }
             guard let box else { return nil }
             cachedBox.withLock { $0 = CachedBox(generation: generation, extensionId: extensionId, boxId: box.id) }
             boxId = box.id
         }
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.voicemailMessages(jwt: jwt, boxId: boxId)
         }
     }
 
     func markVoicemailRead(id: String) async throws {
+        let generation = store.heldGeneration
         let api = try apiClient()
-        try await session.authorized { jwt in try await api.markVoicemailRead(jwt: jwt, messageId: id) }
+        try await authorized(generation) { jwt in try await api.markVoicemailRead(jwt: jwt, messageId: id) }
     }
 
     func deleteVoicemail(id: String) async throws {
+        let generation = store.heldGeneration
         let api = try apiClient()
-        try await session.authorized { jwt in try await api.deleteVoicemail(jwt: jwt, messageId: id) }
+        try await authorized(generation) { jwt in try await api.deleteVoicemail(jwt: jwt, messageId: id) }
     }
 
     func downloadVoicemailAudio(id: String) async throws -> URL {
+        let generation = store.heldGeneration
         let api = try apiClient()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.downloadVoicemailAudio(jwt: jwt, messageId: id)
         }
     }
 
     func features() async throws -> PbxApiClient.ExtensionFeatures {
+        let generation = store.heldGeneration
         let (api, extensionId, _) = try await signedIn()
-        return try await session.authorized { jwt in try await api.features(jwt: jwt, extensionId: extensionId) }
+        return try await authorized(generation) { jwt in try await api.features(jwt: jwt, extensionId: extensionId) }
     }
 
     func setDoNotDisturb(_ enabled: Bool) async throws {
+        let generation = store.heldGeneration
         let (api, extensionId, _) = try await signedIn()
-        try await session.authorized { jwt in
+        try await authorized(generation) { jwt in
             try await api.setDoNotDisturb(jwt: jwt, extensionId: extensionId, enabled: enabled)
         }
     }
 
     func forwards() async throws -> [PbxApiClient.CallForward] {
+        let generation = store.heldGeneration
         let (api, extensionId, _) = try await signedIn()
-        return try await session.authorized { jwt in try await api.forwards(jwt: jwt, extensionId: extensionId) }
+        return try await authorized(generation) { jwt in try await api.forwards(jwt: jwt, extensionId: extensionId) }
     }
 
     func createForward(type: PbxApiClient.ForwardType, destination: String, ringTimeoutSecs: Int,
                        enabled: Bool) async throws -> PbxApiClient.CallForward {
+        let generation = store.heldGeneration
         let (api, extensionId, _) = try await signedIn()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.createForward(jwt: jwt, extensionId: extensionId, type: type, destination: destination,
                                         ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
         }
@@ -187,66 +210,75 @@ final class LiveWatchPBX: WatchPBX {
 
     func updateForward(id: String, destination: String, ringTimeoutSecs: Int,
                        enabled: Bool) async throws -> PbxApiClient.CallForward {
+        let generation = store.heldGeneration
         let api = try apiClient()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.updateForward(jwt: jwt, id: id, destination: destination,
                                         ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
         }
     }
 
     func inboxes() async throws -> [PbxApiClient.MessagingInbox] {
+        let generation = store.heldGeneration
         let (api, _, tenantId) = try await signedIn()
-        return try await session.authorized { jwt in try await api.messagingInboxes(jwt: jwt, tenantId: tenantId) }
+        return try await authorized(generation) { jwt in try await api.messagingInboxes(jwt: jwt, tenantId: tenantId) }
     }
 
     func conversations(didId: String) async throws -> [PbxApiClient.MessagingConversation] {
+        let generation = store.heldGeneration
         let (api, _, tenantId) = try await signedIn()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.messagingConversations(jwt: jwt, tenantId: tenantId, didId: didId, limit: 50)
         }
     }
 
     func thread(didId: String, number: String) async throws -> PbxApiClient.MessagingThread {
+        let generation = store.heldGeneration
         let (api, _, tenantId) = try await signedIn()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.messagingThread(jwt: jwt, tenantId: tenantId, didId: didId, number: number,
                                           limit: MessagesModel.threadLimit)
         }
     }
 
     func send(didId: String, to: String, body: String, idempotencyKey: String) async throws {
+        let generation = store.heldGeneration
         let (api, _, tenantId) = try await signedIn()
-        _ = try await session.authorized { jwt in
+        _ = try await authorized(generation) { jwt in
             try await api.sendMessage(jwt: jwt, tenantId: tenantId, didId: didId, to: to, body: body,
                                       attachmentIds: [], idempotencyKey: idempotencyKey)
         }
     }
 
     func chatConversations() async throws -> [PbxApiClient.ChatConversation] {
+        let generation = store.heldGeneration
         let (api, extensionId, _) = try await signedIn()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.chatConversations(jwt: jwt, extensionId: extensionId, limit: 50)
         }
     }
 
     func chatMessages(peerId: String, limit: Int) async throws -> [PbxApiClient.ChatMessage] {
+        let generation = store.heldGeneration
         let (api, extensionId, _) = try await signedIn()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.chatMessages(jwt: jwt, extensionId: extensionId, peerId: peerId, limit: limit)
         }
     }
 
     func sendChat(peerId: String, body: String) async throws -> PbxApiClient.ChatMessage {
+        let generation = store.heldGeneration
         let (api, extensionId, tenantId) = try await signedIn()
-        return try await session.authorized { jwt in
+        return try await authorized(generation) { jwt in
             try await api.sendChatMessage(jwt: jwt, extensionId: extensionId, tenantId: tenantId,
                                           toExtensionId: peerId, body: body)
         }
     }
 
     func markChatRead(id: String) async throws {
+        let generation = store.heldGeneration
         let api = try apiClient()
-        try await session.authorized { jwt in try await api.markChatMessageRead(jwt: jwt, id: id) }
+        try await authorized(generation) { jwt in try await api.markChatMessageRead(jwt: jwt, id: id) }
     }
 
     func signOut() async {

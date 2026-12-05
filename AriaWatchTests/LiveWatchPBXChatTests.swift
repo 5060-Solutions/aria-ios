@@ -4,14 +4,16 @@ import XCTest
 
 final class LiveWatchPBXChatTests: XCTestCase {
     private var pbx: LiveWatchPBX!
+    private var store: WatchAccountStore!
 
     override func setUp() {
         StubURLProtocol.reset()
-        let (store, _) = makeTestStore()
+        store = makeTestStore().0
         store.save(testPayload())
         store.jwt = "jwt-1"
         store.extensionId = "e1"
         store.tenantId = "t1"
+        store.heldGeneration = 20
         let session = StubURLProtocol.session()
         let make: (String) -> PbxApiClient = { PbxApiClient(baseUrl: $0, session: session, transport: StubURLProtocol.transport) }
         pbx = LiveWatchPBX(store: store, session: makeWatchSession(store: store, client: make),
@@ -68,5 +70,28 @@ final class LiveWatchPBXChatTests: XCTestCase {
         let request = try XCTUnwrap(StubURLProtocol.requests.last)
         XCTAssertEqual(request.method, "PATCH")
         XCTAssertEqual(request.url.path, "/api/v1/messages/m1/read")
+    }
+
+    /// An account switch while a request is out: the 401 retry would log in
+    /// with the new account and send its JWT to the old account's server.
+    func testA401RetryAfterAnAccountSwitchNeverReachesTheOldServer() async throws {
+        let store = try XCTUnwrap(store)
+        var chatRequests = 0
+        StubURLProtocol.handler = { request in
+            let path = request.url!.path
+            if path.hasSuffix("/extension-login") { return (200, Data(loginJSON.utf8)) }
+            chatRequests += 1
+            store.wipe()
+            store.save(testPayload(generation: 30, extensionNumber: "102"))
+            store.heldGeneration = 30
+            return (401, Data())
+        }
+        do {
+            _ = try await pbx.chatConversations()
+            XCTFail("expected notSignedIn")
+        } catch {
+            XCTAssertEqual(error as? PbxSessionError, .notSignedIn)
+        }
+        XCTAssertEqual(chatRequests, 1, "the old server saw the first request only")
     }
 }
