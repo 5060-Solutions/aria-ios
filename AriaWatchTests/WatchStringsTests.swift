@@ -21,7 +21,15 @@ struct CatalogCheck {
             let localizations = entry["localizations"] as? [String: Any] ?? [:]
             func unit(_ language: String) -> (state: String?, value: String?) {
                 let loc = localizations[language] as? [String: Any]
-                let unit = loc?["stringUnit"] as? [String: Any]
+                var unit = loc?["stringUnit"] as? [String: Any]
+                // A plural string: every form must be translated; "other" stands for the value.
+                if let forms = (loc?["variations"] as? [String: Any])?["plural"] as? [String: Any] {
+                    let units = forms.values.compactMap { ($0 as? [String: Any])?["stringUnit"] as? [String: Any] }
+                    let allTranslated = !units.isEmpty && units.count == forms.count
+                        && units.allSatisfy { $0["state"] as? String == "translated" && !(($0["value"] as? String) ?? "").isEmpty }
+                    unit = (forms["other"] as? [String: Any])?["stringUnit"] as? [String: Any]
+                    if !allTranslated { unit?["state"] = "needs_review" }
+                }
                 return (unit?["state"] as? String, unit?["value"] as? String)
             }
             let english = unit("en").value ?? key
@@ -58,6 +66,27 @@ final class WatchStringsTests: XCTestCase {
         try catalog.write(to: url, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: url) }
         XCTAssertEqual(try CatalogCheck.problems(catalogAt: url).count, 2)
+    }
+
+    func testCatalogCheckReadsPluralForms() throws {
+        func catalog(fr: String) -> String {
+            """
+            {"sourceLanguage":"en","version":"1.0","strings":{"%lld new":{"localizations":{
+            "de":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld neu"}},
+              "other":{"stringUnit":{"state":"translated","value":"%lld neu"}}}}},
+            "es":{"stringUnit":{"state":"translated","value":"%lld nuevo"}},
+            "fr":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld nouveau"}},
+              "other":{"stringUnit":{"state":"\(fr)","value":"%lld nouveaux"}}}}}}}}}
+            """
+        }
+        func problems(_ json: String) throws -> [String] {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).xcstrings")
+            try json.write(to: url, atomically: true, encoding: .utf8)
+            defer { try? FileManager.default.removeItem(at: url) }
+            return try CatalogCheck.problems(catalogAt: url)
+        }
+        XCTAssertEqual(try problems(catalog(fr: "translated")), [])
+        XCTAssertEqual(try problems(catalog(fr: "new")).count, 1)
     }
 
     func testBundleIsTheWatchApp() {

@@ -1,0 +1,47 @@
+import AriaKit
+import Foundation
+import WatchKit
+
+/// Refreshes the glance from the PBX: one voicemail list and one recents
+/// list, with no polling. Runs in the background refresh and when the app
+/// opens.
+struct GlanceRefresher {
+    static let taskIdentifier = "aria.glance"
+    static let interval: TimeInterval = 30 * 60
+
+    let pbx: WatchPBX
+    let store: GlanceStore
+    let ownExtension: String
+
+    init(pbx: WatchPBX, store: GlanceStore, ownExtension: String) {
+        self.pbx = pbx
+        self.store = store
+        self.ownExtension = ownExtension
+    }
+
+    /// Fetches voicemail and recents; a part that fails keeps its stored value.
+    @discardableResult
+    func refresh() async -> WatchGlance {
+        var unread: Int?
+        var missed: Int?
+        do {
+            unread = try await pbx.voicemailMessages()?.filter { !$0.read }.count ?? 0
+        } catch {}
+        do {
+            let calls = try await pbx.recentCalls(limit: RecentsModel.limit)
+            missed = Recents.missed(in: Recents.from(calls, ownExtension: ownExtension), since: store.recentsSeenAt)
+        } catch {}
+        store.update { glance in
+            if let unread { glance.unreadVoicemail = unread }
+            if let missed { glance.missedCalls = missed }
+            if unread != nil || missed != nil { glance.updatedAt = Date() }
+        }
+        return store.load()
+    }
+
+    /// Asks the system for the next background refresh, 30 minutes out.
+    static func scheduleNext() {
+        WKApplication.shared().scheduleBackgroundRefresh(
+            withPreferredDate: Date(timeIntervalSinceNow: interval), userInfo: nil) { _ in }
+    }
+}

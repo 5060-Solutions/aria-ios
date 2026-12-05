@@ -12,11 +12,15 @@ final class VoicemailModel {
 
     private let pbx: WatchPBX
     private let sessionEnded: @MainActor () -> Void
+    private let glance: GlanceUpdating?
 
     /// - sessionEnded: called when the PBX refused the watch's sign-in, so the
     ///   root view can switch to "Set up again".
-    init(pbx: WatchPBX, sessionEnded: @escaping @MainActor () -> Void = { WatchState.shared.reload() }) {
+    /// - glance: told the unread count after each refresh, for the complication.
+    init(pbx: WatchPBX, glance: GlanceUpdating? = nil,
+         sessionEnded: @escaping @MainActor () -> Void = { WatchState.shared.reload() }) {
         self.pbx = pbx
+        self.glance = glance
         self.sessionEnded = sessionEnded
     }
 
@@ -32,6 +36,8 @@ final class VoicemailModel {
                 messages = []
             }
             error = nil
+            let unread = unreadCount
+            glance?.update { $0.unreadVoicemail = unread; $0.updatedAt = Date() }
         } catch {
             fail(error, String(localized: "Couldn't load. Tap to try again."))
         }

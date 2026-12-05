@@ -6,7 +6,8 @@ import Foundation
 func makeTestStore() -> (WatchAccountStore, UserDefaults) {
     let suite = "watch-tests-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
-    let store = WatchAccountStore(defaults: defaults)
+    let store = WatchAccountStore(
+        defaults: defaults, glance: GlanceStore(defaults: UserDefaults(suiteName: suite + ".glance")!, reload: {}))
     store.wipe()
     return (store, defaults)
 }

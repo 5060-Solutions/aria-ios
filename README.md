@@ -166,6 +166,14 @@ Group `group.com.solutions5060.aria.watch` (watch targets only). The PBX also
 has to accept the device platform `watchos`; until it does, watch registration
 answers 400, which is recorded and is not a pairing failure.
 
+The complication (`AriaWatchWidgets`, unread voicemail and missed calls) reads
+the numbers the watch app stores in the App Group, so both watch App IDs need
+the App Groups capability with `group.com.solutions5060.aria.watch` before a
+signed build. The watch app asks the system for a background refresh every 30
+minutes; watchOS decides when it actually runs, so the complication can lag.
+Add the complication from the watch face editor (Aria, in the complication
+list) to check it on a device; the simulator does not always offer it.
+
 ## Architecture
 
 ```

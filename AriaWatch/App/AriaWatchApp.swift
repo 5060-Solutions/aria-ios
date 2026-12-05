@@ -17,8 +17,22 @@ struct AriaWatchApp: App {
             if phase == .active {
                 state.reload()
                 PhoneLink.shared.retrySignInIfNeeded()
+                GlanceRefresher.scheduleNext()
             }
         }
+        .backgroundTask(.appRefresh(GlanceRefresher.taskIdentifier)) {
+            await refreshGlance()
+            GlanceRefresher.scheduleNext()
+        }
+    }
+
+    /// The complication's numbers, from the system's background refresh.
+    /// Signed out or in "Set up again": nothing to ask the PBX.
+    private func refreshGlance() async {
+        guard let account = WatchServices.store.account, WatchServices.store.jwt != nil,
+              !WatchServices.store.needsPairing else { return }
+        await GlanceRefresher(pbx: WatchServices.pbx, store: .shared,
+                              ownExtension: account.extensionNumber).refresh()
     }
 
     @ViewBuilder

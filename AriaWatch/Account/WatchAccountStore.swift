@@ -34,9 +34,11 @@ final class WatchAccountStore {
     }
 
     private let defaults: UserDefaults
+    private let glance: GlanceStore
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, glance: GlanceStore = .shared) {
         self.defaults = defaults
+        self.glance = glance
     }
 
     func save(_ payload: WatchAccountPayload) {
@@ -109,8 +111,8 @@ final class WatchAccountStore {
         set { defaults.set(newValue, forKey: Key.deviceRegistrationRefused) }
     }
 
-    /// Forget the account, the session and the last "Talk on" choice; keeps
-    /// `lastUnpairedGeneration`.
+    /// Forget the account, the session, the last "Talk on" choice and the
+    /// complication's counts; keeps `lastUnpairedGeneration`.
     func wipe() {
         KeychainStore.remove(KeychainStore.sipPasswordKey)
         KeychainStore.remove(KeychainStore.jwtKey)
@@ -118,5 +120,6 @@ final class WatchAccountStore {
                     Key.needsPairing, Key.deviceRegistrationRefused, UserDefaultsLastChoiceStore.key] {
             defaults.removeObject(forKey: key)
         }
+        glance.clear()
     }
 }
