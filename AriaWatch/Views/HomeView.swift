@@ -6,12 +6,22 @@ struct HomeView: View {
     let pbx: WatchPBX
     @State private var voicemail: VoicemailModel
     @State private var messages: MessagesModel
+    @State private var chat: ChatModel
 
     init(state: WatchState, pbx: WatchPBX) {
         self.state = state
         self.pbx = pbx
         _voicemail = State(initialValue: VoicemailModel(pbx: pbx, glance: AccountGlance(account: state.store)))
         _messages = State(initialValue: MessagesModel(pbx: pbx))
+        _chat = State(initialValue: ChatModel(pbx: pbx))
+    }
+
+    /// Chat is the extension's: with no extension id held there is nothing to ask for.
+    private var hasExtension: Bool {
+        #if DEBUG
+        if WatchFixtures.enabled { return true }
+        #endif
+        return state.store.extensionId != nil
     }
 
     var body: some View {
@@ -40,6 +50,24 @@ struct HomeView: View {
                         Label("Messages", systemImage: "message")
                     }
                 }
+                if chat.available, hasExtension {
+                    NavigationLink {
+                        ChatListView(model: chat)
+                    } label: {
+                        HStack {
+                            Label("Chat", systemImage: "bubble.left.and.bubble.right")
+                            Spacer()
+                            let unread = chat.conversations.reduce(0) { $0 + $1.unreadCount }
+                            if unread > 0 {
+                                Text(unread, format: .number)
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 6)
+                                    .background(Color.accentColor, in: Capsule())
+                                    .accessibilityLabel(Text("\(unread) unread"))
+                            }
+                        }
+                    }
+                }
                 NavigationLink {
                     VoicemailListView(pbx: pbx, model: voicemail)
                 } label: {
@@ -66,6 +94,7 @@ struct HomeView: View {
             .task {
                 await voicemail.refresh()
                 await messages.refresh()
+                if hasExtension { await chat.refresh() }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

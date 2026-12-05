@@ -21,4 +21,12 @@ final class QuickRepliesTests: XCTestCase {
     func testShortIsFine() {
         XCTAssertNil(QuickReplies.problem(body: "On my way", optedOut: false))
     }
+
+    func testChatCountsCharactersNotSegments() {
+        XCTAssertNil(QuickReplies.chatProblem(body: String(repeating: "a", count: 1000)))
+        XCTAssertEqual(QuickReplies.chatProblem(body: String(repeating: "a", count: 1001)), .tooLong)
+        XCTAssertEqual(QuickReplies.chatProblem(body: " \n "), .empty)
+        // Not GSM-7, which would be 70 characters a segment in a text.
+        XCTAssertNil(QuickReplies.chatProblem(body: String(repeating: "é", count: 600)))
+    }
 }

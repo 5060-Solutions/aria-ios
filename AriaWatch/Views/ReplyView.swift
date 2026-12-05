@@ -19,15 +19,6 @@ struct ReplyView: View {
         return typed.isEmpty ? nil : QuickReplies.problem(body: text, optedOut: false)
     }
 
-    /// These are sent as the text itself, so they stay inside GSM-7 (one
-    /// segment up to 160 characters): a straight apostrophe, no "í", "ô" or
-    /// curly quotes, which would turn the whole text into UCS-2 (70 per segment).
-    private var quickReplies: [String] {
-        [String(localized: "On my way"), String(localized: "Call you back soon"),
-         String(localized: "Can't talk now, text me"), String(localized: "Yes"), String(localized: "No"),
-         String(localized: "Thanks!")]
-    }
-
     var body: some View {
         List {
             if let reason = reason(problem) {
@@ -39,7 +30,7 @@ struct ReplyView: View {
                 .submitLabel(.send)
                 .onSubmit { Task { await send(text) } }
                 .disabled(model.sending || optedOut)
-            ForEach(quickReplies, id: \.self) { reply in
+            ForEach(QuickReplyChoices.all, id: \.self) { reply in
                 Button(reply) { Task { await send(reply) } }
                     .disabled(model.sending || optedOut)
             }

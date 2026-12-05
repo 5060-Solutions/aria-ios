@@ -43,6 +43,14 @@ protocol WatchPBX: AnyObject {
     func thread(didId: String, number: String) async throws -> PbxApiClient.MessagingThread
     /// A retry that reuses `idempotencyKey` does not send twice.
     func send(didId: String, to: String, body: String, idempotencyKey: String) async throws
+
+    /// The extension's internal chat conversations, newest first. Throws
+    /// `ChatUnavailable` when the PBX has no such route yet.
+    func chatConversations() async throws -> [PbxApiClient.ChatConversation]
+    /// The last `limit` messages with `peerId`, newest first as the PBX sends them.
+    func chatMessages(peerId: String, limit: Int) async throws -> [PbxApiClient.ChatMessage]
+    func sendChat(peerId: String, body: String) async throws -> PbxApiClient.ChatMessage
+    func markChatRead(id: String) async throws
 }
 
 /// `WatchPBX` over the watch's own REST session.
@@ -212,6 +220,33 @@ final class LiveWatchPBX: WatchPBX {
             try await api.sendMessage(jwt: jwt, tenantId: tenantId, didId: didId, to: to, body: body,
                                       attachmentIds: [], idempotencyKey: idempotencyKey)
         }
+    }
+
+    func chatConversations() async throws -> [PbxApiClient.ChatConversation] {
+        let (api, extensionId, _) = try await signedIn()
+        return try await session.authorized { jwt in
+            try await api.chatConversations(jwt: jwt, extensionId: extensionId, limit: 50)
+        }
+    }
+
+    func chatMessages(peerId: String, limit: Int) async throws -> [PbxApiClient.ChatMessage] {
+        let (api, extensionId, _) = try await signedIn()
+        return try await session.authorized { jwt in
+            try await api.chatMessages(jwt: jwt, extensionId: extensionId, peerId: peerId, limit: limit)
+        }
+    }
+
+    func sendChat(peerId: String, body: String) async throws -> PbxApiClient.ChatMessage {
+        let (api, extensionId, tenantId) = try await signedIn()
+        return try await session.authorized { jwt in
+            try await api.sendChatMessage(jwt: jwt, extensionId: extensionId, tenantId: tenantId,
+                                          toExtensionId: peerId, body: body)
+        }
+    }
+
+    func markChatRead(id: String) async throws {
+        let api = try apiClient()
+        try await session.authorized { jwt in try await api.markChatMessageRead(jwt: jwt, id: id) }
     }
 
     func signOut() async {

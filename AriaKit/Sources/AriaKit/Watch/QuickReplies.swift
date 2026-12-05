@@ -15,4 +15,15 @@ public enum QuickReplies {
         if SmsSegments(trimmed).segments > maxSegments { return .tooLong }
         return nil
     }
+
+    /// An internal chat message is plain text, not SMS segments: this many
+    /// characters at most.
+    public static let chatMaxLength = 1000
+
+    public static func chatProblem(body: String) -> Problem? {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return .empty }
+        if trimmed.count > chatMaxLength { return .tooLong }
+        return nil
+    }
 }

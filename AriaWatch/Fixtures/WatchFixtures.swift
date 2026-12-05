@@ -125,6 +125,41 @@ final class FixtureWatchPBX: WatchPBX {
 
     func send(didId: String, to: String, body: String, idempotencyKey: String) async throws {}
 
+    func chatConversations() async throws -> [PbxApiClient.ChatConversation] {
+        let now = Date()
+        return [
+            PbxApiClient.ChatConversation(
+                peerId: "fx-sam", extensionNumber: "102", displayName: "Sam Ortiz",
+                lastMessagePreview: "Can you cover the front desk at 2?",
+                lastMessageAt: now.addingTimeInterval(-420), lastMessageFromMe: false, unreadCount: 2),
+            PbxApiClient.ChatConversation(
+                peerId: "fx-ann", extensionNumber: "105", displayName: nil, lastMessagePreview: "Thanks!",
+                lastMessageAt: now.addingTimeInterval(-7_200), lastMessageFromMe: true, unreadCount: 0),
+        ]
+    }
+
+    func chatMessages(peerId: String, limit: Int) async throws -> [PbxApiClient.ChatMessage] {
+        let now = Date()
+        func message(_ id: String, fromPeer: Bool, _ body: String, minutesAgo: Double) -> PbxApiClient.ChatMessage {
+            PbxApiClient.ChatMessage(
+                id: id, tenantId: "fx-tenant", fromExtensionId: fromPeer ? peerId : "fx-me",
+                toExtensionId: fromPeer ? "fx-me" : peerId, body: body, isRead: true,
+                createdAt: now.addingTimeInterval(-minutesAgo * 60))
+        }
+        return [
+            message("c3", fromPeer: true, "Can you cover the front desk at 2?", minutesAgo: 7),
+            message("c2", fromPeer: false, "Sure, after the 1:30 call.", minutesAgo: 20),
+            message("c1", fromPeer: true, "Are you in today?", minutesAgo: 45),
+        ]
+    }
+
+    func sendChat(peerId: String, body: String) async throws -> PbxApiClient.ChatMessage {
+        PbxApiClient.ChatMessage(id: "fx-sent-\(UUID().uuidString)", tenantId: "fx-tenant", fromExtensionId: "fx-me",
+                                 toExtensionId: peerId, body: body, isRead: true, createdAt: Date())
+    }
+
+    func markChatRead(id: String) async throws {}
+
     func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall] {
         let now = Date()
         func call(_ id: String, _ direction: String, _ number: String, _ name: String?,

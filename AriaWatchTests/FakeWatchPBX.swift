@@ -147,4 +147,44 @@ final class FakeWatchPBX: WatchPBX {
         guard !sendResults.isEmpty else { return }
         try sendResults[min(index, sendResults.count - 1)].get()
     }
+
+    var chatList: Result<[PbxApiClient.ChatConversation], Error> = .success([])
+    /// Newest first, as the PBX sends them.
+    var chatThread: Result<[PbxApiClient.ChatMessage], Error> = .success([])
+    var chatSendResult: Result<Void, Error> = .success(())
+    /// Message ids whose mark-read fails.
+    var chatReadFailures: Set<String> = []
+    private(set) var chatListAsks = 0
+    private(set) var chatThreadAsks: [(peerId: String, limit: Int)] = []
+    private(set) var chatSent: [(peerId: String, body: String)] = []
+    private(set) var chatMarkedRead: [String] = []
+    /// Runs as `chatConversations` is asked, before it answers.
+    var onChatList: (() -> Void)?
+    /// Runs as `chatMessages` is asked, before it answers.
+    var onChatThread: (() -> Void)?
+
+    func chatConversations() async throws -> [PbxApiClient.ChatConversation] {
+        chatListAsks += 1
+        onChatList?()
+        return try chatList.get()
+    }
+
+    func chatMessages(peerId: String, limit: Int) async throws -> [PbxApiClient.ChatMessage] {
+        chatThreadAsks.append((peerId, limit))
+        onChatThread?()
+        return try chatThread.get()
+    }
+
+    func sendChat(peerId: String, body: String) async throws -> PbxApiClient.ChatMessage {
+        chatSent.append((peerId, body))
+        try chatSendResult.get()
+        return PbxApiClient.ChatMessage(id: "sent-\(chatSent.count)", tenantId: "t1", fromExtensionId: "me",
+                                        toExtensionId: peerId, body: body, isRead: true,
+                                        createdAt: Date(timeIntervalSince1970: 1_800_000_900))
+    }
+
+    func markChatRead(id: String) async throws {
+        chatMarkedRead.append(id)
+        if chatReadFailures.contains(id) { throw URLError(.timedOut) }
+    }
 }
