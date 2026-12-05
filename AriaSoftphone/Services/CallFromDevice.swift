@@ -1,3 +1,4 @@
+import AriaKit
 import Foundation
 
 // "Call from another device": ask the PBX to ring one of the user's other
@@ -11,75 +12,12 @@ import Foundation
 
 enum OriginateLabel {}
 
-// MARK: - Wire
-
-extension PbxApiClient {
-    /// How a call placed from a device is going (`GET /tenants/{tid}/calls/{id}`).
-    struct OriginatedCallStatus: Equatable {
-        enum State: String { case pending, ringing, connected, failed, expired }
-        let status: State
-        let detail: String?
-
-        /// The one place the status response is read (a `ClickCall`: top-level
-        /// `status` and a nullable `detail`). A missing or unknown status is
-        /// `OriginateError.unknownStatus`, never a quiet default.
-        static func parse(_ data: Data) throws -> OriginatedCallStatus {
-            guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let raw = json["status"] as? String,
-                  let state = State(rawValue: raw) else { throw OriginateError.unknownStatus }
-            return OriginatedCallStatus(status: state, detail: json["detail"] as? String)
-        }
-    }
-
-    /// POST /api/v1/me/calls → 201 `{call_id}`.
-    ///
-    /// 400 malformed; 403 no extension; 404 not your device; 409 the device is
-    /// offline or cannot place calls; 422 calling rules (emergency numbers
-    /// included); 429 limits.
-    func placeCall(jwt: String, destination: String, deviceId: String) async throws -> String {
-        let data = try await send(
-            "POST",
-            path: "/api/v1/me/calls",
-            body: ["destination": destination, "device_id": deviceId],
-            token: jwt
-        )
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let callId = json["call_id"] as? String, !callId.isEmpty else {
-            throw ApiError.decodingError("Missing call_id")
-        }
-        return callId
-    }
-
-    /// GET /api/v1/tenants/{tid}/calls/{call_id}.
-    func originatedCallStatus(jwt: String, tenantId: String, callId: String) async throws -> OriginatedCallStatus {
-        let data = try await send(
-            "GET",
-            path: "/api/v1/tenants/\(try pathSegment(tenantId))/calls/\(try pathSegment(callId))",
-            token: jwt
-        )
-        return try OriginatedCallStatus.parse(data)
-    }
-}
+// `PbxApiClient.OriginatedCallStatus`, `placeCall`, `originatedCallStatus` and
+// `OriginateError` are in AriaKit; the words the user sees are here.
 
 // MARK: - Errors
 
-enum OriginateError: Error, Equatable {
-    /// An emergency number: never placed through the PBX.
-    case emergency
-    case notSignedIn
-    case api(statusCode: Int)
-    /// The PBX gave up on the call; `detail` is its reason, when it has one.
-    case failed(detail: String?)
-    case expired
-    case timedOut
-    /// The status answer has no `status`, or one this app does not know.
-    case unknownStatus
-    /// The PBX refused to report on the call (401, 403 or 404).
-    case statusRejected(statusCode: Int)
-    /// The status could not be read, repeatedly.
-    case lostContact
-    case other
-
+extension OriginateError {
     /// What the user is told, in their words.
     var message: String {
         switch self {
@@ -115,23 +53,6 @@ enum OriginateError: Error, Equatable {
         case .api, .other:
             return String(localized: "The call could not be placed.")
         }
-    }
-
-    /// A failed status poll: 401, 403 and 404 are final.
-    static func fromStatusPoll(_ error: Error) -> OriginateError? {
-        if let known = error as? OriginateError { return known }
-        if case PbxApiClient.ApiError.httpError(let code, _) = error, [401, 403, 404].contains(code) {
-            return .statusRejected(statusCode: code)
-        }
-        if let session = error as? PbxSessionError, case .notSignedIn = session { return .notSignedIn }
-        return nil
-    }
-
-    static func from(_ error: Error) -> OriginateError {
-        if let known = error as? OriginateError { return known }
-        if let session = error as? PbxSessionError, case .notSignedIn = session { return .notSignedIn }
-        if case PbxApiClient.ApiError.httpError(let code, _) = error { return .api(statusCode: code) }
-        return .other
     }
 }
 

@@ -1,4 +1,5 @@
 #if DEBUG
+import AriaKit
 import Foundation
 
 /// Canned data for fixture mode. Plain values, so UI tests can assert on them

@@ -20,6 +20,10 @@ packages:
   PhoneNumberKit:
     url: https://github.com/PhoneNumberKit/PhoneNumberKit
     exactVersion: 5.0.15
+  # The PBX REST client, its models, the JWT session and the Keychain store,
+  # shared with the watch app.
+  AriaKit:
+    path: AriaKit
 targets:
   AriaSoftphone:
     type: application
@@ -77,6 +81,7 @@ targets:
         embed: false
         optional: true
       - package: PhoneNumberKit
+      - package: AriaKit
       # The Hold for me Live Activity. Built unsigned like the app; it needs
       # its own App ID, com.solutions5060.aria.ios.holdactivity, once signing is
       # set up. No App Group: the activity shares no storage with the app.
@@ -205,6 +210,7 @@ targets:
       - path: AriaSoftphoneTests
     dependencies:
       - target: AriaSoftphone
+      - package: AriaKit
     settings:
       base:
         GENERATE_INFOPLIST_FILE: true
