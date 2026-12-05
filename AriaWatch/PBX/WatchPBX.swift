@@ -1,5 +1,6 @@
 import AriaKit
 import Foundation
+import os
 
 /// What the watch's screens ask of the PBX. Grows with each feature; tests
 /// use fakes.
@@ -50,8 +51,15 @@ final class LiveWatchPBX: WatchPBX {
     private let session: PbxSession
     private let client: () -> PbxApiClient?
     private let send: ([String: Any]) -> Void
-    /// The voicemail box of one extension, found once per account.
-    private var cachedBox: (extensionId: String, boxId: String)?
+    /// The voicemail box of one extension, found once per pairing. Locked:
+    /// the background glance refresh and the screens both ask for it.
+    private let cachedBox = OSAllocatedUnfairLock<CachedBox?>(initialState: nil)
+
+    private struct CachedBox: Sendable {
+        let generation: Int64?
+        let extensionId: String
+        let boxId: String
+    }
 
     init(store: WatchAccountStore, session: PbxSession, client: @escaping () -> PbxApiClient?,
          send: @escaping ([String: Any]) -> Void = { PhoneLink.shared.send($0) }) {
@@ -61,47 +69,64 @@ final class LiveWatchPBX: WatchPBX {
         self.send = send
     }
 
-    func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall] {
-        guard let api = client(), let extensionId = store.extensionId else {
+    private func apiClient() throws -> PbxApiClient {
+        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        return api
+    }
+
+    /// The client and the ids login records. Missing with an account held:
+    /// log in again, which records them (a refusal means "Set up again"),
+    /// rather than fail with the account still on screen.
+    private func signedIn() async throws -> (api: PbxApiClient, extensionId: String, tenantId: String) {
+        let api = try apiClient()
+        if store.extensionId == nil || store.tenantId == nil {
+            _ = try await WatchSignIn.relogin(store: store, api: api, send: send)
+        }
+        guard let extensionId = store.extensionId, let tenantId = store.tenantId else {
             throw PbxSessionError.notSignedIn
         }
+        return (api, extensionId, tenantId)
+    }
+
+    func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall] {
+        let (api, extensionId, _) = try await signedIn()
         return try await session.authorized { jwt in
             try await api.callRecords(jwt: jwt, extensionId: extensionId, limit: limit)
         }
     }
 
     func devices() async throws -> [UserDevice] {
-        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        let api = try apiClient()
         return try await session.authorized { jwt in try await api.userDevices(jwt: jwt) }
     }
 
     func placeCall(destination: String, deviceId: String) async throws -> String {
-        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        let api = try apiClient()
         return try await session.authorized { jwt in
             try await api.placeCall(jwt: jwt, destination: destination, deviceId: deviceId)
         }
     }
 
     func callStatus(callId: String) async throws -> PbxApiClient.OriginatedCallStatus {
-        guard let api = client(), let tenantId = store.tenantId else { throw PbxSessionError.notSignedIn }
+        let (api, _, tenantId) = try await signedIn()
         return try await session.authorized { jwt in
             try await api.originatedCallStatus(jwt: jwt, tenantId: tenantId, callId: callId)
         }
     }
 
     func voicemailMessages() async throws -> [PbxApiClient.VoicemailMessage]? {
-        guard let api = client(), let extensionId = store.extensionId else {
-            throw PbxSessionError.notSignedIn
-        }
+        let (api, extensionId, _) = try await signedIn()
+        let generation = store.heldGeneration
         let boxId: String
-        if let cached = cachedBox, cached.extensionId == extensionId {
+        if let cached = cachedBox.withLock({ $0 }), cached.generation == generation,
+           cached.extensionId == extensionId {
             boxId = cached.boxId
         } else {
             let box = try await session.authorized { jwt in
                 try await api.voicemailBox(jwt: jwt, extensionId: extensionId)
             }
             guard let box else { return nil }
-            cachedBox = (extensionId, box.id)
+            cachedBox.withLock { $0 = CachedBox(generation: generation, extensionId: extensionId, boxId: box.id) }
             boxId = box.id
         }
         return try await session.authorized { jwt in
@@ -110,42 +135,42 @@ final class LiveWatchPBX: WatchPBX {
     }
 
     func markVoicemailRead(id: String) async throws {
-        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        let api = try apiClient()
         try await session.authorized { jwt in try await api.markVoicemailRead(jwt: jwt, messageId: id) }
     }
 
     func deleteVoicemail(id: String) async throws {
-        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        let api = try apiClient()
         try await session.authorized { jwt in try await api.deleteVoicemail(jwt: jwt, messageId: id) }
     }
 
     func downloadVoicemailAudio(id: String) async throws -> URL {
-        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        let api = try apiClient()
         return try await session.authorized { jwt in
             try await api.downloadVoicemailAudio(jwt: jwt, messageId: id)
         }
     }
 
     func features() async throws -> PbxApiClient.ExtensionFeatures {
-        guard let api = client(), let extensionId = store.extensionId else { throw PbxSessionError.notSignedIn }
+        let (api, extensionId, _) = try await signedIn()
         return try await session.authorized { jwt in try await api.features(jwt: jwt, extensionId: extensionId) }
     }
 
     func setDoNotDisturb(_ enabled: Bool) async throws {
-        guard let api = client(), let extensionId = store.extensionId else { throw PbxSessionError.notSignedIn }
+        let (api, extensionId, _) = try await signedIn()
         try await session.authorized { jwt in
             try await api.setDoNotDisturb(jwt: jwt, extensionId: extensionId, enabled: enabled)
         }
     }
 
     func forwards() async throws -> [PbxApiClient.CallForward] {
-        guard let api = client(), let extensionId = store.extensionId else { throw PbxSessionError.notSignedIn }
+        let (api, extensionId, _) = try await signedIn()
         return try await session.authorized { jwt in try await api.forwards(jwt: jwt, extensionId: extensionId) }
     }
 
     func createForward(type: PbxApiClient.ForwardType, destination: String, ringTimeoutSecs: Int,
                        enabled: Bool) async throws -> PbxApiClient.CallForward {
-        guard let api = client(), let extensionId = store.extensionId else { throw PbxSessionError.notSignedIn }
+        let (api, extensionId, _) = try await signedIn()
         return try await session.authorized { jwt in
             try await api.createForward(jwt: jwt, extensionId: extensionId, type: type, destination: destination,
                                         ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
@@ -154,7 +179,7 @@ final class LiveWatchPBX: WatchPBX {
 
     func updateForward(id: String, destination: String, ringTimeoutSecs: Int,
                        enabled: Bool) async throws -> PbxApiClient.CallForward {
-        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        let api = try apiClient()
         return try await session.authorized { jwt in
             try await api.updateForward(jwt: jwt, id: id, destination: destination,
                                         ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
@@ -162,19 +187,19 @@ final class LiveWatchPBX: WatchPBX {
     }
 
     func inboxes() async throws -> [PbxApiClient.MessagingInbox] {
-        guard let api = client(), let tenantId = store.tenantId else { throw PbxSessionError.notSignedIn }
+        let (api, _, tenantId) = try await signedIn()
         return try await session.authorized { jwt in try await api.messagingInboxes(jwt: jwt, tenantId: tenantId) }
     }
 
     func conversations(didId: String) async throws -> [PbxApiClient.MessagingConversation] {
-        guard let api = client(), let tenantId = store.tenantId else { throw PbxSessionError.notSignedIn }
+        let (api, _, tenantId) = try await signedIn()
         return try await session.authorized { jwt in
             try await api.messagingConversations(jwt: jwt, tenantId: tenantId, didId: didId, limit: 50)
         }
     }
 
     func thread(didId: String, number: String) async throws -> PbxApiClient.MessagingThread {
-        guard let api = client(), let tenantId = store.tenantId else { throw PbxSessionError.notSignedIn }
+        let (api, _, tenantId) = try await signedIn()
         return try await session.authorized { jwt in
             try await api.messagingThread(jwt: jwt, tenantId: tenantId, didId: didId, number: number,
                                           limit: MessagesModel.threadLimit)
@@ -182,7 +207,7 @@ final class LiveWatchPBX: WatchPBX {
     }
 
     func send(didId: String, to: String, body: String, idempotencyKey: String) async throws {
-        guard let api = client(), let tenantId = store.tenantId else { throw PbxSessionError.notSignedIn }
+        let (api, _, tenantId) = try await signedIn()
         _ = try await session.authorized { jwt in
             try await api.sendMessage(jwt: jwt, tenantId: tenantId, didId: didId, to: to, body: body,
                                       attachmentIds: [], idempotencyKey: idempotencyKey)
@@ -190,7 +215,7 @@ final class LiveWatchPBX: WatchPBX {
     }
 
     func signOut() async {
-        cachedBox = nil
+        cachedBox.withLock { $0 = nil }
         if let deviceId = store.pbxDeviceId, let api = client() {
             _ = try? await session.authorized { jwt in
                 try await api.unregisterDevice(jwt: jwt, deviceId: deviceId)

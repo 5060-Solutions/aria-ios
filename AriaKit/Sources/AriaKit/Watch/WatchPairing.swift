@@ -186,8 +186,12 @@ public enum WatchPairingRules {
         max(previous + 1, nowMillis)
     }
 
-    public static func accept(_ payload: WatchAccountPayload, lastUnpairedGeneration: Int64) -> Bool {
+    /// A pair is newer than the last unpair and than the account held now:
+    /// a late or replayed one never rolls the held account back.
+    public static func accept(_ payload: WatchAccountPayload, lastUnpairedGeneration: Int64,
+                              heldGeneration: Int64? = nil) -> Bool {
         payload.version == WatchAccountPayload.version && payload.generation > lastUnpairedGeneration
+            && payload.generation > (heldGeneration ?? 0)
     }
 
     public static func mustWipe(_ state: WatchPairingState, heldGeneration: Int64?) -> Bool {

@@ -35,10 +35,14 @@ final class WatchAccountStore {
 
     private let defaults: UserDefaults
     private let glance: GlanceStore
+    /// Where voicemail audio is downloaded (`voicemail-<id>.<ext>`).
+    private let temporaryDirectory: URL
 
-    init(defaults: UserDefaults = .standard, glance: GlanceStore = .shared) {
+    init(defaults: UserDefaults = .standard, glance: GlanceStore = .shared,
+         temporaryDirectory: URL = FileManager.default.temporaryDirectory) {
         self.defaults = defaults
         self.glance = glance
+        self.temporaryDirectory = temporaryDirectory
     }
 
     func save(_ payload: WatchAccountPayload) {
@@ -111,8 +115,9 @@ final class WatchAccountStore {
         set { defaults.set(newValue, forKey: Key.deviceRegistrationRefused) }
     }
 
-    /// Forget the account, the session, the last "Talk on" choice and the
-    /// complication's counts; keeps `lastUnpairedGeneration`.
+    /// Forget the account, the session, the last "Talk on" choice, the
+    /// complication's counts and any voicemail audio left behind; keeps
+    /// `lastUnpairedGeneration`.
     func wipe() {
         KeychainStore.remove(KeychainStore.sipPasswordKey)
         KeychainStore.remove(KeychainStore.jwtKey)
@@ -121,5 +126,10 @@ final class WatchAccountStore {
             defaults.removeObject(forKey: key)
         }
         glance.clear()
+        let files = FileManager.default
+        for url in (try? files.contentsOfDirectory(at: temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
+        where url.lastPathComponent.hasPrefix("voicemail-") {
+            try? files.removeItem(at: url)
+        }
     }
 }

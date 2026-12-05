@@ -109,13 +109,33 @@ struct WatchSignIn {
     }
 }
 
+extension WatchSignIn {
+    /// `login` for a session already set up. A refusal ends this pairing: the
+    /// SIP password goes, and the phone is told (`sign_in_failed`) so its
+    /// switch turns off and it removes the watch's device.
+    static func relogin(store: WatchAccountStore, api: PbxApiClient,
+                        send: ([String: Any]) -> Void) async throws -> String {
+        do {
+            return try await login(store: store, api: api)
+        } catch PbxSessionError.notSignedIn where store.needsPairing {
+            KeychainStore.remove(KeychainStore.sipPasswordKey)
+            if let generation = store.heldGeneration,
+               let message = try? WatchPairResult(generation: generation, deviceId: nil, error: .signInFailed).message() {
+                send(message)
+            }
+            throw PbxSessionError.notSignedIn
+        }
+    }
+}
+
 /// The watch's PBX session: the stored JWT, and one relogin on a 401. A
 /// relogin the PBX refuses means "set up again from your iPhone".
-func makeWatchSession(store: WatchAccountStore, client: @escaping (String) -> PbxApiClient) -> PbxSession {
+func makeWatchSession(store: WatchAccountStore, client: @escaping (String) -> PbxApiClient,
+                      send: @escaping ([String: Any]) -> Void = { PhoneLink.shared.send($0) }) -> PbxSession {
     PbxSession(dependencies: .init(
         storedToken: { store.needsPairing ? nil : store.jwt },
         login: {
             guard let account = store.account else { throw PbxSessionError.notSignedIn }
-            return try await WatchSignIn.login(store: store, api: client(account.apiUrl))
+            return try await WatchSignIn.relogin(store: store, api: client(account.apiUrl), send: send)
         }))
 }

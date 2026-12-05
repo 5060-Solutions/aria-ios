@@ -8,23 +8,36 @@ struct WatchPairingHandler {
     let store: WatchAccountStore
     let signIn: () async -> WatchSignInResult
     let reply: ([String: Any]) -> Void
+    /// The held account was wiped for another one: the screens drop the old
+    /// account's state before the new one signs in.
+    let accountChanged: @MainActor () -> Void
+    /// Best effort, with the JWT read before the wipe; a 404 is fine.
+    let unregister: (_ deviceId: String, _ jwt: String, _ apiUrl: String) -> Void
 
     init(store: WatchAccountStore, signIn: @escaping () async -> WatchSignInResult,
-         reply: @escaping ([String: Any]) -> Void) {
+         reply: @escaping ([String: Any]) -> Void,
+         accountChanged: @escaping @MainActor () -> Void = {},
+         unregister: @escaping (_ deviceId: String, _ jwt: String, _ apiUrl: String) -> Void = { _, _, _ in }) {
         self.store = store
         self.signIn = signIn
         self.reply = reply
+        self.accountChanged = accountChanged
+        self.unregister = unregister
     }
 
     func handlePair(_ message: [String: Any]) async {
         guard let payload = WatchAccountPayload.from(message: message) else { return }
         let generation = payload.generation
-        guard WatchPairingRules.accept(payload, lastUnpairedGeneration: store.lastUnpairedGeneration) else {
+        // The pair already applied, delivered again: nothing to do or answer.
+        if generation == store.heldGeneration { return }
+        guard WatchPairingRules.accept(payload, lastUnpairedGeneration: store.lastUnpairedGeneration,
+                                       heldGeneration: store.heldGeneration) else {
             send(WatchPairResult(generation: generation, deviceId: nil, error: .rejected))
             return
         }
         if WatchPairingRules.needsWipeBefore(payload, held: store.account) {
             store.wipe()
+            await accountChanged()
         }
         store.save(payload)
         store.heldGeneration = generation
@@ -43,6 +56,12 @@ struct WatchPairingHandler {
     func handleState(_ context: [String: Any]) {
         guard let state = WatchPairingState.from(context: context),
               WatchPairingRules.mustWipe(state, heldGeneration: store.heldGeneration) else { return }
+        // The phone may never have learned the device (its answer was lost):
+        // remove it here too, with the session read before the wipe.
+        if let deviceId = store.pbxDeviceId, let jwt = store.jwt, !jwt.isEmpty,
+           let apiUrl = store.account?.apiUrl {
+            unregister(deviceId, jwt, apiUrl)
+        }
         store.wipe()
         store.lastUnpairedGeneration = max(store.lastUnpairedGeneration, state.generation)
     }

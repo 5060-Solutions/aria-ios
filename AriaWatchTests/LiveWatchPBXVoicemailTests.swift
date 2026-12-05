@@ -57,6 +57,51 @@ final class LiveWatchPBXVoicemailTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.requests.first?.path, "/api/v1/extensions/e2/voicemail")
     }
 
+    /// Another pairing, even with the same extension id, finds its box again.
+    func testBoxCacheGoesWithAWipe() async throws {
+        store.heldGeneration = 20
+        answerBoxAndMessages()
+        _ = try await pbx.voicemailMessages()
+        store.wipe()
+        store.save(testPayload(generation: 30))
+        store.heldGeneration = 30
+        store.jwt = "jwt-2"
+        store.extensionId = "e1"
+        store.tenantId = "t1"
+        StubURLProtocol.requests = []
+        _ = try await pbx.voicemailMessages()
+        XCTAssertEqual(StubURLProtocol.requests.first?.path, "/api/v1/extensions/e1/voicemail")
+    }
+
+    /// Signed in without the ids login records: log in again rather than
+    /// fail with the account still on screen.
+    func testMissingIdsLogInAgain() async throws {
+        store.extensionId = nil
+        store.tenantId = nil
+        StubURLProtocol.handler = { [messagesJSON] request in
+            let path = request.url!.path
+            if path.hasSuffix("/extension-login") { return (200, Data(loginJSON.utf8)) }
+            if path.hasSuffix("/voicemail") { return (200, Data(#"{"id":"b1"}"#.utf8)) }
+            return (200, Data(messagesJSON.utf8))
+        }
+        let messages = try await pbx.voicemailMessages()
+        XCTAssertEqual(messages?.map(\.id), ["m1"])
+        XCTAssertEqual(StubURLProtocol.requests.first?.path, "/api/v1/auth/extension-login")
+        XCTAssertEqual(store.extensionId, "e1")
+        XCTAssertEqual(store.tenantId, "t1")
+    }
+
+    func testMissingIdsAndARefusedLoginMeanSetUpAgain() async throws {
+        store.extensionId = nil
+        StubURLProtocol.respond(401, #"{"error":"no"}"#)
+        do {
+            _ = try await pbx.voicemailMessages()
+            XCTFail("expected notSignedIn")
+        } catch PbxSessionError.notSignedIn {
+        }
+        XCTAssertTrue(store.needsPairing)
+    }
+
     func testNoBoxIsNil() async throws {
         StubURLProtocol.respond(404, #"{"error":"none"}"#)
         let messages = try await pbx.voicemailMessages()

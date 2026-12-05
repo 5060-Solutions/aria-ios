@@ -14,6 +14,9 @@ final class WatchState {
 
     let store: WatchAccountStore
     private(set) var status: WatchLineStatus = .unpaired
+    /// The held account's pairing: the screens are rebuilt when it changes,
+    /// so no model keeps another account's data.
+    private(set) var generation: Int64?
 
     init(store: WatchAccountStore) {
         self.store = store
@@ -22,6 +25,7 @@ final class WatchState {
 
     /// Read the status again from the store.
     func reload() {
+        generation = store.heldGeneration
         if store.needsPairing {
             status = .needsPairing
         } else if store.account != nil, store.jwt != nil {

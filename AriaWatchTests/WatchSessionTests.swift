@@ -64,11 +64,13 @@ final class WatchSessionTests: XCTestCase {
     private func assertRefusal(status: Int) async throws {
         store.save(testPayload())
         store.jwt = "jwt-old"
+        store.heldGeneration = 20
+        var sent: [[String: Any]] = []
         StubURLProtocol.handler = { request in
             request.url!.path.hasSuffix("/extension-login")
                 ? (status, Data(#"{"error":"no"}"#.utf8)) : (401, Data("{}".utf8))
         }
-        let session = makeWatchSession(store: store, client: stubClient)
+        let session = makeWatchSession(store: store, client: stubClient, send: { sent.append($0) })
         do {
             try await getMe(session)
             XCTFail("expected notSignedIn")
@@ -76,6 +78,11 @@ final class WatchSessionTests: XCTestCase {
         }
         XCTAssertTrue(store.needsPairing)
         XCTAssertNil(store.jwt)
+        // The password goes, and the phone hears so its switch turns off.
+        XCTAssertNil(KeychainStore.get(KeychainStore.sipPasswordKey))
+        XCTAssertNil(store.account)
+        XCTAssertEqual(sent.compactMap(WatchPairResult.from(message:)),
+                       [WatchPairResult(generation: 20, deviceId: nil, error: .signInFailed)])
         let logins = StubURLProtocol.requests.filter { $0.path.hasSuffix("/extension-login") }
         XCTAssertEqual(logins.count, 1)
 
@@ -87,6 +94,7 @@ final class WatchSessionTests: XCTestCase {
         } catch PbxSessionError.notSignedIn {
         }
         XCTAssertEqual(StubURLProtocol.requests.count, 0)
+        XCTAssertEqual(sent.count, 1)
     }
 
     func testReloginRefusedMeansNeedsPairing() async throws {
@@ -125,5 +133,27 @@ final class WatchSessionTests: XCTestCase {
         XCTAssertNil(store.account)
         XCTAssertNil(store.jwt)
         XCTAssertEqual(store.lastUnpairedGeneration, 20)
+    }
+
+    /// Voicemail audio left in the temporary directory (the app was killed
+    /// mid-playback) goes with the account.
+    func testWipeDeletesVoicemailAudio() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wipe-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let audio = directory.appendingPathComponent("voicemail-m1.m4a")
+        let other = directory.appendingPathComponent("other.txt")
+        try Data("audio".utf8).write(to: audio)
+        try Data("keep".utf8).write(to: other)
+        let suite = "watch-tests-\(UUID().uuidString)"
+        let store = WatchAccountStore(
+            defaults: UserDefaults(suiteName: suite)!,
+            glance: GlanceStore(defaults: UserDefaults(suiteName: suite + ".glance")!, reload: {}),
+            temporaryDirectory: directory)
+        store.save(testPayload())
+        store.wipe()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: audio.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
     }
 }

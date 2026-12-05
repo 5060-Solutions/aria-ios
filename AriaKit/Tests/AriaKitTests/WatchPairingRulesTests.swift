@@ -24,6 +24,9 @@ final class WatchPairingRulesTests: XCTestCase {
     func testGenerationWhenClockGoesBack() { XCTAssertEqual(WatchPairingRules.nextGeneration(previous: 500, nowMillis: 400), 501) }
     func testLatePairAfterUnpairIsRejected() { XCTAssertFalse(WatchPairingRules.accept(payload(generation: 10), lastUnpairedGeneration: 10)) }
     func testNewerPairIsAccepted() { XCTAssertTrue(WatchPairingRules.accept(payload(generation: 11), lastUnpairedGeneration: 10)) }
+    func testPairOlderThanTheHeldOneIsRejected() { XCTAssertFalse(WatchPairingRules.accept(payload(generation: 19), lastUnpairedGeneration: 0, heldGeneration: 20)) }
+    func testPairEqualToTheHeldOneIsRejected() { XCTAssertFalse(WatchPairingRules.accept(payload(generation: 20), lastUnpairedGeneration: 0, heldGeneration: 20)) }
+    func testPairNewerThanTheHeldOneIsAccepted() { XCTAssertTrue(WatchPairingRules.accept(payload(generation: 21), lastUnpairedGeneration: 0, heldGeneration: 20)) }
     func testUnknownVersionIsRejected() { XCTAssertFalse(WatchPairingRules.accept(payload(version: 2), lastUnpairedGeneration: 0)) }
     func testOlderUnpairDoesNotWipeNewerPairing() { XCTAssertFalse(WatchPairingRules.mustWipe(.init(generation: 9, paired: false), heldGeneration: 10)) }
     func testUnpairWipes() { XCTAssertTrue(WatchPairingRules.mustWipe(.init(generation: 10, paired: false), heldGeneration: 10)) }

@@ -15,7 +15,11 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     @MainActor private lazy var handler = WatchPairingHandler(
         store: WatchServices.store,
         signIn: { await WatchSignIn(store: WatchServices.store, client: WatchServices.client).signIn() },
-        reply: { [weak self] in self?.send($0) })
+        reply: { [weak self] in self?.send($0) },
+        accountChanged: { WatchState.shared.reload() },
+        unregister: { deviceId, jwt, apiUrl in
+            Task { try? await WatchServices.client(apiUrl).unregisterDevice(jwt: jwt, deviceId: deviceId) }
+        })
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil

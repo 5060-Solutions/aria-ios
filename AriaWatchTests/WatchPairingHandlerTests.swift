@@ -6,12 +6,17 @@ final class WatchPairingHandlerTests: XCTestCase {
     private var store: WatchAccountStore!
     private var replies: [[String: Any]] = []
     private var signInCalls = 0
+    /// Best-effort unregisters: device id, JWT, API URL.
+    private var unregistered: [[String]] = []
+    private var accountChanges = 0
 
     override func setUp() {
         super.setUp()
         store = makeTestStore().0
         replies = []
         signInCalls = 0
+        unregistered = []
+        accountChanges = 0
     }
 
     override func tearDown() {
@@ -31,7 +36,9 @@ final class WatchPairingHandlerTests: XCTestCase {
                 }
                 return result
             },
-            reply: { [unowned self] in replies.append($0) })
+            reply: { [unowned self] in replies.append($0) },
+            accountChanged: { [unowned self] in accountChanges += 1 },
+            unregister: { [unowned self] in unregistered.append([$0, $1, $2]) })
     }
 
     private var lastResult: WatchPairResult? {
@@ -164,5 +171,98 @@ final class WatchPairingHandlerTests: XCTestCase {
         XCTAssertNil(store.heldGeneration)
         XCTAssertEqual(store.lastUnpairedGeneration, 20)
         XCTAssertTrue(replies.isEmpty)
+    }
+
+    // MARK: - Replays
+
+    func testOlderPairThanTheHeldOneIsRejected() async throws {
+        store.save(testPayload(generation: 20, password: "newer"))
+        store.heldGeneration = 20
+        await handler(.signedIn(deviceId: "d1")).handlePair(try testPayload(generation: 19, password: "older").message())
+        XCTAssertEqual(lastResult, WatchPairResult(generation: 19, deviceId: nil, error: .rejected))
+        XCTAssertEqual(store.account?.sipPassword, "newer")
+        XCTAssertEqual(store.heldGeneration, 20)
+        XCTAssertEqual(signInCalls, 0)
+    }
+
+    func testDuplicatePairIsSkippedWithoutAReply() async throws {
+        store.save(testPayload(generation: 20))
+        store.heldGeneration = 20
+        await handler(.signedIn(deviceId: "d1")).handlePair(try testPayload(generation: 20).message())
+        XCTAssertTrue(replies.isEmpty)
+        XCTAssertEqual(signInCalls, 0)
+        XCTAssertEqual(store.account, testPayload(generation: 20))
+    }
+
+    // MARK: - Another account
+
+    /// A pair for another account while signed in: the screens see the wipe
+    /// before the sign-in (no "ready" with the old account's state), and the
+    /// new account has another generation.
+    @MainActor
+    func testDifferentAccountPairLeavesReadyAndChangesGeneration() async throws {
+        store.save(testPayload(generation: 20, extensionNumber: "101"))
+        store.jwt = "jwt-old"
+        store.heldGeneration = 20
+        let state = WatchState(store: store)
+        XCTAssertEqual(state.status, .ready)
+        XCTAssertEqual(state.generation, 20)
+
+        var statusAtSignIn: WatchLineStatus?
+        let handler = WatchPairingHandler(
+            store: store,
+            signIn: { [unowned self] in
+                statusAtSignIn = await MainActor.run { state.status }
+                store.jwt = "jwt-new"
+                return .signedIn(deviceId: "d2")
+            },
+            reply: { _ in },
+            accountChanged: { state.reload() },
+            unregister: { _, _, _ in })
+        await handler.handlePair(try testPayload(generation: 30, extensionNumber: "102").message())
+        state.reload()
+
+        XCTAssertEqual(statusAtSignIn, .unpaired)
+        XCTAssertEqual(state.status, .ready)
+        XCTAssertEqual(state.generation, 30)
+    }
+
+    func testSameAccountPairDoesNotReportAnAccountChange() async throws {
+        store.save(testPayload(generation: 20))
+        store.jwt = "jwt-old"
+        store.heldGeneration = 20
+        await handler(.signedIn(deviceId: "d1")).handlePair(try testPayload(generation: 30).message())
+        XCTAssertEqual(accountChanges, 0)
+        XCTAssertEqual(store.heldGeneration, 30)
+    }
+
+    // MARK: - Unpair removes a known device
+
+    func testUnpairRemovesTheKnownDeviceBestEffort() throws {
+        store.save(testPayload(generation: 12))
+        store.jwt = "jwt"
+        store.pbxDeviceId = "d1"
+        store.heldGeneration = 12
+        handler(.network).handleState(try WatchPairingState(generation: 12, paired: false).context())
+        XCTAssertEqual(unregistered, [["d1", "jwt", "https://pbx.example.com"]])
+        XCTAssertNil(store.account)
+    }
+
+    func testUnpairWithoutADeviceUnregistersNothing() throws {
+        store.save(testPayload(generation: 12))
+        store.jwt = "jwt"
+        store.heldGeneration = 12
+        handler(.network).handleState(try WatchPairingState(generation: 12, paired: false).context())
+        XCTAssertTrue(unregistered.isEmpty)
+        XCTAssertNil(store.account)
+    }
+
+    func testStaleUnpairUnregistersNothing() throws {
+        store.save(testPayload(generation: 12))
+        store.jwt = "jwt"
+        store.pbxDeviceId = "d1"
+        store.heldGeneration = 12
+        handler(.network).handleState(try WatchPairingState(generation: 11, paired: false).context())
+        XCTAssertTrue(unregistered.isEmpty)
     }
 }
