@@ -8,7 +8,8 @@ import WatchConnectivity
 final class PhoneLink: NSObject, WCSessionDelegate {
     static let shared = PhoneLink()
 
-    /// Pair messages are applied one at a time, in arrival order.
+    /// Pair messages and pairing states are applied one at a time, in
+    /// arrival order.
     @MainActor private var pairing: Task<Void, Never>?
 
     @MainActor private lazy var handler = WatchPairingHandler(
@@ -47,10 +48,10 @@ final class PhoneLink: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Queued behind any pair in flight, so an unpair lands after its sign-in.
     @MainActor private func applyState(_ context: [String: Any]) {
         guard !context.isEmpty else { return }
-        handler.handleState(context)
-        WatchState.shared.reload()
+        enqueue { $0.handleState(context) }
     }
 
     // MARK: WCSessionDelegate (called on a background queue)

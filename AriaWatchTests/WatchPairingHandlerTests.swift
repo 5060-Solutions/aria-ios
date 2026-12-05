@@ -1,4 +1,4 @@
-import AriaKit
+@testable import AriaKit
 import XCTest
 @testable import AriaWatch
 
@@ -134,5 +134,21 @@ final class WatchPairingHandlerTests: XCTestCase {
         XCTAssertEqual(signInCalls, 0)
         XCTAssertEqual(store.account, testPayload(generation: 12))
         XCTAssertEqual(store.heldGeneration, 12)
+    }
+
+    /// The phone's unpair for the same generation lands while the sign-in is
+    /// out; the sign-in's late writes are dropped and nothing is answered.
+    func testUnpairDuringSignInWins() async throws {
+        var pairHandler: WatchPairingHandler!
+        pairHandler = handler(.signedIn(deviceId: "d1")) {
+            pairHandler.handleState(try! WatchPairingState(generation: 20, paired: false).context())
+        }
+        await pairHandler.handlePair(try testPayload(generation: 20).message())
+        XCTAssertNil(store.jwt)
+        XCTAssertNil(store.pbxDeviceId)
+        XCTAssertNil(store.account)
+        XCTAssertNil(store.heldGeneration)
+        XCTAssertEqual(store.lastUnpairedGeneration, 20)
+        XCTAssertTrue(replies.isEmpty)
     }
 }

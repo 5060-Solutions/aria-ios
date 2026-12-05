@@ -1,4 +1,4 @@
-import AriaKit
+@testable import AriaKit
 import XCTest
 @testable import AriaWatch
 

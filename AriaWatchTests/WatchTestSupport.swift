@@ -1,4 +1,4 @@
-import AriaKit
+@testable import AriaKit
 import Foundation
 @testable import AriaWatch
 
@@ -21,7 +21,7 @@ func testPayload(generation: Int64 = 20, extensionNumber: String = "101",
 }
 
 func stubClient(_ baseUrl: String) -> PbxApiClient {
-    PbxApiClient(baseUrl: baseUrl, session: StubURLProtocol.session(), transport: StubURLProtocol.transport)
+    PbxApiClient(baseUrl: baseUrl, transport: StubURLProtocol.transport)
 }
 
 let loginJSON = #"{"token":"jwt-new","extension_id":"e1","tenant_id":"t1"}"#

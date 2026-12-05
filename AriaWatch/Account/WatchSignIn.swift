@@ -20,8 +20,12 @@ struct WatchSignIn {
     /// Extension login, then a best-effort `registerDevice` (platform
     /// `watchos`) when no device is known yet. A refused registration still
     /// signs in.
+    ///
+    /// An unpair that lands while a request is out (`heldGeneration`
+    /// changes) wins: nothing from the late answer is kept.
     func signIn() async -> WatchSignInResult {
         guard let account = store.account else { return .needsPairing }
+        let generation = store.heldGeneration
         let api = client(account.apiUrl)
         let jwt: String
         do {
@@ -29,7 +33,7 @@ struct WatchSignIn {
         } catch PbxSessionError.notSignedIn {
             return .needsPairing
         } catch {
-            return .network
+            return Self.isRetryable(error) ? .network : .needsPairing
         }
 
         if let known = store.pbxDeviceId { return .signedIn(deviceId: known) }
@@ -38,39 +42,66 @@ struct WatchSignIn {
             let device = try await api.registerDevice(
                 jwt: jwt, pushToken: "", platform: WatchPlatform.platform,
                 deviceName: WatchPlatform.deviceName)
+            guard store.heldGeneration == generation else {
+                // Unpaired meanwhile: take the new device row away again.
+                try? await api.unregisterDevice(jwt: jwt, deviceId: device.deviceId)
+                return .needsPairing
+            }
             store.pbxDeviceId = device.deviceId
             store.deviceRegistrationRefused = false
             return .signedIn(deviceId: device.deviceId)
         } catch PbxApiClient.ApiError.gatewayTokenUnavailable(let deviceId, _, _) {
+            guard store.heldGeneration == generation else {
+                try? await api.unregisterDevice(jwt: jwt, deviceId: deviceId)
+                return .needsPairing
+            }
             // The device row exists; the watch has no gateway use for the token.
             store.pbxDeviceId = deviceId
             return .signedIn(deviceId: deviceId)
         } catch PbxApiClient.ApiError.httpError(let code, _) where code == 400 {
+            guard store.heldGeneration == generation else { return .needsPairing }
             store.deviceRegistrationRefused = true
             return .signedIn(deviceId: nil)
         } catch {
+            guard store.heldGeneration == generation else { return .needsPairing }
             return .signedIn(deviceId: nil)
         }
+    }
+
+    /// A login failure worth retrying later: no connection, a timeout or rate
+    /// limit, or a server error. Any other refusal (a wrong tenant domain's
+    /// 404, a 400) won't fix itself: set up again from the iPhone.
+    static func isRetryable(_ error: Error) -> Bool {
+        if error is URLError { return true }
+        if case PbxApiClient.ApiError.httpError(let code, _) = error {
+            return code >= 500 || code == 408 || code == 429
+        }
+        return false
     }
 
     /// Log in with the stored account and save the JWT and ids.
     ///
     /// Throws `PbxSessionError.notSignedIn` without a request when there is no
     /// account or a refusal is already recorded; a 401 or 403 records the
-    /// refusal (`needsPairing`) and throws the same. Other errors pass through.
+    /// refusal (`needsPairing`) and throws the same. Also throws it, keeping
+    /// nothing, when the account was unpaired or replaced while the login was
+    /// out. Other errors pass through.
     static func login(store: WatchAccountStore, api: PbxApiClient) async throws -> String {
         guard !store.needsPairing, let account = store.account else {
             throw PbxSessionError.notSignedIn
         }
+        let generation = store.heldGeneration
         do {
             let response = try await api.extensionLogin(
                 extensionNumber: account.extensionNumber, password: account.sipPassword,
                 tenantDomain: account.tenantDomain)
+            guard store.heldGeneration == generation else { throw PbxSessionError.notSignedIn }
             store.jwt = response.jwt
             store.extensionId = response.extensionId
             store.tenantId = response.tenantId
             return response.jwt
         } catch PbxApiClient.ApiError.httpError(let code, _) where code == 401 || code == 403 {
+            guard store.heldGeneration == generation else { throw PbxSessionError.notSignedIn }
             store.jwt = nil
             store.needsPairing = true
             throw PbxSessionError.notSignedIn

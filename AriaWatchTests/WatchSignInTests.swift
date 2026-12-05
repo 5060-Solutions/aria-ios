@@ -1,4 +1,4 @@
-import AriaKit
+@testable import AriaKit
 import XCTest
 @testable import AriaWatch
 
@@ -10,6 +10,7 @@ final class WatchSignInTests: XCTestCase {
         StubURLProtocol.reset()
         store = makeTestStore().0
         store.save(testPayload())
+        store.heldGeneration = 20
     }
 
     override func tearDown() {
@@ -79,5 +80,59 @@ final class WatchSignInTests: XCTestCase {
         XCTAssertNotNil(store.account)
         XCTAssertNil(store.jwt)
         XCTAssertFalse(store.needsPairing)
+    }
+
+    func testOtherClientErrorNeedsPairing() async {
+        StubURLProtocol.respond(404, #"{"error":"no such tenant"}"#)
+        let result = await signIn()
+        XCTAssertEqual(result, .needsPairing)
+        XCTAssertNil(store.jwt)
+    }
+
+    func testServerErrorIsNetwork() async {
+        StubURLProtocol.respond(503, #"{"error":"down"}"#)
+        let result = await signIn()
+        XCTAssertEqual(result, .network)
+        XCTAssertNotNil(store.account)
+        XCTAssertFalse(store.needsPairing)
+    }
+
+    /// An unpair (wipe) lands while the login is out: the late JWT is not kept
+    /// and no device is registered.
+    func testUnpairDuringLoginKeepsNothing() async {
+        let store = store!
+        StubURLProtocol.handler = { request in
+            store.wipe()
+            return request.url!.path.hasSuffix("/extension-login")
+                ? (200, Data(loginJSON.utf8)) : (200, Data(#"{"device_id":"d1"}"#.utf8))
+        }
+        let result = await signIn()
+        XCTAssertEqual(result, .needsPairing)
+        XCTAssertNil(store.jwt)
+        XCTAssertNil(store.extensionId)
+        XCTAssertNil(store.tenantId)
+        XCTAssertNil(store.pbxDeviceId)
+        XCTAssertEqual(StubURLProtocol.requests.map(\.path), ["/api/v1/auth/extension-login"])
+    }
+
+    /// An unpair lands while the device registration is out: the new device
+    /// row is taken away again and its id not kept.
+    func testUnpairDuringRegisterUnregistersTheNewDevice() async {
+        let store = store!
+        StubURLProtocol.handler = { request in
+            switch request.url!.path {
+            case "/api/v1/auth/extension-login": return (200, Data(loginJSON.utf8))
+            case "/api/v1/devices/register":
+                store.wipe()
+                return (200, Data(#"{"device_id":"d1"}"#.utf8))
+            default: return (200, Data("{}".utf8))
+            }
+        }
+        let result = await signIn()
+        XCTAssertEqual(result, .needsPairing)
+        XCTAssertNil(store.pbxDeviceId)
+        XCTAssertEqual(StubURLProtocol.requests.map(\.path),
+                       ["/api/v1/auth/extension-login", "/api/v1/devices/register", "/api/v1/devices/unregister"])
+        XCTAssertEqual(StubURLProtocol.requests.last?.body?["device_id"] as? String, "d1")
     }
 }

@@ -1,4 +1,4 @@
-import AriaKit
+@testable import AriaKit
 import Foundation
 
 /// Answers every request from `handler`, recording what was sent. Install

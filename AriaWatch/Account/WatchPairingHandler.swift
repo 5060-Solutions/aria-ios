@@ -48,7 +48,14 @@ struct WatchPairingHandler {
     }
 
     private func signInAndReply(generation: Int64) async {
-        switch await signIn() {
+        let result = await signIn()
+        guard store.heldGeneration == generation else {
+            // Unpaired (or replaced) while signing in: the unpair wins. Drop
+            // whatever the sign-in wrote after it, and don't answer.
+            if store.heldGeneration == nil { store.wipe() }
+            return
+        }
+        switch result {
         case .signedIn(let deviceId):
             send(WatchPairResult(generation: generation, deviceId: deviceId, error: nil))
         case .needsPairing:

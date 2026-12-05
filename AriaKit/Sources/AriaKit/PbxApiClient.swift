@@ -10,13 +10,19 @@ public class PbxApiClient {
     public let session: URLSession
 
     /// Sends one JSON API request in place of `session.data(for:delegate:)`.
-    /// For tests on watchOS, where a stub `URLProtocol` only sees GET requests.
-    public typealias Transport = (URLRequest, URLSessionTaskDelegate) async throws -> (Data, URLResponse)
-    private let transport: Transport?
+    /// Tests only (`@testable import`): on watchOS a stub `URLProtocol` only
+    /// sees GET requests. A transport must honor the redirect delegate.
+    typealias Transport = (URLRequest, URLSessionTaskDelegate) async throws -> (Data, URLResponse)
+    private var transport: Transport?
 
-    public init(baseUrl: String, session: URLSession = .shared, transport: Transport? = nil) {
+    public init(baseUrl: String, session: URLSession = .shared) {
         self.baseUrl = baseUrl.hasSuffix("/") ? String(baseUrl.dropLast()) : baseUrl
         self.session = session
+    }
+
+    /// A client whose requests go through `transport`. Tests only.
+    convenience init(baseUrl: String, transport: @escaping Transport) {
+        self.init(baseUrl: baseUrl)
         self.transport = transport
     }
 
