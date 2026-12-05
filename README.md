@@ -140,7 +140,9 @@ The app requires:
 
 `AriaWatch` is a watchOS 26 app embedded in the iPhone app (it lands at
 `Aria.app/Watch/AriaWatch.app`). It links `AriaKit` only: no engine, no
-CallKit, no push. For now it shows a "Set up Aria on your iPhone" screen.
+CallKit, no push. Paired from the iPhone's Settings, it shows voicemail, recent
+calls, texts, internal chat and forwarding, and places calls on another of
+your devices.
 Its strings live in `AriaWatch/Resources/Localizable.xcstrings`; the watch
 tests check that every string has de, es and fr translations and uses
 American English.
@@ -162,7 +164,11 @@ com.apple.CoreSimulator.SimRuntime.watchOS-27-2`.
 Before a signed build or TestFlight upload, Josh has to create in the Apple
 developer account: the App ID `com.solutions5060.aria.ios.watchkitapp`, the
 widget App ID `com.solutions5060.aria.ios.watchkitapp.widgets` and the App
-Group `group.com.solutions5060.aria.watch` (watch targets only). The PBX also
+Group `group.com.solutions5060.aria.watch` (watch targets only), and the App
+Store profiles `scripts/testflight-release.sh` exports the watch app and
+widget with: "Aria iOS Watch App Store" and "Aria iOS Watch Widgets App Store"
+(override with `ARIA_WATCH_PROFILE` and `ARIA_WATCH_WIDGET_PROFILE`), both with
+the App Group. Without them the TestFlight export fails. The PBX also
 has to accept the device platform `watchos`; until it does, watch registration
 answers 400, which is recorded and is not a pairing failure.
 
