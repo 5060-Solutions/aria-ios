@@ -37,7 +37,18 @@ final class GlanceStore: GlanceUpdating {
     }
 
     func update(_ change: (inout WatchGlance) -> Void) {
+        update(when: { true }, change)
+    }
+
+    /// Writes only while `isCurrent` holds, checked under the same lock
+    /// `clear` takes: a write from an account that was wiped meanwhile is
+    /// dropped instead of landing after the clear.
+    func update(when isCurrent: () -> Bool, _ change: (inout WatchGlance) -> Void) {
         lock.lock()
+        guard isCurrent() else {
+            lock.unlock()
+            return
+        }
         let before = load()
         var after = before
         change(&after)
@@ -49,9 +60,49 @@ final class GlanceStore: GlanceUpdating {
         }
     }
 
+    /// `recentsSeenAt`, only while `isCurrent` holds (see `update(when:_:)`).
+    func setRecentsSeen(_ date: Date, when isCurrent: () -> Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isCurrent() else { return }
+        recentsSeenAt = date
+    }
+
     /// Signed out: forget the counts and what was seen.
     func clear() {
-        update { $0 = .empty }
+        lock.lock()
         defaults.removeObject(forKey: Self.recentsSeenKey)
+        lock.unlock()
+        update { $0 = .empty }
     }
 }
+
+/// Glance writes on behalf of the account held when this was made. Once that
+/// account is wiped or replaced they are dropped, so a late answer can't put
+/// its counts back on the watch face.
+final class AccountGlance: GlanceUpdating {
+    private let glance: GlanceStore
+    private let account: WatchAccountStore
+    private let generation: Int64?
+
+    init(glance: GlanceStore = .shared, account: WatchAccountStore) {
+        self.glance = glance
+        self.account = account
+        generation = account.heldGeneration
+    }
+
+    /// The account this was made for is still the one held.
+    func isCurrent() -> Bool {
+        account.heldGeneration == generation
+    }
+
+    func update(_ change: (inout WatchGlance) -> Void) {
+        glance.update(when: isCurrent, change)
+    }
+
+    /// The recents screen showed the newest call.
+    func seen(_ date: Date) {
+        glance.setRecentsSeen(date, when: isCurrent)
+    }
+}
+

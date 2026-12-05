@@ -150,4 +150,83 @@ final class GlanceRefresherTests: XCTestCase {
         _ = await model.delete("b")
         XCTAssertEqual(store.load().unreadVoicemail, 2)
     }
+
+    // MARK: - Writes from an account that is gone
+
+    /// Accounts over `glance`, holding generation 20.
+    private func signedIn(_ glance: GlanceStore) -> WatchAccountStore {
+        let accounts = WatchAccountStore(
+            defaults: UserDefaults(suiteName: "glance-accounts-\(UUID().uuidString)")!, glance: glance)
+        accounts.save(testPayload(generation: 20))
+        accounts.heldGeneration = 20
+        return accounts
+    }
+
+    func testAccountGlanceWritesForTheHeldAccount() async {
+        let store = makeStore()
+        let accounts = signedIn(store)
+        defer { accounts.wipe() }
+        let pbx = FakeWatchPBX()
+        pbx.voicemail = .success([message("a", read: false)])
+        let model = VoicemailModel(pbx: pbx, glance: AccountGlance(glance: store, account: accounts),
+                                   sessionEnded: {})
+        await model.refresh()
+        XCTAssertEqual(store.load().unreadVoicemail, 1)
+    }
+
+    func testVoicemailAnswerAfterAWipeLeavesTheGlanceEmpty() async {
+        let store = makeStore()
+        let accounts = signedIn(store)
+        let pbx = FakeWatchPBX()
+        pbx.voicemail = .success([message("a", read: false)])
+        pbx.onVoicemail = { accounts.wipe() }
+        let model = VoicemailModel(pbx: pbx, glance: AccountGlance(glance: store, account: accounts),
+                                   sessionEnded: {})
+        await model.refresh()
+        XCTAssertEqual(store.load(), .empty)
+    }
+
+    func testRecentsAnswerAfterAWipeLeavesTheGlanceEmpty() async {
+        let store = makeStore()
+        let accounts = signedIn(store)
+        let pbx = FakeWatchPBX()
+        pbx.recents = .success([call("new", at: 200, missed: true)])
+        pbx.onRecents = { accounts.wipe() }
+        let glance = AccountGlance(glance: store, account: accounts)
+        let recents = RecentsModel(pbx: pbx, ownExtension: "101", seen: { glance.seen($0) }, glance: glance)
+        await recents.refresh()
+        XCTAssertEqual(store.load(), .empty)
+        XCTAssertNil(store.recentsSeenAt)
+    }
+
+    func testBackgroundRefreshAfterAWipeLeavesTheGlanceEmpty() async {
+        let store = makeStore()
+        let accounts = signedIn(store)
+        let pbx = FakeWatchPBX()
+        pbx.voicemail = .success([message("a", read: false)])
+        pbx.recents = .success([call("new", at: 200, missed: true)])
+        pbx.onVoicemail = { accounts.wipe() }
+        let glance = AccountGlance(glance: store, account: accounts)
+        _ = await GlanceRefresher(pbx: pbx, store: store, ownExtension: "101",
+                                  isCurrent: glance.isCurrent).refresh()
+        XCTAssertEqual(store.load(), .empty)
+    }
+
+    /// A late answer for the previous account doesn't land on the next one.
+    func testAnswerForAReplacedAccountIsDropped() async {
+        let store = makeStore()
+        let accounts = signedIn(store)
+        defer { accounts.wipe() }
+        let pbx = FakeWatchPBX()
+        pbx.voicemail = .success([message("a", read: false)])
+        pbx.onVoicemail = {
+            accounts.wipe()
+            accounts.save(testPayload(generation: 30, extensionNumber: "102"))
+            accounts.heldGeneration = 30
+        }
+        let model = VoicemailModel(pbx: pbx, glance: AccountGlance(glance: store, account: accounts),
+                                   sessionEnded: {})
+        await model.refresh()
+        XCTAssertEqual(store.load(), .empty)
+    }
 }

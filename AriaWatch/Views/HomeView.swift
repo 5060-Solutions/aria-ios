@@ -10,7 +10,7 @@ struct HomeView: View {
     init(state: WatchState, pbx: WatchPBX) {
         self.state = state
         self.pbx = pbx
-        _voicemail = State(initialValue: VoicemailModel(pbx: pbx, glance: GlanceStore.shared))
+        _voicemail = State(initialValue: VoicemailModel(pbx: pbx, glance: AccountGlance(account: state.store)))
         _messages = State(initialValue: MessagesModel(pbx: pbx))
     }
 
@@ -25,9 +25,10 @@ struct HomeView: View {
                     Label("Keypad", systemImage: "circle.grid.3x3.fill")
                 }
                 NavigationLink {
+                    let glance = AccountGlance(account: state.store)
                     RecentsView(pbx: pbx, model: RecentsModel(
                         pbx: pbx, ownExtension: state.store.account?.extensionNumber ?? "",
-                        seen: { GlanceStore.shared.recentsSeenAt = $0 }, glance: GlanceStore.shared),
+                        seen: { glance.seen($0) }, glance: glance),
                         messages: messages)
                 } label: {
                     Label("Recents", systemImage: "clock")

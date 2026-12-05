@@ -20,8 +20,12 @@ final class FakeWatchPBX: WatchPBX {
 
     func signOut() async { signOuts += 1 }
 
+    /// Runs as `recentCalls` is asked, before it answers.
+    var onRecents: (() -> Void)?
+
     func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall] {
         recentLimits.append(limit)
+        onRecents?()
         return try recents.get()
     }
 
@@ -50,7 +54,13 @@ final class FakeWatchPBX: WatchPBX {
     private(set) var markedRead: [String] = []
     private(set) var deleted: [String] = []
 
-    func voicemailMessages() async throws -> [PbxApiClient.VoicemailMessage]? { try voicemail.get() }
+    /// Runs as `voicemailMessages` is asked, before it answers.
+    var onVoicemail: (() -> Void)?
+
+    func voicemailMessages() async throws -> [PbxApiClient.VoicemailMessage]? {
+        onVoicemail?()
+        return try voicemail.get()
+    }
 
     func markVoicemailRead(id: String) async throws {
         markedRead.append(id)
