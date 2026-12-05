@@ -8901,28 +8901,6 @@
         }
       }
     },
-    "Your watch couldn't reach your phone system. Check its connection and try again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Watch konnte deine Telefonanlage nicht erreichen. Prüfe ihre Verbindung und versuche es erneut."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu reloj no pudo contactar con tu centralita. Comprueba su conexión e inténtalo de nuevo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre montre n’a pas pu joindre votre standard. Vérifiez sa connexion et réessayez."
-          }
-        }
-      }
-    },
     "Your watch couldn't reach your phone system. It tries again when you open Aria on your watch." : {
       "localizations" : {
         "de" : {

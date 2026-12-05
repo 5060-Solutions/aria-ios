@@ -41,10 +41,11 @@ struct WatchSection: View {
             return Text("Aria is set up on your Apple Watch.")
         case .failed(.signInFailed):
             return Text("Your watch couldn't sign in. Try again.")
-        case .failed(.network):
-            return Text("Your watch couldn't reach your phone system. Check its connection and try again.")
         case .failed(.rejected):
             return Text("Your watch refused an old setup request. Try again.")
+        case .failed(.network):
+            // Not reached: a network failure keeps the pairing pending (`.retrying`).
+            return nil
         case .failed(.platformUnsupported), .noWatch, .off:
             return nil
         }

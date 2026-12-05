@@ -69,8 +69,15 @@ final class WatchConnectedReporter {
     /// The last state the PBX was told, to send the final "false" once.
     private var lastReportedConnected: Bool?
     private var timer: Timer?
+    /// Aria is in the foreground: the timer runs while this holds and the
+    /// account is signed in.
+    private var active = false
     private var running = false
     private var rerun = false
+    /// Unpairs waiting for the report in flight to finish.
+    private var idleWaiters: [CheckedContinuation<Void, Never>] = []
+    /// The controller's unpair is under way: nothing reports "connected".
+    private var isUnpairing: () -> Bool = { false }
 
     var isTimerRunning: Bool { timer != nil }
 
@@ -89,19 +96,30 @@ final class WatchConnectedReporter {
             Task { @MainActor in await self?.report() }
         }
         controller.beforeUnpair = { [weak self] in await self?.willUnpair() }
+        isUnpairing = { [weak controller] in controller?.isUnpairing ?? false }
     }
 
     // MARK: Lifecycle
 
     func becameActive() async {
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: Self.reportInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { Task { await self?.tick() } }
-        }
+        active = true
+        startTimer()
         await report()
     }
 
     func resignedActive() {
+        active = false
+        stopTimer()
+    }
+
+    private func startTimer() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: Self.reportInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { _ = Task { await self?.tick() } }
+        }
+    }
+
+    private func stopTimer() {
         timer?.invalidate()
         timer = nil
     }
@@ -109,8 +127,13 @@ final class WatchConnectedReporter {
     func tick() async { await report() }
 
     /// Aria is about to unpair the watch: tell the PBX once that it is gone,
-    /// while its device still exists.
+    /// while its device still exists. A report already in flight finishes
+    /// first, so the "false" is the last thing the PBX hears; reports asked
+    /// for meanwhile send nothing (`isUnpairing`).
     func willUnpair() async {
+        if running {
+            await withCheckedContinuation { idleWaiters.append($0) }
+        }
         guard isSignedIn(), let instance = sipInstance() else { return }
         guard let id = cached?.id ?? store.deviceId else { return }
         cached = nil
@@ -127,7 +150,12 @@ final class WatchConnectedReporter {
             return
         }
         running = true
-        defer { running = false }
+        defer {
+            running = false
+            let waiters = idleWaiters
+            idleWaiters = []
+            waiters.forEach { $0.resume() }
+        }
         repeat {
             rerun = false
             await reportOnce()
@@ -135,7 +163,15 @@ final class WatchConnectedReporter {
     }
 
     private func reportOnce() async {
-        guard isSignedIn(), let instance = sipInstance() else { return }
+        guard isSignedIn() else {
+            // Signed out: nothing to report until the next sign-in.
+            stopTimer()
+            return
+        }
+        if active, timer == nil { startTimer() }
+        guard let instance = sipInstance() else { return }
+        // The unpair sends the final "false" itself.
+        if isUnpairing() { return }
         guard store.paired else {
             // The watch left (it signed itself out): one last "false".
             if let id = cached?.id, lastReportedConnected == true {
@@ -148,7 +184,7 @@ final class WatchConnectedReporter {
             }
             return
         }
-        guard let id = await resolveId() else { return }
+        guard let id = await resolveId(), !isUnpairing(), store.paired else { return }
         let connected = session.sessionState.isConnected
         await send(WatchConnectedReport(deviceId: id, connected: connected), instance: instance, cache: true)
     }

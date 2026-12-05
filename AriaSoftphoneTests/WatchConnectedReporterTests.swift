@@ -239,4 +239,117 @@ final class WatchConnectedReporterTests: XCTestCase {
         XCTAssertEqual(backend.deviceReads, 1)
         XCTAssertEqual(backend.reports.count, 2)
     }
+
+    // MARK: Sign-out stops the timer
+
+    func testTheTimerStopsOnSignOutAndRestartsOnSignIn() async {
+        backend.devices = [device("w-pair", kind: "watch")]
+        let reporter = makeReporter()
+        await reporter.becameActive()
+        XCTAssertTrue(reporter.isTimerRunning)
+        signedIn = false
+        await reporter.tick()
+        XCTAssertFalse(reporter.isTimerRunning)
+        signedIn = true
+        await reporter.report()
+        XCTAssertTrue(reporter.isTimerRunning)
+        reporter.resignedActive()
+        await reporter.report()
+        XCTAssertFalse(reporter.isTimerRunning, "No timer while Aria is in the background")
+    }
+
+    // MARK: Unpair through the real controller
+
+    private final class Link: WatchLink {
+        var hasWatchApp = true
+        var onMessage: (([String: Any]) -> Void)?
+        var onStateChange: (() -> Void)?
+        var onWatchChanged: (() -> Void)?
+        var sessionState = WatchSessionState(
+            isPaired: true, isWatchAppInstalled: true, isReachable: true, isActivated: true)
+        func activate() {}
+        func transfer(_ message: [String: Any]) {}
+        func updateState(_ context: [String: Any]) throws {}
+        func cancelPendingTransfers() {}
+    }
+
+    /// Each report takes a few hops to answer, like a network call; `holdNext`
+    /// keeps the next one in flight until `release()`.
+    @MainActor
+    private final class SlowBackend: WatchConnectedBackend {
+        var reports: [WatchConnectedReport] = []
+        var holdNext = false
+        private var held: CheckedContinuation<Void, Never>?
+
+        func devices() async throws -> [UserDevice] {
+            await Task.yield()
+            return []
+        }
+
+        func report(sipInstance: String, report: WatchConnectedReport) async throws {
+            reports.append(report)
+            if holdNext {
+                holdNext = false
+                await withCheckedContinuation { held = $0 }
+            } else {
+                for _ in 0..<5 { await Task.yield() }
+            }
+        }
+
+        func release() {
+            held?.resume()
+            held = nil
+        }
+    }
+
+    private func pairedController() -> (WatchPairingController, WatchConnectedReporter, SlowBackend) {
+        store.deviceId = "w-1"
+        let controller = WatchPairingController(
+            link: Link(), store: store, account: { _ in nil }, unregister: { _ in },
+            unregisterWith: { _, _, _ in }, now: { 1_765_000_000_000 })
+        let slow = SlowBackend()
+        let reporter = WatchConnectedReporter(
+            store: store, session: controller, backend: slow,
+            isSignedIn: { true }, sipInstance: { "urn:uuid:phone" })
+        reporter.attach(to: controller)
+        return (controller, reporter, slow)
+    }
+
+    private func settle() async {
+        for _ in 0..<50 { await Task.yield() }
+    }
+
+    /// The report the unpair schedules must not POST "connected" after the
+    /// final "false": the false is the last thing the PBX hears.
+    func testUnpairEndsWithTheFinalFalse() async {
+        let (controller, reporter, slow) = pairedController()
+        await settle()
+        slow.reports = []
+        await controller.unpair()
+        await settle()
+        withExtendedLifetime(reporter) {}
+        XCTAssertEqual(slow.reports.map(\.connected), [false])
+        XCTAssertEqual(slow.reports.last?.deviceId, "w-1")
+        XCTAssertFalse(store.paired)
+    }
+
+    /// A report already in flight when the unpair starts finishes first; the
+    /// final "false" goes after it.
+    func testUnpairWaitsForAReportInFlight() async {
+        let (controller, reporter, slow) = pairedController()
+        await settle()
+        slow.reports = []
+        slow.holdNext = true
+        let inFlight = Task { await reporter.report() }
+        await settle()
+        XCTAssertEqual(slow.reports.map(\.connected), [true])
+        let unpairing = Task { await controller.unpair() }
+        await settle()
+        XCTAssertEqual(slow.reports.map(\.connected), [true], "The false waits for the report in flight")
+        slow.release()
+        await inFlight.value
+        await unpairing.value
+        await settle()
+        XCTAssertEqual(slow.reports.map(\.connected), [true, false])
+    }
 }

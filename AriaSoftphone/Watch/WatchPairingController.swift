@@ -101,6 +101,9 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     var onChange: (() -> Void)?
     /// Awaited when an unpair starts, before the watch's PBX device goes.
     var beforeUnpair: (() async -> Void)?
+    /// An unpair has started and not finished: nothing may report the watch
+    /// as connected until the store says unpaired.
+    var isUnpairing: Bool { unpairing }
     /// The watch's last failure, shown until the next pair or unpair.
     private var lastError: WatchPairError?
     /// An unpair is in progress: the watch's answers are stale.
@@ -149,7 +152,8 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
             }
         } else if !link.hasWatchApp {
             status = .noWatch
-        } else if let lastError {
+        } else if let lastError, lastError != .network {
+            // A network failure never ends the pairing (it stays `.retrying`).
             status = .failed(lastError)
         } else {
             status = .off
@@ -196,6 +200,10 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     /// Sign-out: unregister with the captured credentials, then publish the
     /// unpaired state. Runs before the account is cleared, without
     /// `PbxSession`, which would log in again with the account being removed.
+    ///
+    /// No final watch-connected "false" is sent, unlike `unpair()`: the
+    /// watch's PBX device is removed at the same time, and the PBX forgets
+    /// the report with it. A report would also need the account that is going.
     func signOut(jwt: String, apiUrl: String) {
         guard store.paired || store.deviceId != nil else { return }
         if let deviceId = store.deviceId, !jwt.isEmpty, !apiUrl.isEmpty {

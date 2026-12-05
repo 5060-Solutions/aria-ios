@@ -16,7 +16,8 @@ struct WatchSessionState: Equatable {
 }
 
 protocol WatchSessionStateProviding: AnyObject {
-    var sessionState: WatchSessionState { get }
+    /// Read on the main actor: the controller that provides it lives there.
+    @MainActor var sessionState: WatchSessionState { get }
 }
 
 /// The phone's connection to the Aria watch app. `WCWatchLink` is the real
