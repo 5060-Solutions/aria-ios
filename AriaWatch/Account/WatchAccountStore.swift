@@ -109,12 +109,13 @@ final class WatchAccountStore {
         set { defaults.set(newValue, forKey: Key.deviceRegistrationRefused) }
     }
 
-    /// Forget the account and the session; keeps `lastUnpairedGeneration`.
+    /// Forget the account, the session and the last "Talk on" choice; keeps
+    /// `lastUnpairedGeneration`.
     func wipe() {
         KeychainStore.remove(KeychainStore.sipPasswordKey)
         KeychainStore.remove(KeychainStore.jwtKey)
         for key in [Key.account, Key.extensionId, Key.tenantId, Key.pbxDeviceId, Key.heldGeneration,
-                    Key.needsPairing, Key.deviceRegistrationRefused] {
+                    Key.needsPairing, Key.deviceRegistrationRefused, UserDefaultsLastChoiceStore.key] {
             defaults.removeObject(forKey: key)
         }
     }

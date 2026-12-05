@@ -2,6 +2,8 @@ import AriaKit
 import SwiftUI
 
 /// The green Call button: tap and long-press go to the caller's handlers.
+/// A gesture view, so its accessibility is spelled out: a button whose
+/// activation is the tap, with the long-press as a named action.
 struct CallButton: View {
     let enabled: Bool
     let onTap: () -> Void
@@ -16,8 +18,11 @@ struct CallButton: View {
             .contentShape(Capsule())
             .onTapGesture { if enabled { onTap() } }
             .onLongPressGesture { if enabled { onLongPress() } }
+            .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
-            .accessibilityHidden(false)
+            .accessibilityAction { if enabled { onTap() } }
+            .accessibilityAction(named: Text("Call with last choice")) { if enabled { onLongPress() } }
+            .disabled(!enabled)
     }
 }
 

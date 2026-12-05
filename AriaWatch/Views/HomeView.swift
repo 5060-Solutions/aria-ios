@@ -9,12 +9,14 @@ struct HomeView: View {
         NavigationStack {
             List {
                 NavigationLink {
-                    KeypadView()
+                    TalkOnHost(pbx: pbx) { onCall, onQuickCall in
+                        KeypadView(onCall: onCall, onQuickCall: onQuickCall)
+                    }
                 } label: {
                     Label("Keypad", systemImage: "circle.grid.3x3.fill")
                 }
                 NavigationLink {
-                    RecentsView(model: RecentsModel(
+                    RecentsView(pbx: pbx, model: RecentsModel(
                         pbx: pbx, ownExtension: state.store.account?.extensionNumber ?? "",
                         seen: { UserDefaults.standard.set($0, forKey: "glance.recentsSeenAt") }))
                 } label: {

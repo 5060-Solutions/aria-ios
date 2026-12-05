@@ -9,6 +9,13 @@ protocol WatchPBX: AnyObject {
     func signOut() async
     /// The newest call records of the signed-in extension, newest first.
     func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall]
+    /// The user's registered devices (`GET /me/devices`), in the PBX's order.
+    /// The watch has no SIP registration, so none of them is the watch.
+    func devices() async throws -> [UserDevice]
+    /// Ring `deviceId` and have it dial `destination` (`POST /me/calls`): the call id.
+    func placeCall(destination: String, deviceId: String) async throws -> String
+    /// How a call from `placeCall` is going.
+    func callStatus(callId: String) async throws -> PbxApiClient.OriginatedCallStatus
 }
 
 /// `WatchPBX` over the watch's own REST session.
@@ -32,6 +39,25 @@ final class LiveWatchPBX: WatchPBX {
         }
         return try await session.authorized { jwt in
             try await api.callRecords(jwt: jwt, extensionId: extensionId, limit: limit)
+        }
+    }
+
+    func devices() async throws -> [UserDevice] {
+        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in try await api.userDevices(jwt: jwt) }
+    }
+
+    func placeCall(destination: String, deviceId: String) async throws -> String {
+        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in
+            try await api.placeCall(jwt: jwt, destination: destination, deviceId: deviceId)
+        }
+    }
+
+    func callStatus(callId: String) async throws -> PbxApiClient.OriginatedCallStatus {
+        guard let api = client(), let tenantId = store.tenantId else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in
+            try await api.originatedCallStatus(jwt: jwt, tenantId: tenantId, callId: callId)
         }
     }
 

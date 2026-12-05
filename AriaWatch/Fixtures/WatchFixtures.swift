@@ -12,6 +12,21 @@ enum WatchFixtures {
 final class FixtureWatchPBX: WatchPBX {
     func signOut() async {}
 
+    func devices() async throws -> [UserDevice] {
+        [
+            UserDevice(registrationId: "fx-iphone", label: "iPhone", userAgent: "Aria iOS", transport: "tls",
+                       online: true, canPlaceCalls: true),
+            UserDevice(registrationId: "fx-desk", label: "Desk phone", userAgent: "Yealink T54W", transport: "udp",
+                       online: true, canPlaceCalls: true),
+        ]
+    }
+
+    func placeCall(destination: String, deviceId: String) async throws -> String { "fx-call" }
+
+    func callStatus(callId: String) async throws -> PbxApiClient.OriginatedCallStatus {
+        PbxApiClient.OriginatedCallStatus(status: .ringing, detail: nil)
+    }
+
     func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall] {
         let now = Date()
         func call(_ id: String, _ direction: String, _ number: String, _ name: String?,

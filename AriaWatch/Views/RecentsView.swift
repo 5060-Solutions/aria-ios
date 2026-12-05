@@ -2,6 +2,7 @@ import AriaKit
 import SwiftUI
 
 struct RecentsView: View {
+    let pbx: WatchPBX
     @State var model: RecentsModel
 
     var body: some View {
@@ -20,7 +21,9 @@ struct RecentsView: View {
             case .loaded(let calls):
                 List(calls) { call in
                     NavigationLink {
-                        NumberView(recent: call)
+                        TalkOnHost(pbx: pbx) { onCall, onQuickCall in
+                            NumberView(recent: call, onCall: onCall, onQuickCall: onQuickCall)
+                        }
                     } label: {
                         RecentRow(call: call)
                     }

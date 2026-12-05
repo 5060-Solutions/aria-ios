@@ -53,6 +53,8 @@ struct KeypadView: View {
                 .onTapGesture { digits = Keypad.append(digits, "0") }
                 .onLongPressGesture { digits = Keypad.append(digits, "+") }
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction { digits = Keypad.append(digits, "0") }
+                .accessibilityAction(named: Text("Add plus")) { digits = Keypad.append(digits, "+") }
         } else {
             Button { digits = Keypad.append(digits, key) } label: { label }
                 .buttonStyle(.plain)
