@@ -5,23 +5,30 @@ import SwiftUI
 /// A gesture view, so its accessibility is spelled out: a button whose
 /// activation is the tap, with the long-press as a named action.
 struct CallButton: View {
+    var title: LocalizedStringKey = "Call"
+    var systemImage = "phone.fill"
     let enabled: Bool
     let onTap: () -> Void
-    let onLongPress: () -> Void
+    /// Without one the button has no long-press.
+    var onLongPress: (() -> Void)?
 
     var body: some View {
-        Label("Call", systemImage: "phone.fill")
+        Label(title, systemImage: systemImage)
             .font(.headline)
             .frame(maxWidth: .infinity, minHeight: 34)
             .background(.green.opacity(enabled ? 1 : 0.35), in: Capsule())
             .foregroundStyle(.white)
             .contentShape(Capsule())
             .onTapGesture { if enabled { onTap() } }
-            .onLongPressGesture { if enabled { onLongPress() } }
+            .onLongPressGesture { if enabled { onLongPress?() } }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if enabled { onTap() } }
-            .accessibilityAction(named: Text("Call with last choice")) { if enabled { onLongPress() } }
+            .accessibilityActions {
+                if let onLongPress {
+                    Button("Call with last choice") { if enabled { onLongPress() } }
+                }
+            }
             .disabled(!enabled)
     }
 }

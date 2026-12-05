@@ -4,6 +4,10 @@ import SwiftUI
 /// 4x3 keypad. Call is wired by the calling screens; without a handler the
 /// button stays disabled.
 struct KeypadView: View {
+    /// What the green button says and does; "Call" unless the screen is
+    /// choosing a number for something else.
+    var confirmTitle: LocalizedStringKey = "Call"
+    var confirmImage = "phone.fill"
     var onCall: ((String) -> Void)?
     var onQuickCall: ((String) -> Void)?
 
@@ -35,8 +39,8 @@ struct KeypadView: View {
                     }
                 }
             }
-            CallButton(enabled: !digits.isEmpty && onCall != nil,
-                       onTap: { onCall?(digits) }, onLongPress: { onQuickCall?(digits) })
+            CallButton(title: confirmTitle, systemImage: confirmImage, enabled: !digits.isEmpty && onCall != nil,
+                       onTap: { onCall?(digits) }, onLongPress: onQuickCall.map { quick in { quick(digits) } })
         }
         .navigationTitle("Keypad")
         .navigationBarTitleDisplayMode(.inline)

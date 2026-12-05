@@ -24,6 +24,16 @@ protocol WatchPBX: AnyObject {
     func deleteVoicemail(id: String) async throws
     /// The message's audio in a temporary file the caller deletes.
     func downloadVoicemailAudio(id: String) async throws -> URL
+
+    /// The extension's Do Not Disturb (`GET /extensions/{id}/features`).
+    func features() async throws -> PbxApiClient.ExtensionFeatures
+    func setDoNotDisturb(_ enabled: Bool) async throws
+    /// The extension's call forwards: at most one of each type.
+    func forwards() async throws -> [PbxApiClient.CallForward]
+    func createForward(type: PbxApiClient.ForwardType, destination: String, ringTimeoutSecs: Int,
+                       enabled: Bool) async throws -> PbxApiClient.CallForward
+    func updateForward(id: String, destination: String, ringTimeoutSecs: Int,
+                       enabled: Bool) async throws -> PbxApiClient.CallForward
 }
 
 /// `WatchPBX` over the watch's own REST session.
@@ -105,6 +115,41 @@ final class LiveWatchPBX: WatchPBX {
         guard let api = client() else { throw PbxSessionError.notSignedIn }
         return try await session.authorized { jwt in
             try await api.downloadVoicemailAudio(jwt: jwt, messageId: id)
+        }
+    }
+
+    func features() async throws -> PbxApiClient.ExtensionFeatures {
+        guard let api = client(), let extensionId = store.extensionId else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in try await api.features(jwt: jwt, extensionId: extensionId) }
+    }
+
+    func setDoNotDisturb(_ enabled: Bool) async throws {
+        guard let api = client(), let extensionId = store.extensionId else { throw PbxSessionError.notSignedIn }
+        try await session.authorized { jwt in
+            try await api.setDoNotDisturb(jwt: jwt, extensionId: extensionId, enabled: enabled)
+        }
+    }
+
+    func forwards() async throws -> [PbxApiClient.CallForward] {
+        guard let api = client(), let extensionId = store.extensionId else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in try await api.forwards(jwt: jwt, extensionId: extensionId) }
+    }
+
+    func createForward(type: PbxApiClient.ForwardType, destination: String, ringTimeoutSecs: Int,
+                       enabled: Bool) async throws -> PbxApiClient.CallForward {
+        guard let api = client(), let extensionId = store.extensionId else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in
+            try await api.createForward(jwt: jwt, extensionId: extensionId, type: type, destination: destination,
+                                        ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
+        }
+    }
+
+    func updateForward(id: String, destination: String, ringTimeoutSecs: Int,
+                       enabled: Bool) async throws -> PbxApiClient.CallForward {
+        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in
+            try await api.updateForward(jwt: jwt, id: id, destination: destination,
+                                        ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
         }
     }
 

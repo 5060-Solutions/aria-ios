@@ -44,6 +44,12 @@ struct HomeView: View {
                         }
                     }
                 }
+                NavigationLink {
+                    ForwardingView(pbx: pbx, ownExtension: state.store.account?.extensionNumber ?? "",
+                                   model: ForwardingModel(pbx: pbx))
+                } label: {
+                    Label("Forwarding", systemImage: "phone.arrow.right")
+                }
             }
             .navigationTitle("Aria")
             .task { await voicemail.refresh() }

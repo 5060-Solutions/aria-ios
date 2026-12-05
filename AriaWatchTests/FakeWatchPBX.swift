@@ -63,4 +63,47 @@ final class FakeWatchPBX: WatchPBX {
     }
 
     func downloadVoicemailAudio(id: String) async throws -> URL { URL(fileURLWithPath: "/tmp/\(id).m4a") }
+
+    /// The extension's Do Not Disturb as `features()` answers.
+    var dndState: Result<Bool, Error> = .success(false)
+    var dndResult: Result<Void, Error> = .success(())
+    /// Every `setDoNotDisturb` asked.
+    private(set) var dnd: [Bool] = []
+    var forwardList: Result<[PbxApiClient.CallForward], Error> = .success([])
+    /// Answers `createForward` and `updateForward` when it is a failure.
+    var forwardResult: Result<Void, Error> = .success(())
+
+    enum ForwardCall: Equatable {
+        case create(type: PbxApiClient.ForwardType, destination: String, ringTimeoutSecs: Int, enabled: Bool)
+        case update(id: String, destination: String, ringTimeoutSecs: Int, enabled: Bool)
+    }
+    private(set) var forwardCalls: [ForwardCall] = []
+
+    func features() async throws -> PbxApiClient.ExtensionFeatures {
+        PbxApiClient.ExtensionFeatures(doNotDisturb: try dndState.get())
+    }
+
+    func setDoNotDisturb(_ enabled: Bool) async throws {
+        dnd.append(enabled)
+        try dndResult.get()
+    }
+
+    func forwards() async throws -> [PbxApiClient.CallForward] { try forwardList.get() }
+
+    func createForward(type: PbxApiClient.ForwardType, destination: String, ringTimeoutSecs: Int,
+                       enabled: Bool) async throws -> PbxApiClient.CallForward {
+        forwardCalls.append(.create(type: type, destination: destination, ringTimeoutSecs: ringTimeoutSecs, enabled: enabled))
+        try forwardResult.get()
+        return PbxApiClient.CallForward(id: "new-\(type.rawValue)", forwardType: type, destination: destination,
+                                        ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
+    }
+
+    func updateForward(id: String, destination: String, ringTimeoutSecs: Int,
+                       enabled: Bool) async throws -> PbxApiClient.CallForward {
+        forwardCalls.append(.update(id: id, destination: destination, ringTimeoutSecs: ringTimeoutSecs, enabled: enabled))
+        try forwardResult.get()
+        let type = (try? forwardList.get())?.first { $0.id == id }?.forwardType ?? .unconditional
+        return PbxApiClient.CallForward(id: id, forwardType: type, destination: destination,
+                                        ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
+    }
 }

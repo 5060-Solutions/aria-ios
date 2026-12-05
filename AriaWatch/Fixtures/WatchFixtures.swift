@@ -12,6 +12,37 @@ enum WatchFixtures {
 final class FixtureWatchPBX: WatchPBX {
     func signOut() async {}
 
+    private var dnd = false
+    private var forwardList = [
+        PbxApiClient.CallForward(id: "fx-busy", forwardType: .busy, destination: "+13035550100",
+                                 ringTimeoutSecs: 20, enabled: true),
+    ]
+
+    func features() async throws -> PbxApiClient.ExtensionFeatures {
+        PbxApiClient.ExtensionFeatures(doNotDisturb: dnd)
+    }
+
+    func setDoNotDisturb(_ enabled: Bool) async throws { dnd = enabled }
+
+    func forwards() async throws -> [PbxApiClient.CallForward] { forwardList }
+
+    func createForward(type: PbxApiClient.ForwardType, destination: String, ringTimeoutSecs: Int,
+                       enabled: Bool) async throws -> PbxApiClient.CallForward {
+        let forward = PbxApiClient.CallForward(id: "fx-\(type.rawValue)", forwardType: type, destination: destination,
+                                               ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
+        forwardList.append(forward)
+        return forward
+    }
+
+    func updateForward(id: String, destination: String, ringTimeoutSecs: Int,
+                       enabled: Bool) async throws -> PbxApiClient.CallForward {
+        guard let index = forwardList.firstIndex(where: { $0.id == id }) else { throw URLError(.badURL) }
+        forwardList[index] = PbxApiClient.CallForward(
+            id: id, forwardType: forwardList[index].forwardType, destination: destination,
+            ringTimeoutSecs: ringTimeoutSecs, enabled: enabled)
+        return forwardList[index]
+    }
+
     func devices() async throws -> [UserDevice] {
         [
             UserDevice(registrationId: "fx-iphone", label: "iPhone", userAgent: "Aria iOS", transport: "tls",

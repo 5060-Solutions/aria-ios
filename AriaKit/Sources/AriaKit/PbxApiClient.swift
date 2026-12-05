@@ -372,6 +372,8 @@ public class PbxApiClient {
     public struct ExtensionFeatures: Decodable, Equatable {
         public let doNotDisturb: Bool
 
+        public init(doNotDisturb: Bool) { self.doNotDisturb = doNotDisturb }
+
         enum CodingKeys: String, CodingKey {
             case doNotDisturb = "do_not_disturb"
         }
