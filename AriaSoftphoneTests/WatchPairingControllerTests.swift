@@ -15,9 +15,11 @@ final class WatchPairingControllerTests: XCTestCase {
         var transfers: [[String: Any]] = []
         var contexts: [[String: Any]] = []
         var updateStateError: Error?
+        var canceledTransfers = 0
 
         func activate() { activated = true }
         func transfer(_ message: [String: Any]) { transfers.append(message) }
+        func cancelPendingTransfers() { canceledTransfers += 1 }
         func updateState(_ context: [String: Any]) throws {
             if let updateStateError { throw updateStateError }
             contexts.append(context)
@@ -200,6 +202,47 @@ final class WatchPairingControllerTests: XCTestCase {
         XCTAssertNil(store.deviceId)
         XCTAssertFalse(store.paired)
         XCTAssertFalse(store.pending)
+        XCTAssertEqual(controller.status, .off)
+    }
+
+    func testUnpairCancelsAQueuedPairMessage() async {
+        let controller = makeController()
+        controller.pair()
+        XCTAssertEqual(link.canceledTransfers, 0)
+        await controller.unpair()
+        XCTAssertEqual(link.canceledTransfers, 1)
+    }
+
+    func testSignOutCancelsAQueuedPairMessage() {
+        let controller = makeController()
+        controller.pair()
+        controller.signOut(jwt: "", apiUrl: "")
+        XCTAssertEqual(link.canceledTransfers, 1)
+    }
+
+    func testSwitchStaysOffWhileTheWatchIsBeingRemoved() async throws {
+        weak var current: WatchPairingController?
+        var statusDuringUnregister: WatchPairingStatus?
+        let controller = WatchPairingController(
+            link: link, store: store,
+            account: { [unowned self] in self.account($0) },
+            unregister: { [unowned self] _ in
+                // The watch state changes while the server removal is in flight.
+                self.link.onStateChange?()
+                statusDuringUnregister = current?.status
+            },
+            now: { Self.clock }
+        )
+        current = controller
+        controller.activate()
+        controller.pair()
+        controller.handle(try result(store.generation, "dev-w", nil))
+        XCTAssertEqual(controller.status, .paired)
+
+        await controller.unpair()
+
+        XCTAssertTrue(store.paired == false)
+        XCTAssertEqual(statusDuringUnregister, .off)
         XCTAssertEqual(controller.status, .off)
     }
 

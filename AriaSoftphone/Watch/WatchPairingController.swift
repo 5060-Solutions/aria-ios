@@ -115,7 +115,10 @@ final class WatchPairingController: ObservableObject {
     }
 
     func refresh() {
-        if store.paired {
+        if unpairing {
+            // The store says paired until the unregister finishes; the switch stays off.
+            status = link.hasWatchApp ? .off : .noWatch
+        } else if store.paired {
             status = store.pending ? .waitingForWatch : .paired
         } else if !link.hasWatchApp {
             status = .noWatch
@@ -153,12 +156,12 @@ final class WatchPairingController: ObservableObject {
 
     func unpair() async {
         unpairing = true
-        defer { unpairing = false }
-        status = link.hasWatchApp ? .off : .noWatch
+        refresh()
         // The server removal must not wait for the watch.
         if let deviceId = store.deviceId {
             await unregister(deviceId)
         }
+        unpairing = false
         publishUnpaired()
     }
 
@@ -214,9 +217,11 @@ final class WatchPairingController: ObservableObject {
         refresh()
     }
 
-    /// A new generation with `paired: false`, then the store cleared; each
-    /// step runs even if publishing fails (the watch is out of reach).
+    /// Cancel a still-queued pair message, publish a new generation with
+    /// `paired: false`, then clear the store; each step runs even if
+    /// publishing fails (the watch is out of reach).
     private func publishUnpaired() {
+        link.cancelPendingTransfers()
         let generation = WatchPairingRules.nextGeneration(previous: store.generation, nowMillis: now())
         store.generation = generation
         publish(WatchPairingState(generation: generation, paired: false))

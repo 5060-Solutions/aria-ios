@@ -1,3 +1,4 @@
+import AriaKit
 import Foundation
 import WatchConnectivity
 
@@ -19,6 +20,9 @@ protocol WatchLink: AnyObject {
     func transfer(_ message: [String: Any])
     /// WCSession.updateApplicationContext.
     func updateState(_ context: [String: Any]) throws
+    /// Cancel every queued pair message that hasn't reached the watch yet: it
+    /// holds the SIP password.
+    func cancelPendingTransfers()
 }
 
 /// `WatchLink` over the default `WCSession`.
@@ -48,6 +52,14 @@ final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
     func updateState(_ context: [String: Any]) throws {
         guard let session else { return }
         try session.updateApplicationContext(context)
+    }
+
+    func cancelPendingTransfers() {
+        guard let session else { return }
+        for transfer in session.outstandingUserInfoTransfers
+        where transfer.userInfo["kind"] as? String == WatchMessageKind.pair.rawValue {
+            transfer.cancel()
+        }
     }
 
     // MARK: WCSessionDelegate (called on a background queue)
