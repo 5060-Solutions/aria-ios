@@ -13,11 +13,12 @@ extension UserDevice {
 }
 
 extension OriginateError {
-    /// What the watch tells the person; the iPhone app's wording.
+    /// What the watch tells the person; the iPhone app's wording, except the
+    /// emergency refusal, which points at the watch's own phone app.
     var watchMessage: String {
         switch self {
         case .emergency, .api(statusCode: 422):
-            return String(localized: "Calling rules do not allow this call from another device. Dial emergency numbers on this phone itself.")
+            return String(localized: "Calling rules do not allow this call from another device. Emergency numbers open the phone app on your watch.")
         case .notSignedIn:
             return String(localized: "Sign in to place a call from another device.")
         case .api(statusCode: 400):

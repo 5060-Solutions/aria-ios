@@ -3,7 +3,7 @@ import SwiftUI
 
 struct RecentsView: View {
     let pbx: WatchPBX
-    @State var model: RecentsModel
+    let model: RecentsModel
     var messages: MessagesModel?
 
     var body: some View {
@@ -36,6 +36,14 @@ struct RecentsView: View {
     }
 }
 
+extension RecentCall {
+    /// What VoiceOver says for the call's icon.
+    var directionLabel: String {
+        if missed { return String(localized: "Missed") }
+        return outbound ? String(localized: "Outgoing") : String(localized: "Incoming")
+    }
+}
+
 private struct RecentRow: View {
     let call: RecentCall
 
@@ -43,7 +51,7 @@ private struct RecentRow: View {
         HStack(spacing: 6) {
             Image(systemName: call.outbound ? "phone.arrow.up.right" : "phone.arrow.down.left")
                 .foregroundStyle(call.missed ? .red : .secondary)
-                .accessibilityLabel(call.missed ? Text("Missed") : Text(""))
+                .accessibilityLabel(call.directionLabel)
             VStack(alignment: .leading, spacing: 0) {
                 Text(call.name ?? (call.number.isEmpty ? String(localized: "Unknown") : call.number))
                     .foregroundStyle(call.missed ? .red : .primary)

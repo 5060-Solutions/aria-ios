@@ -1,3 +1,4 @@
+import AriaKit
 import XCTest
 @testable import AriaWatch
 
@@ -53,6 +54,64 @@ final class WatchStringsTests: XCTestCase {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../AriaWatch/Resources/Localizable.xcstrings").standardized
         XCTAssertEqual(try CatalogCheck.problems(catalogAt: url), [])
+    }
+
+    /// Quick replies are sent as texts: in every language each one fits one
+    /// SMS segment, even as UCS-2 with accents and curly apostrophes.
+    func testQuickRepliesFitOneSegmentInEveryLanguage() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../AriaWatch/Resources/Localizable.xcstrings").standardized
+        let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let strings = root?["strings"] as? [String: Any] ?? [:]
+        for key in QuickReplyChoices.all {
+            XCTAssertEqual(SmsSegments(key).segments, 1, key)
+            let localizations = (strings[key] as? [String: Any])?["localizations"] as? [String: Any]
+            for language in ["de", "es", "fr"] {
+                let unit = (localizations?[language] as? [String: Any])?["stringUnit"] as? [String: Any]
+                let value = try XCTUnwrap(unit?["value"] as? String, "\(key) has no \(language) value")
+                XCTAssertEqual(SmsSegments(value).segments, 1, "\(language): \(value)")
+            }
+        }
+    }
+
+    private func watchCatalogValues(_ language: String) throws -> [String: [String]] {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../AriaWatch/Resources/Localizable.xcstrings").standardized
+        let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let strings = root?["strings"] as? [String: Any] ?? [:]
+        var values: [String: [String]] = [:]
+        for (key, entry) in strings {
+            let loc = ((entry as? [String: Any])?["localizations"] as? [String: Any])?[language] as? [String: Any]
+            var units = [loc?["stringUnit"] as? [String: Any]].compactMap { $0 }
+            let forms = (loc?["variations"] as? [String: Any])?["plural"] as? [String: Any] ?? [:]
+            units += forms.values.compactMap { ($0 as? [String: Any])?["stringUnit"] as? [String: Any] }
+            values[key] = units.compactMap { $0["value"] as? String }
+        }
+        return values
+    }
+
+    /// French: curly apostrophes, and a no-break space before ? ! ; and :
+    /// (narrow before ? ! ;), never a plain space or none.
+    func testFrenchTypography() throws {
+        let badSpace = try NSRegularExpression(pattern: "(^|[^\u{202F}])[?!;]|(^|[^\u{00A0}]):(?!//)")
+        for (key, values) in try watchCatalogValues("fr") {
+            for value in values {
+                XCTAssertFalse(value.contains("'"), "\(key): straight apostrophe in \(value)")
+                let range = NSRange(value.startIndex..., in: value)
+                XCTAssertNil(badSpace.firstMatch(in: value, range: range), "\(key): spacing in \(value)")
+            }
+        }
+    }
+
+    /// Translations the ledger corrected.
+    func testCorrectedTranslations() throws {
+        let de = try watchCatalogValues("de"), es = try watchCatalogValues("es"), fr = try watchCatalogValues("fr")
+        XCTAssertEqual(de["Talk on"], ["Telefonieren über"])
+        XCTAssertEqual(es["Talk on"], ["Hablar desde"])
+        XCTAssertEqual(fr["Talk on"], ["Prendre l\u{2019}appel sur"])
+        XCTAssertEqual(fr["Calling your %@…"], ["Appel vers votre %@…"])
+        XCTAssertEqual(es["Yes"], ["Sí"])
+        XCTAssertEqual(es["Can't talk now, text me"], ["No puedo hablar ahora, escríbeme"])
     }
 
     func testCatalogCheckCatchesBritishAndMissing() throws {

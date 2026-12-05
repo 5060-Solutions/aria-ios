@@ -107,7 +107,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se déconnecter d’Aria sur cette montre ?"
+            "value": "Se déconnecter d’Aria sur cette montre ?"
           }
         }
       }
@@ -196,6 +196,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Manqué"
+          }
+        }
+      }
+    },
+    "Incoming": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingehend"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrante"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrant"
+          }
+        }
+      }
+    },
+    "Outgoing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgehend"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saliente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortant"
           }
         }
       }
@@ -310,24 +354,24 @@
         }
       }
     },
-    "Calling rules do not allow this call from another device. Dial emergency numbers on this phone itself.": {
+    "Calling rules do not allow this call from another device. Emergency numbers open the phone app on your watch.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Anrufregeln erlauben diesen Anruf von einem anderen Gerät nicht. Wähle Notrufnummern direkt auf diesem Telefon."
+            "value": "Die Anrufregeln erlauben diesen Anruf von einem anderen Gerät nicht. Notrufnummern öffnen die Telefon-App auf deiner Uhr."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las reglas de llamadas no permiten esta llamada desde otro dispositivo. Marca los números de emergencia en este mismo teléfono."
+            "value": "Las reglas de llamadas no permiten esta llamada desde otro dispositivo. Los números de emergencia abren la app Teléfono de tu reloj."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les règles d'appel n'autorisent pas cet appel depuis un autre appareil. Composez les numéros d'urgence sur ce téléphone même."
+            "value": "Les règles d’appel n’autorisent pas cet appel depuis un autre appareil. Les numéros d’urgence ouvrent l’app Téléphone de votre montre."
           }
         }
       }
@@ -371,7 +415,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce numéro n'est pas valide."
+            "value": "Ce numéro n’est pas valide."
           }
         }
       }
@@ -393,7 +437,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre compte n'a pas de poste pouvant passer des appels."
+            "value": "Votre compte n’a pas de poste pouvant passer des appels."
           }
         }
       }
@@ -415,7 +459,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cet appareil n'est plus sur votre compte."
+            "value": "Cet appareil n’est plus sur votre compte."
           }
         }
       }
@@ -437,7 +481,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cet appareil est hors ligne ou ne peut pas passer d'appels pour le moment."
+            "value": "Cet appareil est hors ligne ou ne peut pas passer d’appels pour le moment."
           }
         }
       }
@@ -459,7 +503,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trop d'appels depuis d'autres appareils. Réessayez dans une minute."
+            "value": "Trop d’appels depuis d’autres appareils. Réessayez dans une minute."
           }
         }
       }
@@ -481,7 +525,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'appel n'a pas pu être passé."
+            "value": "L’appel n’a pas pu être passé."
           }
         }
       }
@@ -503,7 +547,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'appareil n'a pas répondu à temps."
+            "value": "L’appareil n’a pas répondu à temps."
           }
         }
       }
@@ -525,7 +569,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'appel n'a pas pu être passé à temps."
+            "value": "L’appel n’a pas pu être passé à temps."
           }
         }
       }
@@ -613,7 +657,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le contact avec le PBX a été perdu pendant l'appel."
+            "value": "Le contact avec le PBX a été perdu pendant l’appel."
           }
         }
       }
@@ -667,19 +711,19 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sprechen über"
+            "value": "Telefonieren über"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hablar en"
+            "value": "Hablar desde"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parler sur"
+            "value": "Prendre l’appel sur"
           }
         }
       }
@@ -833,7 +877,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Appel de votre %@…"
+            "value": "Appel vers votre %@…"
           }
         }
       }
@@ -1119,7 +1163,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supprimer ce message vocal ?"
+            "value": "Supprimer ce message vocal ?"
           }
         }
       }
@@ -1647,7 +1691,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous : %@"
+            "value": "Vous : %@"
           }
         }
       }
@@ -1669,7 +1713,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ : %@"
+            "value": "%@ : %@"
           }
         }
       }
@@ -1779,7 +1823,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "J'arrive"
+            "value": "J’arrive"
           }
         }
       }
@@ -1817,7 +1861,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No puedo hablar ahora, escribeme"
+            "value": "No puedo hablar ahora, escríbeme"
           }
         },
         "fr": {
@@ -1839,7 +1883,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si"
+            "value": "Sí"
           }
         },
         "fr": {
@@ -1889,7 +1933,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merci !"
+            "value": "Merci !"
           }
         }
       }

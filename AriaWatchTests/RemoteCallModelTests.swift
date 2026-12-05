@@ -37,6 +37,15 @@ final class RemoteCallModelTests: XCTestCase {
                        "That device is offline or cannot place calls right now.")
     }
 
+    /// The watch's own wording: emergency numbers open its phone app, not
+    /// "this phone".
+    func testEmergencyRefusalUsesTheWatchWording() {
+        let watchWording = "Calling rules do not allow this call from another device. "
+            + "Emergency numbers open the phone app on your watch."
+        XCTAssertEqual(OriginateError.emergency.watchMessage, watchWording)
+        XCTAssertEqual(OriginateError.api(statusCode: 422).watchMessage, watchWording)
+    }
+
     func testGoneDeviceIsStated() async {
         let pbx = FakeWatchPBX()
         pbx.placeResult = .failure(PbxApiClient.ApiError.httpError(statusCode: 404, message: "gone"))

@@ -47,4 +47,15 @@ final class RecentsModelTests: XCTestCase {
         XCTAssertEqual(state.status, .needsPairing)
         guard case .failed = model.state else { return XCTFail("not failed") }
     }
+
+    /// VoiceOver hears each call's direction, never an empty label.
+    func testRowsSpeakTheirDirection() {
+        func recent(outbound: Bool, missed: Bool) -> RecentCall {
+            RecentCall(id: "c", name: nil, number: "200", dialable: "200", outbound: outbound, missed: missed,
+                       startedAt: Date(timeIntervalSince1970: 0))
+        }
+        XCTAssertEqual(recent(outbound: false, missed: false).directionLabel, "Incoming")
+        XCTAssertEqual(recent(outbound: true, missed: false).directionLabel, "Outgoing")
+        XCTAssertEqual(recent(outbound: false, missed: true).directionLabel, "Missed")
+    }
 }
