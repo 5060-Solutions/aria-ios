@@ -150,8 +150,7 @@ final class WatchConnectedReporterTests: XCTestCase {
         XCTAssertEqual(backend.reports.count, 2)
     }
 
-    func testUnpairWithoutAKnownIdSendsNothing() async {
-        store.deviceId = nil
+    func testUnpairWithoutAResolvedWatchSendsNothing() async {
         await makeReporter().willUnpair()
         XCTAssertTrue(backend.reports.isEmpty)
     }
@@ -188,13 +187,34 @@ final class WatchConnectedReporterTests: XCTestCase {
         XCTAssertEqual(WatchConnectedRules.resolveWatchId(devices: rows, storedId: nil), "only")
     }
 
-    func testResolutionFallsBackToThePairResultId() {
+    func testResolutionNeverUsesThePairResultId() {
         let two = [device("a", kind: "watch"), device("b", kind: "watch")]
-        XCTAssertEqual(WatchConnectedRules.resolveWatchId(devices: two, storedId: "x"), "x")
-        XCTAssertEqual(WatchConnectedRules.resolveWatchId(devices: [], storedId: "x"), "x")
+        XCTAssertNil(WatchConnectedRules.resolveWatchId(devices: two, storedId: "x"))
+        XCTAssertNil(WatchConnectedRules.resolveWatchId(devices: [], storedId: "x"))
         // A row whose id matches but is not a watch does not count.
-        XCTAssertEqual(WatchConnectedRules.resolveWatchId(devices: [device("x", kind: "phone")], storedId: "x"), "x")
+        XCTAssertNil(WatchConnectedRules.resolveWatchId(devices: [device("x", kind: "phone")], storedId: "x"))
+        XCTAssertNil(WatchConnectedRules.resolveWatchId(devices: [device("x", kind: nil)], storedId: "x"))
         XCTAssertNil(WatchConnectedRules.resolveWatchId(devices: [], storedId: nil))
+    }
+
+    func testRowsWithoutAKindPostNothing() async {
+        // Today's PBX lists no `kind`: no report, so its network evidence stays.
+        backend.devices = [device("w-pair", kind: nil), device("other", kind: nil)]
+        let reporter = makeReporter()
+        await reporter.report()
+        await reporter.willUnpair()
+        XCTAssertTrue(backend.reports.isEmpty)
+    }
+
+    func testTheCacheFollowsTheStoredWatchId() async {
+        backend.devices = [device("a", kind: "watch"), device("b", kind: "watch")]
+        store.deviceId = "a"
+        let reporter = makeReporter()
+        await reporter.report()
+        store.deviceId = "b"
+        await reporter.report()
+        XCTAssertEqual(backend.deviceReads, 2)
+        XCTAssertEqual(backend.reports.map(\.report.deviceId), ["a", "b"])
     }
 
     func testTheResolvedIdIsCachedForThePairingGeneration() async {
@@ -208,11 +228,11 @@ final class WatchConnectedReporterTests: XCTestCase {
         XCTAssertEqual(backend.deviceReads, 2)
     }
 
-    func testAnUnreadableDeviceListFallsBackToTheStoredIdWithoutCaching() async {
+    func testAnUnreadableDeviceListSendsNothingAndIsNotCached() async {
         backend.devicesError = URLError(.notConnectedToInternet)
         let reporter = makeReporter()
         await reporter.report()
-        XCTAssertEqual(backend.reports.first?.report.deviceId, "w-pair")
+        XCTAssertTrue(backend.reports.isEmpty)
         await reporter.report()
         XCTAssertEqual(backend.deviceReads, 2)
     }
@@ -283,7 +303,8 @@ final class WatchConnectedReporterTests: XCTestCase {
 
         func devices() async throws -> [UserDevice] {
             await Task.yield()
-            return []
+            return [UserDevice(registrationId: "w-1", label: nil, userAgent: nil, transport: nil, online: true,
+                               kind: "watch")]
         }
 
         func report(sipInstance: String, report: WatchConnectedReport) async throws {
@@ -323,6 +344,7 @@ final class WatchConnectedReporterTests: XCTestCase {
     /// final "false": the false is the last thing the PBX hears.
     func testUnpairEndsWithTheFinalFalse() async {
         let (controller, reporter, slow) = pairedController()
+        await reporter.report()
         await settle()
         slow.reports = []
         await controller.unpair()

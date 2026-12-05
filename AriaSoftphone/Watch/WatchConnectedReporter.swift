@@ -7,9 +7,12 @@ import Foundation
 // nothing, and the watch simply keeps ringing as before.
 
 enum WatchConnectedRules {
-    /// The watch registration id to report for. The row of `GET /me/devices`
-    /// that is a watch and matches the stored id; else the only watch row;
-    /// else the id the watch gave in its pair result.
+    /// The watch registration id to report for: a row of `GET /me/devices`
+    /// whose `kind` is "watch". Several watch rows: the one matching the
+    /// stored id; else the only watch row; else nil. The id the watch gave in
+    /// its pair result is never used: it comes from the device-registration
+    /// table, not the registration list the PBX looks the report up in. A PBX
+    /// that lists no `kind` therefore gets no report at all.
     static func resolveWatchId(devices: [UserDevice], storedId: String?) -> String? {
         let watches = devices.filter { $0.kind == "watch" }
         if let storedId,
@@ -17,7 +20,7 @@ enum WatchConnectedRules {
             return match.registrationId
         }
         if watches.count == 1 { return watches[0].registrationId }
-        return storedId
+        return nil
     }
 }
 
@@ -64,8 +67,9 @@ final class WatchConnectedReporter {
     private let isSignedIn: () -> Bool
     private let sipInstance: () -> String?
 
-    /// The resolved watch id and the pairing generation it was resolved for.
-    private var cached: (generation: Int64, id: String)?
+    /// The resolved watch id, with the pairing generation and the stored
+    /// watch id it was resolved for.
+    private var cached: (generation: Int64, storedId: String?, id: String)?
     /// The last state the PBX was told, to send the final "false" once.
     private var lastReportedConnected: Bool?
     private var timer: Timer?
@@ -135,7 +139,7 @@ final class WatchConnectedReporter {
             await withCheckedContinuation { idleWaiters.append($0) }
         }
         guard isSignedIn(), let instance = sipInstance() else { return }
-        guard let id = cached?.id ?? store.deviceId else { return }
+        guard let id = cached?.id else { return }
         cached = nil
         lastReportedConnected = nil
         await send(WatchConnectedReport(deviceId: id, connected: false), instance: instance, cache: false)
@@ -190,17 +194,18 @@ final class WatchConnectedReporter {
     }
 
     private func resolveId() async -> String? {
-        if let cached, cached.generation == store.generation { return cached.id }
+        let storedId = store.deviceId
+        if let cached, cached.generation == store.generation, cached.storedId == storedId { return cached.id }
         do {
             let devices = try await backend.devices()
-            guard let id = WatchConnectedRules.resolveWatchId(devices: devices, storedId: store.deviceId) else {
+            guard let id = WatchConnectedRules.resolveWatchId(devices: devices, storedId: storedId) else {
                 return nil
             }
-            cached = (store.generation, id)
+            cached = (store.generation, storedId, id)
             return id
         } catch {
-            // Not cached: the next report asks again.
-            return store.deviceId
+            // Nothing is sent, and nothing is cached: the next report asks again.
+            return nil
         }
     }
 
