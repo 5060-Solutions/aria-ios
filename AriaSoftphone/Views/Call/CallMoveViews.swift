@@ -119,6 +119,18 @@ struct MoveToView: View {
     /// The popover's size at regular width: room for a few devices.
     static let popoverWidth: CGFloat = 400
     static let popoverHeight: CGFloat = 320
+    /// Never shorter than this as a sheet: a few devices and the title.
+    static let minimumSheetHeight: CGFloat = 220
+
+    /// The height available under the call's caller block, when known. The
+    /// sheet is that tall, so it starts below the timer whatever the screen
+    /// size, text size or rows above.
+    var sheetHeight: CGFloat?
+
+    private var detent: PresentationDetent {
+        guard let sheetHeight else { return .medium }
+        return .height(max(Self.minimumSheetHeight, sheetHeight))
+    }
 
     var body: some View {
         NavigationStack {
@@ -162,7 +174,7 @@ struct MoveToView: View {
             }
         }
         .frame(idealWidth: Self.popoverWidth, idealHeight: Self.popoverHeight)
-        .presentationDetents([.medium])
+        .presentationDetents([detent])
         .presentationBackground(AriaColor.background)
         // Dark in both appearances, as the call screen and its keypad are,
         // whether it opens as a sheet or as a popover.
