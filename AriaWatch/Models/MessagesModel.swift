@@ -16,6 +16,8 @@ final class MessagesModel {
     /// Every inbox's conversations, newest first.
     private(set) var rows: [Row] = []
     private(set) var thread: PbxApiClient.MessagingThread?
+    /// `thread`'s messages, oldest first, sorted once when it loads.
+    private(set) var threadMessages: [PbxApiClient.MessagingMessage] = []
     private(set) var sending = false
     private(set) var error: String?
     /// False until the first `refresh` has answered.
@@ -48,37 +50,73 @@ final class MessagesModel {
     /// The inbox a new text to someone goes from.
     var defaultInbox: PbxApiClient.MessagingInbox? { inboxes.first { $0.enabled } }
 
+    /// One inbox failing (a 404 for a number just unassigned) must not hide
+    /// the others: it keeps what it had. The failure shows only when the
+    /// inboxes themselves cannot be listed or every inbox failed.
     func refresh() async {
+        let list: [PbxApiClient.MessagingInbox]
         do {
-            let list = try await pbx.inboxes()
-            var merged: [Row] = []
-            for inbox in list {
-                let conversations = try await pbx.conversations(didId: inbox.didId)
-                merged += conversations.map { Row(didId: inbox.didId, conversation: $0) }
-            }
-            inboxes = list
-            rows = merged.sorted { $0.conversation.lastAt > $1.conversation.lastAt }
-            error = nil
-            loaded = true
+            list = try await pbx.inboxes()
         } catch {
             fail(error, String(localized: "Couldn't load. Tap to try again."))
+            return
+        }
+        var merged: [Row] = []
+        var firstFailure: Error?
+        var answered = 0
+        for inbox in list {
+            do {
+                let conversations = try await pbx.conversations(didId: inbox.didId)
+                merged += conversations.map { Row(didId: inbox.didId, conversation: $0) }
+                answered += 1
+            } catch {
+                firstFailure = firstFailure ?? error
+                if case PbxSessionError.notSignedIn = error { sessionEnded() }
+                merged += rows.filter { $0.didId == inbox.didId }
+            }
+        }
+        inboxes = list
+        rows = merged.sorted { $0.conversation.lastAt > $1.conversation.lastAt }
+        if let firstFailure, answered == 0 {
+            // Nothing loaded for any inbox: say so (and keep the earlier rows).
+            fail(firstFailure, String(localized: "Couldn't load. Tap to try again."))
+        } else {
+            error = nil
+            loaded = true
         }
     }
 
     /// The last messages with `number`.
     func open(didId: String, number: String) async {
-        if thread?.remoteNumber != number { thread = nil }
+        if thread?.remoteNumber != number {
+            thread = nil
+            threadMessages = []
+        }
         do {
-            thread = try await pbx.thread(didId: didId, number: number)
+            let loaded = try await pbx.thread(didId: didId, number: number)
+            thread = loaded
+            threadMessages = loaded.messages.sorted { $0.createdAt < $1.createdAt }
             error = nil
         } catch {
             fail(error, String(localized: "Couldn't load. Tap to try again."))
         }
     }
 
+    /// Reply opened for `to`: drop an old error and make sure the thread is
+    /// loaded, so an opted-out number shows its reason before anything is sent.
+    func prepareReply(didId: String, to: String) async {
+        error = nil
+        await loadThreadIfNeeded(didId: didId, number: to)
+    }
+
+    private func loadThreadIfNeeded(didId: String, number: String) async {
+        if thread?.remoteNumber != number { await open(didId: didId, number: number) }
+    }
+
     /// Send `body`. A failed send keeps its key: sending the same body to the
     /// same number again reuses it.
     func reply(didId: String, to: String, body: String) async -> Bool {
+        await loadThreadIfNeeded(didId: didId, number: to)
         let optedOut = thread?.remoteNumber == to && thread?.optedOut == true
         switch QuickReplies.problem(body: body, optedOut: optedOut) {
         case .empty: error = String(localized: "Write a message"); return false

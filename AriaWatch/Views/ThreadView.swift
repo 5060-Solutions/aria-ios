@@ -15,8 +15,8 @@ struct ThreadView: View {
         ScrollView {
             LazyVStack(spacing: 4) {
                 if let thread {
-                    ForEach(thread.messages.sorted { $0.createdAt < $1.createdAt }) { message in
-                        Bubble(message: message)
+                    ForEach(model.threadMessages) { message in
+                        Bubble(message: message, number: number)
                     }
                     if thread.optedOut {
                         Text("Opted out")
@@ -49,10 +49,24 @@ struct ThreadView: View {
 
 private struct Bubble: View {
     let message: PbxApiClient.MessagingMessage
+    let number: String
+
+    private var shownBody: String {
+        message.body.isEmpty && !message.attachments.isEmpty ? String(localized: "Photo") : message.body
+    }
+
+    /// Sent or received, for VoiceOver: the bubble's side and color say it
+    /// to the eye only.
+    private var spokenLabel: String {
+        message.isOutbound
+            ? String(localized: "You: \(shownBody)")
+            : String(localized: "\(number): \(shownBody)")
+    }
 
     var body: some View {
         VStack(alignment: message.isOutbound ? .trailing : .leading, spacing: 1) {
-            Text(message.body.isEmpty && !message.attachments.isEmpty ? String(localized: "Photo") : message.body)
+            Text(shownBody)
+                .accessibilityLabel(spokenLabel)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .background(message.isOutbound ? Color.accentColor : Color.gray.opacity(0.3),

@@ -1564,6 +1564,50 @@
         }
       }
     },
+    "You: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tú: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous : %@"
+          }
+        }
+      }
+    },
+    "%@: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ : %@"
+          }
+        }
+      }
+    },
     "Opted out": {
       "localizations": {
         "de": {
@@ -1669,7 +1713,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "J’arrive"
+            "value": "J'arrive"
           }
         }
       }
@@ -1691,7 +1735,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je te rappelle bientôt"
+            "value": "Je te rappelle plus tard"
           }
         }
       }
@@ -1707,7 +1751,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No puedo hablar ahora, escríbeme"
+            "value": "No puedo hablar ahora, escribeme"
           }
         },
         "fr": {
@@ -1729,7 +1773,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sí"
+            "value": "Si"
           }
         },
         "fr": {

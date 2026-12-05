@@ -138,4 +138,141 @@ final class MessagesModelTests: XCTestCase {
         _ = await model.reply(didId: "0100", to: "+13035550001", body: "Yes")
         XCTAssertEqual(pbx.threadAsks.count, 2)
     }
+
+    private func model(_ pbx: FakeWatchPBX, ended: @escaping @MainActor () -> Void) -> MessagesModel {
+        MessagesModel(pbx: pbx, makeKey: { "k" }, sessionEnded: ended)
+    }
+
+    func testOneFailingInboxKeepsTheOthers() async {
+        let pbx = FakeWatchPBX()
+        pbx.inboxList = .success([inbox("0100"), inbox("0200")])
+        pbx.conversationLists = ["0100": [conversation("+13035550001", minutesAgo: 30)]]
+        pbx.conversationFailures = ["0200": URLError(.badServerResponse)]
+        let model = model(pbx)
+        await model.refresh()
+        XCTAssertEqual(model.inboxes.map(\.didId), ["0100", "0200"])
+        XCTAssertEqual(model.rows.map(\.conversation.remoteNumber), ["+13035550001"])
+        XCTAssertNil(model.error)
+        XCTAssertTrue(model.loaded)
+    }
+
+    func testFailingInboxKeepsItsEarlierRows() async {
+        let pbx = FakeWatchPBX()
+        pbx.inboxList = .success([inbox("0100"), inbox("0200")])
+        pbx.conversationLists = ["0100": [conversation("+13035550001", minutesAgo: 30)],
+                                 "0200": [conversation("+13035550003", minutesAgo: 5)]]
+        let model = model(pbx)
+        await model.refresh()
+        pbx.conversationFailures = ["0200": URLError(.timedOut)]
+        await model.refresh()
+        XCTAssertEqual(model.rows.map(\.conversation.remoteNumber), ["+13035550003", "+13035550001"])
+        XCTAssertNil(model.error)
+    }
+
+    func testEveryInboxFailingShowsTheError() async {
+        let pbx = FakeWatchPBX()
+        pbx.inboxList = .success([inbox("0100"), inbox("0200")])
+        pbx.conversationFailures = ["0100": URLError(.timedOut), "0200": URLError(.timedOut)]
+        let model = model(pbx)
+        await model.refresh()
+        XCTAssertNotNil(model.error)
+        XCTAssertFalse(model.loaded)
+    }
+
+    func testInboxListFailingShowsTheError() async {
+        let pbx = FakeWatchPBX()
+        pbx.inboxList = .failure(URLError(.notConnectedToInternet))
+        let model = model(pbx)
+        await model.refresh()
+        XCTAssertNotNil(model.error)
+        XCTAssertTrue(model.rows.isEmpty)
+    }
+
+    func testNotSignedInEndsTheSession() async {
+        let pbx = FakeWatchPBX()
+        pbx.inboxList = .failure(PbxSessionError.notSignedIn)
+        var ended = 0
+        let model = model(pbx, ended: { ended += 1 })
+        await model.refresh()
+        XCTAssertEqual(ended, 1)
+        pbx.sendResults = [.failure(PbxSessionError.notSignedIn)]
+        let ok = await model.reply(didId: "0100", to: "+13035550001", body: "Hi")
+        XCTAssertFalse(ok)
+        XCTAssertEqual(ended, 2)
+    }
+
+    func testNotSignedInOnOneInboxEndsTheSession() async {
+        let pbx = FakeWatchPBX()
+        pbx.inboxList = .success([inbox("0100"), inbox("0200")])
+        pbx.conversationFailures = ["0200": PbxSessionError.notSignedIn]
+        var ended = 0
+        let model = model(pbx, ended: { ended += 1 })
+        await model.refresh()
+        XCTAssertEqual(ended, 1)
+    }
+
+    func testUnauthorizedAnswersAreMasked() async {
+        for code in [401, 403] {
+            let pbx = FakeWatchPBX()
+            pbx.sendResults = [.failure(PbxApiClient.ApiError.httpError(statusCode: code, message: "token abc expired"))]
+            let model = model(pbx)
+            let ok = await model.reply(didId: "0100", to: "+13035550001", body: "Hi")
+            XCTAssertFalse(ok)
+            XCTAssertEqual(model.error, "Couldn't send. Try again.")
+        }
+    }
+
+    func testReplyFromRecentsChecksOptOutBeforeSending() async {
+        let pbx = FakeWatchPBX()
+        pbx.threadResult = .success(PbxApiClient.MessagingThread(remoteNumber: "+13035550001", optedOut: true,
+                                                                 messages: []))
+        let model = model(pbx)
+        // No thread opened: Reply came straight from a recent call.
+        let ok = await model.reply(didId: "0100", to: "+13035550001", body: "Hi")
+        XCTAssertFalse(ok)
+        XCTAssertTrue(pbx.sent.isEmpty)
+        XCTAssertEqual(pbx.threadAsks.map(\.number), ["+13035550001"])
+        XCTAssertEqual(model.error, "This person opted out of texts")
+    }
+
+    func testPrepareReplyLoadsTheThreadAndClearsAStaleError() async {
+        let pbx = FakeWatchPBX()
+        pbx.inboxList = .failure(URLError(.timedOut))
+        let model = model(pbx)
+        await model.refresh()
+        XCTAssertNotNil(model.error)
+        pbx.threadResult = .success(PbxApiClient.MessagingThread(remoteNumber: "+13035550001", optedOut: true,
+                                                                 messages: []))
+        await model.prepareReply(didId: "0100", to: "+13035550001")
+        XCTAssertNil(model.error)
+        XCTAssertEqual(model.thread?.optedOut, true)
+    }
+
+    func testPrepareReplyReplacesAnotherNumbersThread() async {
+        let pbx = FakeWatchPBX()
+        pbx.threadResult = .success(PbxApiClient.MessagingThread(remoteNumber: "+13035550001", optedOut: false,
+                                                                 messages: []))
+        let model = model(pbx)
+        await model.open(didId: "0100", number: "+13035550001")
+        pbx.threadResult = .success(PbxApiClient.MessagingThread(remoteNumber: "+13035550002", optedOut: true,
+                                                                 messages: []))
+        await model.prepareReply(didId: "0100", to: "+13035550002")
+        XCTAssertEqual(model.thread?.remoteNumber, "+13035550002")
+        XCTAssertEqual(pbx.threadAsks.count, 2)
+    }
+
+    func testThreadMessagesAreSortedOldestFirstOnce() async {
+        func message(_ id: String, minutesAgo: Double) -> PbxApiClient.MessagingMessage {
+            PbxApiClient.MessagingMessage(id: id, direction: "inbound", body: id, status: "received",
+                                          createdAt: now.addingTimeInterval(-minutesAgo * 60),
+                                          remoteNumber: "+13035550001")
+        }
+        let pbx = FakeWatchPBX()
+        pbx.threadResult = .success(PbxApiClient.MessagingThread(
+            remoteNumber: "+13035550001", optedOut: false,
+            messages: [message("new", minutesAgo: 1), message("old", minutesAgo: 90), message("mid", minutesAgo: 30)]))
+        let model = model(pbx)
+        await model.open(didId: "0100", number: "+13035550001")
+        XCTAssertEqual(model.threadMessages.map(\.id), ["old", "mid", "new"])
+    }
 }

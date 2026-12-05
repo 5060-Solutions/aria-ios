@@ -110,6 +110,8 @@ final class FakeWatchPBX: WatchPBX {
     var inboxList: Result<[PbxApiClient.MessagingInbox], Error> = .success([])
     /// Conversations by inbox id.
     var conversationLists: [String: [PbxApiClient.MessagingConversation]] = [:]
+    /// Inboxes whose conversations fail to load.
+    var conversationFailures: [String: Error] = [:]
     var threadResult: Result<PbxApiClient.MessagingThread, Error> = .success(
         PbxApiClient.MessagingThread(remoteNumber: "", optedOut: false, messages: []))
     private(set) var threadAsks: [(didId: String, number: String)] = []
@@ -120,7 +122,8 @@ final class FakeWatchPBX: WatchPBX {
     func inboxes() async throws -> [PbxApiClient.MessagingInbox] { try inboxList.get() }
 
     func conversations(didId: String) async throws -> [PbxApiClient.MessagingConversation] {
-        conversationLists[didId] ?? []
+        if let failure = conversationFailures[didId] { throw failure }
+        return conversationLists[didId] ?? []
     }
 
     func thread(didId: String, number: String) async throws -> PbxApiClient.MessagingThread {
