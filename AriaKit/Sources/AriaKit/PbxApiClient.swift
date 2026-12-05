@@ -9,9 +9,22 @@ public class PbxApiClient {
     /// `.shared` in the app; a session with a stub `URLProtocol` in tests.
     public let session: URLSession
 
-    public init(baseUrl: String, session: URLSession = .shared) {
+    /// Sends one JSON API request in place of `session.data(for:delegate:)`.
+    /// For tests on watchOS, where a stub `URLProtocol` only sees GET requests.
+    public typealias Transport = (URLRequest, URLSessionTaskDelegate) async throws -> (Data, URLResponse)
+    private let transport: Transport?
+
+    public init(baseUrl: String, session: URLSession = .shared, transport: Transport? = nil) {
         self.baseUrl = baseUrl.hasSuffix("/") ? String(baseUrl.dropLast()) : baseUrl
         self.session = session
+        self.transport = transport
+    }
+
+    private func data(for request: URLRequest, delegate: URLSessionTaskDelegate) async throws -> (Data, URLResponse) {
+        if let transport {
+            return try await transport(request, delegate)
+        }
+        return try await session.data(for: request, delegate: delegate)
     }
 
     // MARK: - Response Types
@@ -91,12 +104,17 @@ public class PbxApiClient {
     public func registerDevice(
         jwt: String,
         pushToken: String,
-        platform: String
+        platform: String,
+        deviceName: String? = nil
     ) async throws -> DeviceResponse {
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "push_token": pushToken,
             "platform": platform,
         ]
+        // Only when given, so the iPhone's request stays unchanged.
+        if let deviceName {
+            body["device_name"] = deviceName
+        }
 
         let data: Data
         do {
@@ -863,7 +881,7 @@ public class PbxApiClient {
         // the bearer token. Every JSON API call stops at the redirect.
         let policy: RedirectPolicy = method == "GET" && followsSignedRedirect
             ? RedirectPolicy(.signedGet) : RedirectPolicy(.never)
-        let (data, response) = try await session.data(for: request, delegate: policy)
+        let (data, response) = try await self.data(for: request, delegate: policy)
         guard let http = response as? HTTPURLResponse else {
             throw ApiError.emptyResponse
         }
@@ -898,7 +916,7 @@ public class PbxApiClient {
 
         // The extension login (the SIP password in the body) and unregister
         // never follow a redirect, whatever the status.
-        let (data, response) = try await session.data(for: request, delegate: RedirectPolicy(.never))
+        let (data, response) = try await self.data(for: request, delegate: RedirectPolicy(.never))
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw ApiError.emptyResponse

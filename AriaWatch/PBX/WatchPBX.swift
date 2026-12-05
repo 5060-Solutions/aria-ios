@@ -1,0 +1,51 @@
+import AriaKit
+import Foundation
+
+/// What the watch's screens ask of the PBX. Grows with each feature; tests
+/// use fakes.
+protocol WatchPBX: AnyObject {
+    /// Unregister the watch's device (best effort), tell the iPhone, and
+    /// forget the account.
+    func signOut() async
+}
+
+/// `WatchPBX` over the watch's own REST session.
+final class LiveWatchPBX: WatchPBX {
+    private let store: WatchAccountStore
+    private let session: PbxSession
+    private let client: () -> PbxApiClient?
+    private let send: ([String: Any]) -> Void
+
+    init(store: WatchAccountStore, session: PbxSession, client: @escaping () -> PbxApiClient?,
+         send: @escaping ([String: Any]) -> Void = { PhoneLink.shared.send($0) }) {
+        self.store = store
+        self.session = session
+        self.client = client
+        self.send = send
+    }
+
+    func signOut() async {
+        if let deviceId = store.pbxDeviceId, let api = client() {
+            _ = try? await session.authorized { jwt in
+                try await api.unregisterDevice(jwt: jwt, deviceId: deviceId)
+            }
+        }
+        if let generation = store.heldGeneration {
+            if let message = try? WatchPairingState(generation: generation, paired: false).signedOutMessage() {
+                send(message)
+            }
+            store.lastUnpairedGeneration = max(store.lastUnpairedGeneration, generation)
+        }
+        store.wipe()
+    }
+}
+
+/// The app's single store, session and PBX.
+enum WatchServices {
+    static let store = WatchAccountStore()
+    static let client: (String) -> PbxApiClient = { PbxApiClient(baseUrl: $0) }
+    static let session = makeWatchSession(store: store, client: client)
+    static let pbx = LiveWatchPBX(store: store, session: session, client: {
+        store.account.map { client($0.apiUrl) }
+    })
+}

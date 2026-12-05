@@ -1,0 +1,138 @@
+import AriaKit
+import XCTest
+@testable import AriaWatch
+
+final class WatchPairingHandlerTests: XCTestCase {
+    private var store: WatchAccountStore!
+    private var replies: [[String: Any]] = []
+    private var signInCalls = 0
+
+    override func setUp() {
+        super.setUp()
+        store = makeTestStore().0
+        replies = []
+        signInCalls = 0
+    }
+
+    override func tearDown() {
+        store.wipe()
+        super.tearDown()
+    }
+
+    private func handler(_ result: WatchSignInResult, onSignIn: @escaping () -> Void = {}) -> WatchPairingHandler {
+        WatchPairingHandler(
+            store: store,
+            signIn: { [unowned self] in
+                signInCalls += 1
+                onSignIn()
+                if case .signedIn(let id) = result {
+                    store.jwt = "jwt-new"
+                    store.pbxDeviceId = id
+                }
+                return result
+            },
+            reply: { [unowned self] in replies.append($0) })
+    }
+
+    private var lastResult: WatchPairResult? {
+        replies.last.flatMap(WatchPairResult.from(message:))
+    }
+
+    func testAcceptedPairSavesSignsInAndReplies() async throws {
+        await handler(.signedIn(deviceId: "d1")).handlePair(try testPayload(generation: 20).message())
+        XCTAssertEqual(lastResult, WatchPairResult(generation: 20, deviceId: "d1", error: nil))
+        XCTAssertEqual(store.account, testPayload(generation: 20))
+        XCTAssertEqual(store.heldGeneration, 20)
+        XCTAssertEqual(signInCalls, 1)
+    }
+
+    func testLateOrReplayedPairIsRejected() async throws {
+        store.lastUnpairedGeneration = 10
+        await handler(.signedIn(deviceId: "d1")).handlePair(try testPayload(generation: 10).message())
+        XCTAssertEqual(lastResult, WatchPairResult(generation: 10, deviceId: nil, error: .rejected))
+        XCTAssertNil(store.account)
+        XCTAssertNil(store.heldGeneration)
+        XCTAssertEqual(signInCalls, 0)
+    }
+
+    func testPairForAnotherAccountWipesFirst() async throws {
+        store.save(testPayload(generation: 20, extensionNumber: "101"))
+        store.jwt = "jwt-old"
+        store.pbxDeviceId = "d-old"
+        store.heldGeneration = 20
+        var jwtAtSignIn: String? = "unset"
+        var deviceAtSignIn: String? = "unset"
+        let handler = handler(.signedIn(deviceId: "d2")) { [unowned self] in
+            jwtAtSignIn = store.jwt
+            deviceAtSignIn = store.pbxDeviceId
+        }
+        await handler.handlePair(try testPayload(generation: 30, extensionNumber: "102").message())
+        XCTAssertNil(jwtAtSignIn)
+        XCTAssertNil(deviceAtSignIn)
+        XCTAssertEqual(store.account?.extensionNumber, "102")
+        XCTAssertEqual(store.heldGeneration, 30)
+        XCTAssertEqual(lastResult, WatchPairResult(generation: 30, deviceId: "d2", error: nil))
+    }
+
+    func testSignInRefusedRepliesAndWipes() async throws {
+        store.lastUnpairedGeneration = 5
+        await handler(.needsPairing).handlePair(try testPayload(generation: 20).message())
+        XCTAssertEqual(lastResult, WatchPairResult(generation: 20, deviceId: nil, error: .signInFailed))
+        XCTAssertNil(store.account)
+        XCTAssertNil(store.heldGeneration)
+        XCTAssertEqual(store.lastUnpairedGeneration, 5)
+    }
+
+    func testNetworkKeepsAccountAndReplies() async throws {
+        await handler(.network).handlePair(try testPayload(generation: 20).message())
+        XCTAssertEqual(lastResult, WatchPairResult(generation: 20, deviceId: nil, error: .network))
+        XCTAssertEqual(store.account, testPayload(generation: 20))
+        XCTAssertEqual(store.heldGeneration, 20)
+    }
+
+    func testRetryAfterNetworkSignsInAndReplies() async throws {
+        store.save(testPayload(generation: 20))
+        store.heldGeneration = 20
+        await handler(.signedIn(deviceId: nil)).retrySignInIfNeeded()
+        XCTAssertEqual(signInCalls, 1)
+        XCTAssertEqual(lastResult, WatchPairResult(generation: 20, deviceId: nil, error: nil))
+
+        // Signed in now: nothing to retry.
+        await handler(.signedIn(deviceId: nil)).retrySignInIfNeeded()
+        XCTAssertEqual(signInCalls, 1)
+    }
+
+    func testUnpairStateWipesAndRemembersGeneration() throws {
+        store.save(testPayload(generation: 12))
+        store.jwt = "jwt"
+        store.heldGeneration = 12
+        handler(.network).handleState(try WatchPairingState(generation: 12, paired: false).context())
+        XCTAssertNil(store.account)
+        XCTAssertNil(store.jwt)
+        XCTAssertEqual(store.lastUnpairedGeneration, 12)
+    }
+
+    func testStaleUnpairDoesNotWipe() throws {
+        store.save(testPayload(generation: 12))
+        store.jwt = "jwt"
+        store.heldGeneration = 12
+        handler(.network).handleState(try WatchPairingState(generation: 11, paired: false).context())
+        XCTAssertNotNil(store.account)
+        XCTAssertEqual(store.jwt, "jwt")
+        XCTAssertEqual(store.lastUnpairedGeneration, 0)
+    }
+
+    func testMalformedIsIgnored() async throws {
+        store.save(testPayload(generation: 12))
+        store.heldGeneration = 12
+        let handler = handler(.signedIn(deviceId: "d1"))
+        await handler.handlePair(["kind": "pair", "body": Data("not json".utf8)])
+        await handler.handlePair(["kind": "pair"])
+        handler.handleState(["pairing": Data("{".utf8)])
+        handler.handleState([:])
+        XCTAssertTrue(replies.isEmpty)
+        XCTAssertEqual(signInCalls, 0)
+        XCTAssertEqual(store.account, testPayload(generation: 12))
+        XCTAssertEqual(store.heldGeneration, 12)
+    }
+}
