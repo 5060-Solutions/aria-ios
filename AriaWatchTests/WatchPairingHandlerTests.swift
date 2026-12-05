@@ -102,6 +102,20 @@ final class WatchPairingHandlerTests: XCTestCase {
         XCTAssertEqual(signInCalls, 1)
     }
 
+    /// A network failure is not final: the phone keeps publishing `paired`
+    /// for the generation, which never wipes, and the watch's retry answers.
+    func testNetworkFailureStaysRetryableWhileThePhoneWaits() async throws {
+        await handler(.network).handlePair(try testPayload(generation: 20).message())
+        handler(.network).handleState(try WatchPairingState(generation: 20, paired: true).context())
+        XCTAssertEqual(store.account, testPayload(generation: 20))
+        XCTAssertEqual(store.heldGeneration, 20)
+
+        await handler(.signedIn(deviceId: "d1")).retrySignInIfNeeded()
+        XCTAssertEqual(lastResult, WatchPairResult(generation: 20, deviceId: "d1", error: nil))
+        XCTAssertEqual(store.pbxDeviceId, "d1")
+        XCTAssertEqual(signInCalls, 2)
+    }
+
     func testUnpairStateWipesAndRemembersGeneration() throws {
         store.save(testPayload(generation: 12))
         store.jwt = "jwt"

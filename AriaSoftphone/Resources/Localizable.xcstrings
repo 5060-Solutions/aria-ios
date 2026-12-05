@@ -8923,6 +8923,28 @@
         }
       }
     },
+    "Your watch couldn't reach your phone system. It tries again when you open Aria on your watch." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Watch konnte deine Telefonanlage nicht erreichen. Sie versucht es erneut, wenn du Aria auf deiner Watch öffnest."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu reloj no pudo contactar con tu centralita. Lo volverá a intentar cuando abras Aria en tu reloj."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre montre n’a pas pu joindre votre standard. Elle réessaiera quand vous ouvrirez Aria sur votre montre."
+          }
+        }
+      }
+    },
     "Your watch couldn't sign in. Try again." : {
       "localizations" : {
         "de" : {

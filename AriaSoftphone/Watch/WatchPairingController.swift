@@ -57,6 +57,8 @@ enum WatchPairingStatus: Equatable {
     /// The account was sent; the watch finishes when the Aria app next runs.
     case waitingForWatch
     case paired
+    /// The watch couldn't reach the PBX; it tries again when Aria next runs on it.
+    case retrying
     case failed(WatchPairError)
 }
 
@@ -89,6 +91,9 @@ final class WatchPairingController: ObservableObject {
     private let store: WatchPairingStore
     private let account: (Int64) -> WatchAccountPayload?
     private let unregister: (_ deviceId: String) async -> Void
+    /// Unregister with captured credentials, without `PbxSession` (which
+    /// would log in again with an account that is going away).
+    private let unregisterWith: (_ deviceId: String, _ jwt: String, _ apiUrl: String) async -> Void
     private let now: () -> Int64
     /// The watch's last failure, shown until the next pair or unpair.
     private var lastError: WatchPairError?
@@ -96,11 +101,15 @@ final class WatchPairingController: ObservableObject {
     private var unpairing = false
 
     init(link: WatchLink, store: WatchPairingStore, account: @escaping (Int64) -> WatchAccountPayload?,
-         unregister: @escaping (_ deviceId: String) async -> Void, now: @escaping () -> Int64) {
+         unregister: @escaping (_ deviceId: String) async -> Void,
+        unregisterWith: @escaping (_ deviceId: String, _ jwt: String, _ apiUrl: String) async -> Void
+            = WatchPairingController.unregister(deviceId:jwt:apiUrl:),
+        now: @escaping () -> Int64) {
         self.link = link
         self.store = store
         self.account = account
         self.unregister = unregister
+        self.unregisterWith = unregisterWith
         self.now = now
         // A pending pair can't be paired; the store wins over the link at launch.
         refresh()
@@ -110,6 +119,9 @@ final class WatchPairingController: ObservableObject {
     func activate() {
         link.onMessage = { [weak self] message in self?.handle(message) }
         link.onStateChange = { [weak self] in self?.refresh() }
+        link.onWatchChanged = { [weak self] in
+            Task { await self?.watchChanged() }
+        }
         link.activate()
         refresh()
     }
@@ -119,7 +131,11 @@ final class WatchPairingController: ObservableObject {
             // The store says paired until the unregister finishes; the switch stays off.
             status = link.hasWatchApp ? .off : .noWatch
         } else if store.paired {
-            status = store.pending ? .waitingForWatch : .paired
+            if store.pending {
+                status = lastError == .network ? .retrying : .waitingForWatch
+            } else {
+                status = .paired
+            }
         } else if !link.hasWatchApp {
             status = .noWatch
         } else if let lastError {
@@ -171,11 +187,43 @@ final class WatchPairingController: ObservableObject {
     func signOut(jwt: String, apiUrl: String) {
         guard store.paired || store.deviceId != nil else { return }
         if let deviceId = store.deviceId, !jwt.isEmpty, !apiUrl.isEmpty {
-            Task {
-                try? await PbxApiClient(baseUrl: apiUrl).unregisterDevice(jwt: jwt, deviceId: deviceId)
-            }
+            let unregisterWith = unregisterWith
+            Task { await unregisterWith(deviceId, jwt, apiUrl) }
         }
         publishUnpaired()
+    }
+
+    /// A new code replaced the signed-in account. Another account (server,
+    /// domain or extension): the watch is signed out with the old account's
+    /// JWT and API URL, captured before the new account was saved. The same
+    /// account with a new password: the watch is sent the new one.
+    func accountReplaced(previous: AccountSettings, previousPassword: String?, jwt: String,
+                         current: AccountSettings, password: String) {
+        let sameAccount = previous.apiUrl == current.apiUrl && previous.domain == current.domain
+            && previous.username == current.username
+        guard sameAccount else {
+            signOut(jwt: jwt, apiUrl: previous.apiUrl)
+            return
+        }
+        guard previousPassword != password, store.paired, !unpairing else { return }
+        // A queued pair holds the old password.
+        link.cancelPendingTransfers()
+        let deviceId = store.deviceId
+        store.paired = false
+        pair()
+        if !store.paired {
+            // Not sent (no watch app right now): sign the watch out instead.
+            store.paired = true
+            store.deviceId = deviceId
+            signOut(jwt: jwt, apiUrl: previous.apiUrl)
+        }
+    }
+
+    /// The user switched to another Apple Watch: the new one holds no account.
+    /// Remove the old watch's device and turn the switch off.
+    func watchChanged() async {
+        guard store.paired || store.deviceId != nil, !unpairing else { return }
+        await unpair()
     }
 
     /// pair-result and signed-out from the watch.
@@ -191,8 +239,18 @@ final class WatchPairingController: ObservableObject {
 
     private func handle(_ result: WatchPairResult) {
         guard !unpairing, store.paired, result.generation == store.generation else { return }
-        if let error = result.error, error != .platformUnsupported {
-            // The switch goes off; so does the published state.
+        if result.error == .network {
+            // The watch keeps the account and tries again when Aria next runs
+            // on it: the pairing stays pending, with the reason in the footer.
+            lastError = .network
+            store.pending = true
+        } else if let error = result.error, error != .platformUnsupported {
+            // The switch goes off; so does the published state. A watch that
+            // was set up and is now refused can't remove its own device.
+            if let deviceId = store.deviceId {
+                let unregister = unregister
+                Task { await unregister(deviceId) }
+            }
             lastError = error
             store.deviceId = nil
             store.paired = false
@@ -202,6 +260,7 @@ final class WatchPairingController: ObservableObject {
             // platform_unsupported: the watch is set up, only its PBX device is missing.
             store.deviceId = result.deviceId
             store.pending = false
+            lastError = nil
         }
         refresh()
     }
@@ -238,6 +297,11 @@ final class WatchPairingController: ObservableObject {
         } catch {
             AppLog.shared.log("Watch", "Could not publish the pairing state")
         }
+    }
+
+    /// Errors are ignored: a 404 means the device is already gone.
+    nonisolated static func unregister(deviceId: String, jwt: String, apiUrl: String) async {
+        try? await PbxApiClient(baseUrl: apiUrl).unregisterDevice(jwt: jwt, deviceId: deviceId)
     }
 
     // MARK: - Account

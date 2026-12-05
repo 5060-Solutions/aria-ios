@@ -26,7 +26,7 @@ struct WatchSection: View {
 
     private var isOn: Bool {
         switch controller.status {
-        case .waitingForWatch, .paired: return true
+        case .waitingForWatch, .retrying, .paired: return true
         case .noWatch, .off, .failed: return false
         }
     }
@@ -35,6 +35,8 @@ struct WatchSection: View {
         switch controller.status {
         case .waitingForWatch:
             return Text("Open Aria on your watch to finish setting it up.")
+        case .retrying:
+            return Text("Your watch couldn't reach your phone system. It tries again when you open Aria on your watch.")
         case .paired:
             return Text("Aria is set up on your Apple Watch.")
         case .failed(.signInFailed):

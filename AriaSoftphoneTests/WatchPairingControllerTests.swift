@@ -16,6 +16,7 @@ final class WatchPairingControllerTests: XCTestCase {
         var contexts: [[String: Any]] = []
         var updateStateError: Error?
         var canceledTransfers = 0
+        var onWatchChanged: (() -> Void)?
 
         func activate() { activated = true }
         func transfer(_ message: [String: Any]) { transfers.append(message) }
@@ -44,31 +45,51 @@ final class WatchPairingControllerTests: XCTestCase {
     private var link: FakeWatchLink!
     private var store: MemoryStore!
     private var unregistered: [String] = []
+    /// Unregisters with captured credentials: device id, JWT, API URL.
+    private var unregisteredWith: [[String]] = []
+    private var onUnregister: (() -> Void)?
     private var signedIn = true
+    private var username = "1001"
+    private var password = "pw"
 
     override func setUp() async throws {
         link = FakeWatchLink()
         store = MemoryStore()
         unregistered = []
+        unregisteredWith = []
+        onUnregister = nil
         signedIn = true
+        username = "1001"
+        password = "pw"
+    }
+
+    private func settings(username: String = "1001", apiUrl: String = "https://api.example.com") -> AccountSettings {
+        AccountSettings(
+            username: username, domain: "acme.example.com", registrar: "sip.example.com",
+            port: 0, transport: "", displayName: "Ada", apiUrl: apiUrl,
+            gatewayUrl: "", voicemailNumber: ""
+        )
     }
 
     /// The account the app would read from AccountSettings and the Keychain.
     private func account(_ generation: Int64) -> WatchAccountPayload? {
         guard signedIn else { return nil }
-        let settings = AccountSettings(
-            username: "1001", domain: "acme.example.com", registrar: "sip.example.com",
-            port: 0, transport: "", displayName: "Ada", apiUrl: "https://api.example.com",
-            gatewayUrl: "", voicemailNumber: ""
-        )
-        return WatchPairingController.payload(for: settings, password: "pw", generation: generation)
+        return WatchPairingController.payload(for: settings(username: username), password: password,
+                                              generation: generation)
     }
 
     private func makeController() -> WatchPairingController {
         WatchPairingController(
             link: link, store: store,
             account: { [unowned self] in self.account($0) },
-            unregister: { [unowned self] in self.unregistered.append($0) },
+            unregister: { [unowned self] in
+                self.unregistered.append($0)
+                self.onUnregister?()
+            },
+            unregisterWith: { [unowned self] deviceId, jwt, apiUrl in
+                self.unregisteredWith.append([deviceId, jwt, apiUrl])
+                self.onUnregister?()
+            },
             now: { Self.clock }
         )
     }
@@ -172,6 +193,33 @@ final class WatchPairingControllerTests: XCTestCase {
         XCTAssertFalse(store.paired)
         XCTAssertFalse(store.pending)
         XCTAssertEqual(link.lastState?.paired, false)
+    }
+
+    /// A watch that couldn't reach the PBX keeps its account and tries again:
+    /// the switch stays on, nothing unpaired is published, and the footer says why.
+    func testNetworkFailureKeepsThePairingPending() throws {
+        let controller = makeController()
+        controller.pair()
+        let generation = store.generation
+        let contexts = link.contexts.count
+        controller.handle(try result(generation, nil, .network))
+        XCTAssertEqual(controller.status, .retrying)
+        XCTAssertTrue(store.paired)
+        XCTAssertTrue(store.pending)
+        XCTAssertEqual(store.generation, generation)
+        XCTAssertEqual(link.contexts.count, contexts)
+        XCTAssertEqual(link.lastState, WatchPairingState(generation: generation, paired: true))
+    }
+
+    /// The watch's retry succeeds later: paired, and the network footer goes.
+    func testRetryAfterNetworkFailurePairs() throws {
+        let controller = makeController()
+        controller.pair()
+        controller.handle(try result(store.generation, nil, .network))
+        controller.handle(try result(store.generation, "dev-w", nil))
+        XCTAssertEqual(controller.status, .paired)
+        XCTAssertEqual(store.deviceId, "dev-w")
+        XCTAssertFalse(store.pending)
     }
 
     func testPlatformUnsupportedStillPairs() throws {
@@ -338,5 +386,122 @@ final class WatchPairingControllerTests: XCTestCase {
         controller.pair()
         link.onMessage?(try result(store.generation, "dev-w", nil))
         XCTAssertEqual(controller.status, .paired)
+    }
+
+    // MARK: - The phone's account changes
+
+    /// A code for another account replaces the signed-in one: the watch is
+    /// unpaired, and its device removed with the old account's JWT.
+    func testAccountSwitchUnpairsWithTheOldCredentials() async throws {
+        let controller = try pairedController()
+        let g1 = store.generation
+        let removed = expectation(description: "unregistered")
+        onUnregister = { removed.fulfill() }
+
+        controller.accountReplaced(previous: settings(), previousPassword: "pw", jwt: "jwt-old",
+                                   current: settings(username: "2002"), password: "pw2")
+
+        await fulfillment(of: [removed], timeout: 2)
+        XCTAssertEqual(unregisteredWith, [["dev-w", "jwt-old", "https://api.example.com"]])
+        XCTAssertTrue(unregistered.isEmpty)
+        XCTAssertEqual(link.lastState?.paired, false)
+        XCTAssertGreaterThan(link.lastState?.generation ?? 0, g1)
+        XCTAssertFalse(store.paired)
+        XCTAssertNil(store.deviceId)
+        XCTAssertEqual(controller.status, .off)
+    }
+
+    func testAnotherServerIsAnotherAccount() throws {
+        let controller = try pairedController()
+        controller.accountReplaced(previous: settings(), previousPassword: "pw", jwt: "jwt-old",
+                                   current: settings(apiUrl: "https://other.example.com"), password: "pw")
+        XCTAssertEqual(link.lastState?.paired, false)
+        XCTAssertFalse(store.paired)
+    }
+
+    /// The same account with a new password: the watch gets the new one.
+    func testNewPasswordForTheSameAccountPairsAgain() throws {
+        let controller = try pairedController()
+        let g1 = store.generation
+        let transfers = link.transfers.count
+        password = "pw2"
+
+        controller.accountReplaced(previous: settings(), previousPassword: "pw", jwt: "jwt-old",
+                                   current: settings(), password: "pw2")
+
+        XCTAssertEqual(link.transfers.count, transfers + 1)
+        let payload = try XCTUnwrap(link.transfers.last.flatMap(WatchAccountPayload.from(message:)))
+        XCTAssertEqual(payload.sipPassword, "pw2")
+        XCTAssertGreaterThan(payload.generation, g1)
+        XCTAssertEqual(link.lastState, WatchPairingState(generation: payload.generation, paired: true))
+        XCTAssertTrue(store.paired)
+        XCTAssertEqual(controller.status, .waitingForWatch)
+        XCTAssertTrue(unregistered.isEmpty)
+        XCTAssertTrue(unregisteredWith.isEmpty)
+    }
+
+    func testSameCodeAgainChangesNothing() throws {
+        let controller = try pairedController()
+        let transfers = link.transfers.count
+        let contexts = link.contexts.count
+        controller.accountReplaced(previous: settings(), previousPassword: "pw", jwt: "jwt-old",
+                                   current: settings(), password: "pw")
+        XCTAssertEqual(link.transfers.count, transfers)
+        XCTAssertEqual(link.contexts.count, contexts)
+        XCTAssertEqual(controller.status, .paired)
+    }
+
+    func testAccountChangeWithoutAWatchDoesNothing() {
+        let controller = makeController()
+        controller.accountReplaced(previous: settings(), previousPassword: "pw", jwt: "jwt-old",
+                                   current: settings(username: "2002"), password: "pw2")
+        XCTAssertTrue(link.contexts.isEmpty)
+        XCTAssertTrue(link.transfers.isEmpty)
+    }
+
+    // MARK: - Another watch
+
+    /// The user switched to another Apple Watch: the old one's device goes and
+    /// the switch turns off.
+    func testWatchSwitchUnpairs() async throws {
+        let controller = try pairedController()
+        await controller.watchChanged()
+        XCTAssertEqual(unregistered, ["dev-w"])
+        XCTAssertEqual(link.lastState?.paired, false)
+        XCTAssertFalse(store.paired)
+        XCTAssertNil(store.deviceId)
+        XCTAssertEqual(controller.status, .off)
+    }
+
+    func testWatchSwitchReachesTheController() throws {
+        let controller = try pairedController()
+        let removed = expectation(description: "unregistered")
+        onUnregister = { removed.fulfill() }
+        controller.activate()
+        link.onWatchChanged?()
+        wait(for: [removed], timeout: 2)
+        XCTAssertEqual(unregistered, ["dev-w"])
+    }
+
+    func testWatchSwitchWhileOffDoesNothing() async {
+        let controller = makeController()
+        await controller.watchChanged()
+        XCTAssertTrue(link.contexts.isEmpty)
+        XCTAssertTrue(unregistered.isEmpty)
+    }
+
+    // MARK: - The watch's sign-in is refused later
+
+    /// The watch's session was refused after it was set up: the switch goes
+    /// off with the footer and the watch's device is removed by the phone.
+    func testSignInFailedAfterPairingRemovesTheDevice() async throws {
+        let controller = try pairedController()
+        let removed = expectation(description: "unregistered")
+        onUnregister = { removed.fulfill() }
+        controller.handle(try result(store.generation, nil, .signInFailed))
+        await fulfillment(of: [removed], timeout: 2)
+        XCTAssertEqual(unregistered, ["dev-w"])
+        XCTAssertEqual(controller.status, .failed(.signInFailed))
+        XCTAssertFalse(store.paired)
     }
 }

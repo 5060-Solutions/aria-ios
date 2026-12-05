@@ -15,6 +15,8 @@ protocol WatchLink: AnyObject {
     /// The watch was paired, unpaired, or the watch app installed or removed;
     /// on the main actor.
     var onStateChange: (() -> Void)? { get set }
+    /// The user switched to another Apple Watch; on the main actor.
+    var onWatchChanged: (() -> Void)? { get set }
     func activate()
     /// WCSession.transferUserInfo: queued, delivered when the watch app next runs.
     func transfer(_ message: [String: Any])
@@ -29,6 +31,7 @@ protocol WatchLink: AnyObject {
 final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
     var onMessage: (([String: Any]) -> Void)?
     var onStateChange: (() -> Void)?
+    var onWatchChanged: (() -> Void)?
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil
@@ -74,6 +77,9 @@ final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
     /// The user switched to another watch: activate again for the new one.
     func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
+        DispatchQueue.main.async { [weak self] in
+            self?.onWatchChanged?()
+        }
     }
 
     func sessionWatchStateDidChange(_ session: WCSession) {
