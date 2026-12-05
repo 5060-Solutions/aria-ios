@@ -1,8 +1,66 @@
-# Aria iOS
+<p align="center">
+  <img src="docs/images/icon.png" alt="Aria" width="112" height="112" />
+</p>
+
+<h1 align="center">Aria for iPhone</h1>
+
+<p align="center">
+  <strong>Your business phone line, on your iPhone.</strong><br/>
+  Part of <a href="https://github.com/5060-Solutions/aria">Aria</a>, the softphone for every device, by <a href="https://5060solutions.com">5060 Solutions</a>.
+</p>
+
+<p align="center">
+  <a href="https://apps.apple.com/app/id6840804628"><img src="https://tools.applemediaservices.com/api/badges/download-on-the-app-store/black/en-us?size=250x83" alt="Download on the App Store" height="48" /></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/images/in-call.webp" alt="A call with Marcus Chen, marked Encrypted, with call quality Good" width="190" /><br/><sub>Encrypted calls</sub></td>
+    <td align="center" width="25%"><img src="docs/images/call-waiting.webp" alt="A second call ringing during a call, with Decline, End and Answer, and Hold and Answer" width="190" /><br/><sub>Call waiting</sub></td>
+    <td align="center" width="25%"><img src="docs/images/messages-thread.webp" alt="A text thread with sent and received messages and delivery status" width="190" /><br/><sub>Business texting</sub></td>
+    <td align="center" width="25%"><img src="docs/images/move-to.webp" alt="The Move to sheet on a call, listing a desk phone and Aria on Mac" width="190" /><br/><sub>Move a call to your desk</sub></td>
+  </tr>
+</table>
+
+## What it does
+
+Aria puts your business extension on your iPhone. Calls ring like ordinary phone calls, on the lock screen and through the iPhone's own call screen, and they go out on your business number, not your personal one.
+
+- **Calls that feel native**: CallKit and VoIP push, so calls ring even when the app is closed
+- **Encrypted calls**: the padlock appears only when the call audio really is encrypted (SRTP)
+- **Call waiting, conference and transfer**: hold and answer, swap, merge into a three-way call, transfer
+- **Move a live call** to your desk phone or computer, or pull one from them, without hanging up
+- **Business texting** (SMS and MMS) on the numbers assigned to you
+- **Visual voicemail** with a badge on the app icon for new messages
+- **QR setup**: scan the code from your administrator, nothing to type
+- English, Spanish, German and French; light and dark
+
+**In the next release** (1.1.0, in App Store review): app lock with Face ID, Require Encryption, encryption at rest for history and recordings, call from another device, caller verification, and opt-in Bluetooth proximity hand-off (off by default).
+
+<table>
+  <tr>
+    <td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dialer-dark.webp" /><img src="docs/images/dialer-light.webp" alt="The dialer" width="190" /></picture><br/><sub>Dialer</sub></td>
+    <td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/voicemail-playing-dark.webp" /><img src="docs/images/voicemail-playing-light.webp" alt="The voicemail list with one message playing" width="190" /></picture><br/><sub>Visual voicemail</sub></td>
+    <td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/history-dark.webp" /><img src="docs/images/history-light.webp" alt="Recent calls" width="190" /></picture><br/><sub>History</sub></td>
+    <td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/contacts-dark.webp" /><img src="docs/images/contacts-light.webp" alt="Contacts with search" width="190" /></picture><br/><sub>Contacts</sub></td>
+  </tr>
+</table>
+
+**Requires** an iPhone with iOS 26 or later and an extension on an Aria PBX, such as [AriaRoute](https://ariaroute.com), the hosted cloud PBX from 5060 Solutions. Your administrator gives you a setup QR code or link.
+
+## For businesses
+
+Aria is free for personal and other non-commercial use. Businesses can get per-seat commercial licenses, branded and custom builds, and [AriaRoute](https://ariaroute.com), where Aria is at its best. Write to [sales@5060solutions.com](mailto:sales@5060solutions.com).
+
+Aria is also on [macOS, Windows and Linux](https://github.com/5060-Solutions/aria) and [Android](https://github.com/5060-Solutions/aria-android).
+
+---
+
+# Development
 
 Native iOS softphone built with SwiftUI, CallKit, and PushKit. Uses [aria-mobile-core](https://github.com/5060-Solutions/aria-mobile-core) (Rust via UniFFI) for SIP signaling and RTP media.
 
-## Features
+## Implementation notes
 
 - **CallKit integration** -- incoming calls show the native iOS call UI, even from lock screen
 - **PushKit VoIP push** -- instant wake on incoming calls via APNs VoIP push
@@ -33,7 +91,7 @@ For whoever signs the build: register the App ID `com.solutions5060.aria.ios.hol
 
 ## Requirements
 
-- iOS 16.0+ (the deployment target in `project.yml`)
+- iOS 26.0+ (the deployment target in `project.yml`)
 - Xcode 16+
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 - Rust toolchain with iOS targets:
@@ -120,7 +178,7 @@ AriaSoftphoneTests/            -- Unit tests
 
 ## License
 
-MIT
+Proprietary: free for personal and other non-commercial use; commercial use needs a license from 5060 Solutions ([sales@5060solutions.com](mailto:sales@5060solutions.com)). See [LICENSE](LICENSE).
 
 ## Uploading to TestFlight
 
