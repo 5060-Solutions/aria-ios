@@ -17,6 +17,7 @@ final class WatchPairingControllerTests: XCTestCase {
         var updateStateError: Error?
         var canceledTransfers = 0
         var onWatchChanged: (() -> Void)?
+        var sessionState = WatchSessionState()
 
         func activate() { activated = true }
         func transfer(_ message: [String: Any]) { transfers.append(message) }
@@ -105,6 +106,20 @@ final class WatchPairingControllerTests: XCTestCase {
         controller.handle(try result(store.generation, "dev-w", nil))
         XCTAssertEqual(controller.status, .paired)
         return controller
+    }
+
+    func testOnChangeFiresAfterARefreshAndBeforeUnpairRunsBeforeTheUnregister() async throws {
+        let controller = try pairedController()
+        var changes = 0
+        controller.onChange = { changes += 1 }
+        var order: [String] = []
+        controller.beforeUnpair = { order.append("before") }
+        onUnregister = { order.append("unregister") }
+        link.onStateChange = { controller.refresh() }
+        link.onStateChange?()
+        XCTAssertEqual(changes, 1)
+        await controller.unpair()
+        XCTAssertEqual(order, ["before", "unregister"])
     }
 
     func testNoWatchAppShowsNoWatch() {

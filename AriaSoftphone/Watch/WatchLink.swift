@@ -2,12 +2,29 @@ import AriaKit
 import Foundation
 import WatchConnectivity
 
+/// What WatchConnectivity says about the watch right now.
+struct WatchSessionState: Equatable {
+    var isPaired = false
+    var isWatchAppInstalled = false
+    var isReachable = false
+    var isActivated = false
+
+    /// The watch is a live link away: paired, Aria installed on it, the
+    /// session active, and the watch app reachable. Reachability is the
+    /// live-link signal; `isPaired` is only the system pairing.
+    var isConnected: Bool { isPaired && isWatchAppInstalled && isActivated && isReachable }
+}
+
+protocol WatchSessionStateProviding: AnyObject {
+    var sessionState: WatchSessionState { get }
+}
+
 /// The phone's connection to the Aria watch app. `WCWatchLink` is the real
 /// one; tests use a fake.
 ///
 /// Messages hold the SIP password: never log or print them. Log the kind at
 /// most.
-protocol WatchLink: AnyObject {
+protocol WatchLink: WatchSessionStateProviding {
     /// A paired Apple Watch with the Aria watch app installed.
     var hasWatchApp: Bool { get }
     /// userInfo from the watch, on the main actor.
@@ -35,6 +52,13 @@ final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil
+    }
+
+    var sessionState: WatchSessionState {
+        guard let session else { return WatchSessionState() }
+        return WatchSessionState(
+            isPaired: session.isPaired, isWatchAppInstalled: session.isWatchAppInstalled,
+            isReachable: session.isReachable, isActivated: session.activationState == .activated)
     }
 
     var hasWatchApp: Bool {
@@ -83,6 +107,10 @@ final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
     }
 
     func sessionWatchStateDidChange(_ session: WCSession) {
+        notifyStateChange()
+    }
+
+    func sessionReachabilityDidChange(_ session: WCSession) {
         notifyStateChange()
     }
 

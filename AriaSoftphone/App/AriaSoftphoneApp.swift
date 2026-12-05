@@ -61,7 +61,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
         // Apple Watch setup: WatchConnectivity, for the Settings switch and
         // the watch's answers. Not in fixture mode (returned above).
-        MainActor.assumeIsolated { WatchPairingController.shared.activate() }
+        MainActor.assumeIsolated {
+            WatchConnectedReporter.shared.attach(to: WatchPairingController.shared)
+            WatchPairingController.shared.activate()
+        }
 
         // Rebuild the SIP engine from the stored account. Without this the
         // engine existed only after an interactive login, so a relaunched app
@@ -137,6 +140,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             // may have ended while the app was away.
             Task { await HoldForMeModel.shared.becameActive() }
             Task { await Proximity.shared.becameActive() }
+            Task { await WatchConnectedReporter.shared.becameActive() }
         }
     }
 
@@ -147,6 +151,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             MessagingService.shared.resignedActive()
             CallMoveModel.shared.resignedActive()
             Proximity.shared.resignedActive()
+            WatchConnectedReporter.shared.resignedActive()
         }
     }
 

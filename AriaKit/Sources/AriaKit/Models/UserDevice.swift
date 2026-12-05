@@ -10,17 +10,25 @@ public struct UserDevice: Decodable, Identifiable, Equatable {
     /// The PBX can ring this device and have it dial a number
     /// (`can_place_calls`); false when the PBX does not say.
     public let canPlaceCalls: Bool
+    /// `phone`, `watch` or `other`; nil from a PBX that predates the field.
+    public let kind: String?
+    /// The phone reported this watch connected (`watch_connected`); nil when
+    /// the PBX does not say.
+    public let watchConnected: Bool?
 
     public var id: String { registrationId }
 
     public init(registrationId: String, label: String?, userAgent: String?, transport: String?,
-                online: Bool, canPlaceCalls: Bool = false) {
+                online: Bool, canPlaceCalls: Bool = false, kind: String? = nil,
+                watchConnected: Bool? = nil) {
         self.registrationId = registrationId
         self.label = label
         self.userAgent = userAgent
         self.transport = transport
         self.online = online
         self.canPlaceCalls = canPlaceCalls
+        self.kind = kind
+        self.watchConnected = watchConnected
     }
 
     public init(from decoder: Decoder) throws {
@@ -31,6 +39,10 @@ public struct UserDevice: Decodable, Identifiable, Equatable {
         transport = try container.decodeIfPresent(String.self, forKey: .transport)
         online = try container.decode(Bool.self, forKey: .online)
         canPlaceCalls = try container.decodeIfPresent(Bool.self, forKey: .canPlaceCalls) ?? false
+        // Read leniently: a surprise in a field this app only passes along
+        // must not hide the device.
+        kind = (try? container.decodeIfPresent(String.self, forKey: .kind)) ?? nil
+        watchConnected = (try? container.decodeIfPresent(Bool.self, forKey: .watchConnected)) ?? nil
     }
 
     /// A phone running an Aria app, as far as its label and user agent say.
@@ -48,5 +60,7 @@ public struct UserDevice: Decodable, Identifiable, Equatable {
         case transport
         case online
         case canPlaceCalls = "can_place_calls"
+        case kind
+        case watchConnected = "watch_connected"
     }
 }

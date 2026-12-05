@@ -69,7 +69,7 @@ enum WatchPairingStatus: Equatable {
 ///
 /// Never logs a message dictionary or payload: they hold the SIP password.
 @MainActor
-final class WatchPairingController: ObservableObject {
+final class WatchPairingController: ObservableObject, WatchSessionStateProviding {
     static let shared = WatchPairingController(
         link: WCWatchLink(),
         store: DefaultsWatchPairingStore(),
@@ -88,13 +88,19 @@ final class WatchPairingController: ObservableObject {
     @Published private(set) var status: WatchPairingStatus = .noWatch
 
     private let link: WatchLink
-    private let store: WatchPairingStore
+    let store: WatchPairingStore
     private let account: (Int64) -> WatchAccountPayload?
     private let unregister: (_ deviceId: String) async -> Void
     /// Unregister with captured credentials, without `PbxSession` (which
     /// would log in again with an account that is going away).
     private let unregisterWith: (_ deviceId: String, _ jwt: String, _ apiUrl: String) async -> Void
     private let now: () -> Int64
+    var sessionState: WatchSessionState { link.sessionState }
+    /// Called after every state refresh: a WatchConnectivity change, a pair or
+    /// an unpair. The watch-connected report follows it.
+    var onChange: (() -> Void)?
+    /// Awaited when an unpair starts, before the watch's PBX device goes.
+    var beforeUnpair: (() async -> Void)?
     /// The watch's last failure, shown until the next pair or unpair.
     private var lastError: WatchPairError?
     /// An unpair is in progress: the watch's answers are stale.
@@ -127,6 +133,11 @@ final class WatchPairingController: ObservableObject {
     }
 
     func refresh() {
+        updateStatus()
+        onChange?()
+    }
+
+    private func updateStatus() {
         if unpairing {
             // The store says paired until the unregister finishes; the switch stays off.
             status = link.hasWatchApp ? .off : .noWatch
@@ -173,6 +184,7 @@ final class WatchPairingController: ObservableObject {
     func unpair() async {
         unpairing = true
         refresh()
+        await beforeUnpair?()
         // The server removal must not wait for the watch.
         if let deviceId = store.deviceId {
             await unregister(deviceId)
