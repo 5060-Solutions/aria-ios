@@ -11,23 +11,38 @@ struct AriaWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                switch state.status {
-                case .ready:
-                    // Home replaces this in the next step; settings is reached from it.
-                    WatchSettingsView(state: state, pbx: WatchServices.pbx)
-                case .needsPairing:
-                    SetUpFromPhoneView(needsPairing: true)
-                case .unpaired:
-                    SetUpFromPhoneView()
-                }
-            }
+            root
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 state.reload()
                 PhoneLink.shared.retrySignInIfNeeded()
             }
+        }
+    }
+
+    @ViewBuilder
+    private var root: some View {
+        #if DEBUG
+        if WatchFixtures.enabled {
+            HomeView(state: state, pbx: WatchFixtures.pbx)
+        } else {
+            screens
+        }
+        #else
+        screens
+        #endif
+    }
+
+    @ViewBuilder
+    private var screens: some View {
+        switch state.status {
+        case .ready:
+            HomeView(state: state, pbx: WatchServices.pbx)
+        case .needsPairing:
+            SetUpFromPhoneView(needsPairing: true)
+        case .unpaired:
+            SetUpFromPhoneView()
         }
     }
 }

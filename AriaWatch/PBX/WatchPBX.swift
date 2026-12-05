@@ -7,6 +7,8 @@ protocol WatchPBX: AnyObject {
     /// Unregister the watch's device (best effort), tell the iPhone, and
     /// forget the account.
     func signOut() async
+    /// The newest call records of the signed-in extension, newest first.
+    func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall]
 }
 
 /// `WatchPBX` over the watch's own REST session.
@@ -22,6 +24,15 @@ final class LiveWatchPBX: WatchPBX {
         self.session = session
         self.client = client
         self.send = send
+    }
+
+    func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall] {
+        guard let api = client(), let extensionId = store.extensionId else {
+            throw PbxSessionError.notSignedIn
+        }
+        return try await session.authorized { jwt in
+            try await api.callRecords(jwt: jwt, extensionId: extensionId, limit: limit)
+        }
     }
 
     func signOut() async {

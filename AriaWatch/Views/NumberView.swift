@@ -1,0 +1,52 @@
+import AriaKit
+import SwiftUI
+
+/// The green Call button: tap and long-press go to the caller's handlers.
+struct CallButton: View {
+    let enabled: Bool
+    let onTap: () -> Void
+    let onLongPress: () -> Void
+
+    var body: some View {
+        Label("Call", systemImage: "phone.fill")
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .background(.green.opacity(enabled ? 1 : 0.35), in: Capsule())
+            .foregroundStyle(.white)
+            .contentShape(Capsule())
+            .onTapGesture { if enabled { onTap() } }
+            .onLongPressGesture { if enabled { onLongPress() } }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHidden(false)
+    }
+}
+
+/// One recent caller: who it is and a Call button.
+struct NumberView: View {
+    let recent: RecentCall
+    var onCall: ((String) -> Void)?
+    var onQuickCall: ((String) -> Void)?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Spacer(minLength: 0)
+            Text(recent.name ?? displayNumber)
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            if recent.name != nil {
+                Text(displayNumber)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            CallButton(enabled: recent.dialable != nil && onCall != nil,
+                       onTap: { recent.dialable.map { onCall?($0) } },
+                       onLongPress: { recent.dialable.map { onQuickCall?($0) } })
+        }
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var displayNumber: String {
+        recent.number.isEmpty ? String(localized: "Unknown") : recent.number
+    }
+}
