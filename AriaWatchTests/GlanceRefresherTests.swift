@@ -229,4 +229,16 @@ final class GlanceRefresherTests: XCTestCase {
         await model.refresh()
         XCTAssertEqual(store.load(), .empty)
     }
+
+    /// SwiftUI's `.appRefresh(id)` handler only runs for a refresh whose
+    /// userInfo is that id: a refresh scheduled with nil is dropped.
+    func testScheduledRefreshCarriesTheTaskIdentifier() {
+        var asked: [(date: Date, userInfo: (NSSecureCoding & NSObjectProtocol)?)] = []
+        let before = Date()
+        GlanceRefresher.scheduleNext { date, userInfo in asked.append((date, userInfo)) }
+        XCTAssertEqual(asked.count, 1)
+        XCTAssertEqual(asked.first?.userInfo as? String, GlanceRefresher.taskIdentifier)
+        let delay = (asked.first?.date ?? before).timeIntervalSince(before)
+        XCTAssertEqual(delay, GlanceRefresher.interval, accuracy: 5)
+    }
 }

@@ -43,9 +43,17 @@ struct GlanceRefresher {
         return store.load()
     }
 
-    /// Asks the system for the next background refresh, 30 minutes out.
-    static func scheduleNext() {
-        WKApplication.shared().scheduleBackgroundRefresh(
-            withPreferredDate: Date(timeIntervalSinceNow: interval), userInfo: nil) { _ in }
+    /// Asks the system for a background refresh at a date, carrying userInfo.
+    typealias Scheduler = (_ date: Date, _ userInfo: (NSSecureCoding & NSObjectProtocol)?) -> Void
+
+    /// Asks the system for the next background refresh, 30 minutes out. The
+    /// userInfo is the task identifier: SwiftUI's `.appRefresh(id)` handler
+    /// only runs for a refresh scheduled with its id.
+    static func scheduleNext(using schedule: Scheduler = systemScheduler) {
+        schedule(Date(timeIntervalSinceNow: interval), taskIdentifier as NSString)
+    }
+
+    static let systemScheduler: Scheduler = { date, userInfo in
+        WKApplication.shared().scheduleBackgroundRefresh(withPreferredDate: date, userInfo: userInfo) { _ in }
     }
 }
