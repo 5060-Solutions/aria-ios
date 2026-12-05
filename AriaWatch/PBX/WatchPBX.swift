@@ -16,6 +16,14 @@ protocol WatchPBX: AnyObject {
     func placeCall(destination: String, deviceId: String) async throws -> String
     /// How a call from `placeCall` is going.
     func callStatus(callId: String) async throws -> PbxApiClient.OriginatedCallStatus
+
+    /// The extension's voicemail, newest first as the PBX lists it; nil when
+    /// the extension has no voicemail box.
+    func voicemailMessages() async throws -> [PbxApiClient.VoicemailMessage]?
+    func markVoicemailRead(id: String) async throws
+    func deleteVoicemail(id: String) async throws
+    /// The message's audio in a temporary file the caller deletes.
+    func downloadVoicemailAudio(id: String) async throws -> URL
 }
 
 /// `WatchPBX` over the watch's own REST session.
@@ -24,6 +32,8 @@ final class LiveWatchPBX: WatchPBX {
     private let session: PbxSession
     private let client: () -> PbxApiClient?
     private let send: ([String: Any]) -> Void
+    /// The voicemail box of one extension, found once per account.
+    private var cachedBox: (extensionId: String, boxId: String)?
 
     init(store: WatchAccountStore, session: PbxSession, client: @escaping () -> PbxApiClient?,
          send: @escaping ([String: Any]) -> Void = { PhoneLink.shared.send($0) }) {
@@ -61,7 +71,45 @@ final class LiveWatchPBX: WatchPBX {
         }
     }
 
+    func voicemailMessages() async throws -> [PbxApiClient.VoicemailMessage]? {
+        guard let api = client(), let extensionId = store.extensionId else {
+            throw PbxSessionError.notSignedIn
+        }
+        let boxId: String
+        if let cached = cachedBox, cached.extensionId == extensionId {
+            boxId = cached.boxId
+        } else {
+            let box = try await session.authorized { jwt in
+                try await api.voicemailBox(jwt: jwt, extensionId: extensionId)
+            }
+            guard let box else { return nil }
+            cachedBox = (extensionId, box.id)
+            boxId = box.id
+        }
+        return try await session.authorized { jwt in
+            try await api.voicemailMessages(jwt: jwt, boxId: boxId)
+        }
+    }
+
+    func markVoicemailRead(id: String) async throws {
+        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        try await session.authorized { jwt in try await api.markVoicemailRead(jwt: jwt, messageId: id) }
+    }
+
+    func deleteVoicemail(id: String) async throws {
+        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        try await session.authorized { jwt in try await api.deleteVoicemail(jwt: jwt, messageId: id) }
+    }
+
+    func downloadVoicemailAudio(id: String) async throws -> URL {
+        guard let api = client() else { throw PbxSessionError.notSignedIn }
+        return try await session.authorized { jwt in
+            try await api.downloadVoicemailAudio(jwt: jwt, messageId: id)
+        }
+    }
+
     func signOut() async {
+        cachedBox = nil
         if let deviceId = store.pbxDeviceId, let api = client() {
             _ = try? await session.authorized { jwt in
                 try await api.unregisterDevice(jwt: jwt, deviceId: deviceId)

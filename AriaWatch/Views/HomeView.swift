@@ -4,6 +4,13 @@ import SwiftUI
 struct HomeView: View {
     let state: WatchState
     let pbx: WatchPBX
+    @State private var voicemail: VoicemailModel
+
+    init(state: WatchState, pbx: WatchPBX) {
+        self.state = state
+        self.pbx = pbx
+        _voicemail = State(initialValue: VoicemailModel(pbx: pbx))
+    }
 
     var body: some View {
         NavigationStack {
@@ -22,8 +29,24 @@ struct HomeView: View {
                 } label: {
                     Label("Recents", systemImage: "clock")
                 }
+                NavigationLink {
+                    VoicemailListView(pbx: pbx, model: voicemail)
+                } label: {
+                    HStack {
+                        Label("Voicemail", systemImage: "recordingtape")
+                        Spacer()
+                        if voicemail.unreadCount > 0 {
+                            Text(voicemail.unreadCount, format: .number)
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 6)
+                                .background(Color.accentColor, in: Capsule())
+                                .accessibilityLabel(Text("\(voicemail.unreadCount) unread"))
+                        }
+                    }
+                }
             }
             .navigationTitle("Aria")
+            .task { await voicemail.refresh() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {

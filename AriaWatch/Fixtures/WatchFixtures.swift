@@ -27,6 +27,37 @@ final class FixtureWatchPBX: WatchPBX {
         PbxApiClient.OriginatedCallStatus(status: .ringing, detail: nil)
     }
 
+    func voicemailMessages() async throws -> [PbxApiClient.VoicemailMessage]? {
+        let now = Date()
+        return [
+            PbxApiClient.VoicemailMessage(
+                id: "vm1", boxId: "b1", callerId: "+13035550100", durationSecs: 42, read: false,
+                createdAt: now.addingTimeInterval(-1_200),
+                transcription: "Hi, it's Ann from the Denver office. Can you call me back about the Thursday "
+                    + "install? I need to confirm the time before noon."),
+            PbxApiClient.VoicemailMessage(
+                id: "vm2", boxId: "b1", callerId: "102", durationSecs: 9, read: true,
+                createdAt: now.addingTimeInterval(-86_400), transcription: nil),
+        ]
+    }
+
+    func markVoicemailRead(id: String) async throws {}
+    func deleteVoicemail(id: String) async throws {}
+
+    func downloadVoicemailAudio(id: String) async throws -> URL {
+        // Half a second of silence: 8 kHz, 16-bit mono PCM.
+        let samples = 4_000
+        var wav = Data("RIFF".utf8)
+        func le32(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        func le16(_ value: UInt16) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        wav += le32(UInt32(36 + samples * 2)) + Data("WAVEfmt ".utf8) + le32(16) + le16(1) + le16(1)
+        wav += le32(8_000) + le32(16_000) + le16(2) + le16(16) + Data("data".utf8) + le32(UInt32(samples * 2))
+        wav += Data(count: samples * 2)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("fixture-\(id).wav")
+        try wav.write(to: url)
+        return url
+    }
+
     func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall] {
         let now = Date()
         func call(_ id: String, _ direction: String, _ number: String, _ name: String?,

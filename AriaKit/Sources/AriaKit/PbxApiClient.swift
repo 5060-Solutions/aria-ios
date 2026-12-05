@@ -21,8 +21,9 @@ public class PbxApiClient {
     }
 
     /// A client whose requests go through `transport`. Tests only.
-    convenience init(baseUrl: String, transport: @escaping Transport) {
-        self.init(baseUrl: baseUrl)
+    /// `session` carries the downloads, which never go through `transport`.
+    convenience init(baseUrl: String, session: URLSession = .shared, transport: @escaping Transport) {
+        self.init(baseUrl: baseUrl, session: session)
         self.transport = transport
     }
 

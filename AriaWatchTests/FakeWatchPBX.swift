@@ -42,4 +42,25 @@ final class FakeWatchPBX: WatchPBX {
         guard !statuses.isEmpty else { throw URLError(.timedOut) }
         return try statuses[min(index, statuses.count - 1)].get()
     }
+
+    /// nil: no voicemail box.
+    var voicemail: Result<[PbxApiClient.VoicemailMessage]?, Error> = .success([])
+    var markReadResult: Result<Void, Error> = .success(())
+    var deleteResult: Result<Void, Error> = .success(())
+    private(set) var markedRead: [String] = []
+    private(set) var deleted: [String] = []
+
+    func voicemailMessages() async throws -> [PbxApiClient.VoicemailMessage]? { try voicemail.get() }
+
+    func markVoicemailRead(id: String) async throws {
+        markedRead.append(id)
+        try markReadResult.get()
+    }
+
+    func deleteVoicemail(id: String) async throws {
+        deleted.append(id)
+        try deleteResult.get()
+    }
+
+    func downloadVoicemailAudio(id: String) async throws -> URL { URL(fileURLWithPath: "/tmp/\(id).m4a") }
 }
