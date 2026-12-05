@@ -27,7 +27,10 @@ final class HistoryContactsTests: XCTestCase {
         XCTAssertEqual(sections.map(\.records.count), [2, 1, 1, 1])
         XCTAssertEqual(sections[0].title, "Today")
         XCTAssertEqual(sections[1].title, "Yesterday")
-        XCTAssertEqual(sections[2].title, date(19, 10).formatted(.dateTime.weekday(.wide)))
+        // The weekday of that instant in the calendar's zone, whatever the device's.
+        var weekday = Date.FormatStyle().weekday(.wide)
+        weekday.timeZone = calendar.timeZone
+        XCTAssertEqual(sections[2].title, date(19, 10).formatted(weekday))
         XCTAssertTrue(sections[3].title.contains("2026"))
     }
 

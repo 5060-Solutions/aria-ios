@@ -220,6 +220,15 @@ enum HistoryGrouping {
         }
     }
 
+    /// `day` is the start of a day in `calendar`'s time zone, so the title is
+    /// written in that zone and calendar too: bucketing and the label agree.
+    private static func style(_ style: Date.FormatStyle, _ calendar: Calendar) -> Date.FormatStyle {
+        var style = style
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return style
+    }
+
     static func title(for day: Date, now: Date, calendar: Calendar) -> String {
         if calendar.isDate(day, inSameDayAs: now) { return String(localized: "Today") }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
@@ -228,9 +237,9 @@ enum HistoryGrouping {
         }
         let today = calendar.startOfDay(for: now)
         if let days = calendar.dateComponents([.day], from: day, to: today).day, days < 7 {
-            return day.formatted(.dateTime.weekday(.wide))
+            return day.formatted(style(.dateTime.weekday(.wide), calendar))
         }
-        return day.formatted(.dateTime.month(.wide).day().year())
+        return day.formatted(style(.dateTime.month(.wide).day().year(), calendar))
     }
 }
 
