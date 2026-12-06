@@ -68,20 +68,11 @@ final class WatchConnectedReporter {
     /// the reports stop and the PBX lets the claim expire, which is the safe
     /// default because the watch then rings.
     static let reportInterval: TimeInterval = 30
-    /// The PBX never believes an observation older than this, and `age_secs`
-    /// is clamped to it. An older observation is read again first.
-    static let maxObservationAge: TimeInterval = 120
-
     private let store: WatchPairingStore
     private let session: WatchSessionStateProviding
     private let backend: WatchConnectedBackend
     private let isSignedIn: () -> Bool
     private let sipInstance: () -> String?
-    private let now: () -> Date
-
-    /// The state the phone last observed and when: every WatchConnectivity
-    /// callback, pair or unpair change refreshes it.
-    private var observation: (state: WatchSessionState, at: Date)?
 
     /// The resolved watch id, with the pairing generation and the stored
     /// watch id it was resolved for.
@@ -102,41 +93,24 @@ final class WatchConnectedReporter {
     var isTimerRunning: Bool { timer != nil }
 
     init(store: WatchPairingStore, session: WatchSessionStateProviding, backend: WatchConnectedBackend,
-         isSignedIn: @escaping () -> Bool, sipInstance: @escaping () -> String?,
-         now: @escaping () -> Date = Date.init) {
+         isSignedIn: @escaping () -> Bool, sipInstance: @escaping () -> String?) {
         self.store = store
         self.session = session
         self.backend = backend
         self.isSignedIn = isSignedIn
         self.sipInstance = sipInstance
-        self.now = now
     }
 
-    /// Read the WatchConnectivity state now: a live read, so its age is 0.
+    /// Read the WatchConnectivity state now. Every report decision uses a
+    /// live read like this one, never an older snapshot: a drop WatchConnectivity
+    /// did not call back about then claims "connected" for at most one tick.
     @discardableResult
-    func observe() -> WatchSessionState {
-        let state = session.sessionState
-        observation = (state, now())
-        return state
-    }
-
-    /// The last observation, read again first when it is older than the PBX
-    /// believes a report.
-    private func currentObservation() -> (state: WatchSessionState, age: Int) {
-        if let observation, now().timeIntervalSince(observation.at) <= Self.maxObservationAge {
-            let age = Int(max(0, now().timeIntervalSince(observation.at)))
-            return (observation.state, min(age, Int(Self.maxObservationAge)))
-        }
-        return (observe(), 0)
-    }
+    func observe() -> WatchSessionState { session.sessionState }
 
     /// Report on every WatchConnectivity, pair and unpair change.
     func attach(to controller: WatchPairingController) {
         controller.onChange = { [weak self] in
-            Task { @MainActor in
-                self?.observe()
-                await self?.report()
-            }
+            Task { @MainActor in await self?.report() }
         }
         controller.beforeUnpair = { [weak self] in await self?.willUnpair() }
         isUnpairing = { [weak controller] in controller?.isUnpairing ?? false }
@@ -147,7 +121,6 @@ final class WatchConnectedReporter {
     func becameActive() async {
         active = true
         startTimer()
-        observe()
         await report()
     }
 
@@ -168,13 +141,11 @@ final class WatchConnectedReporter {
         timer = nil
     }
 
-    /// A timer tick reports only a connected watch. A watch that is not
-    /// connected sends nothing (the PBX's expiry covers it), except the one
-    /// "false" for a change the tick itself discovered after refreshing a
-    /// stale observation.
+    /// A timer tick reads the state live and reports only a connected watch. A
+    /// watch that is not connected sends nothing (the PBX's expiry covers it),
+    /// except the one "false" that retracts a "true" the PBX still believes.
     func tick() async {
-        let state = currentObservation().state
-        if !state.isConnected, lastReportedConnected != true { return }
+        if !observe().isConnected, lastReportedConnected != true { return }
         await report()
     }
 
@@ -237,9 +208,9 @@ final class WatchConnectedReporter {
             return
         }
         guard let id = await resolveId(), !isUnpairing(), store.paired else { return }
-        let observed = currentObservation()
+        // A live read, so the observation is brand new: age 0.
         await send(
-            WatchConnectedReport(deviceId: id, connected: observed.state.isConnected, ageSecs: observed.age),
+            WatchConnectedReport(deviceId: id, connected: observe().isConnected, ageSecs: 0),
             instance: instance, cache: true)
     }
 

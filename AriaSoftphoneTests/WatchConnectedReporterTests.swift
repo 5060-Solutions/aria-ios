@@ -42,7 +42,6 @@ final class WatchConnectedReporterTests: XCTestCase {
     private var backend: FakeBackend!
     private var signedIn = true
     private var instance: String? = "urn:uuid:phone"
-    private var clock = Date(timeIntervalSince1970: 1_765_000_000)
 
     override func setUp() async throws {
         session = FakeSession()
@@ -50,15 +49,13 @@ final class WatchConnectedReporterTests: XCTestCase {
         backend = FakeBackend()
         signedIn = true
         instance = "urn:uuid:phone"
-        clock = Date(timeIntervalSince1970: 1_765_000_000)
     }
 
     private func makeReporter() -> WatchConnectedReporter {
         WatchConnectedReporter(
             store: store, session: session, backend: backend,
             isSignedIn: { [unowned self] in self.signedIn },
-            sipInstance: { [unowned self] in self.instance },
-            now: { [unowned self] in self.clock })
+            sipInstance: { [unowned self] in self.instance })
     }
 
     private func device(_ id: String, kind: String?) -> UserDevice {
@@ -91,16 +88,6 @@ final class WatchConnectedReporterTests: XCTestCase {
         XCTAssertEqual(backend.reports.first?.report, WatchConnectedReport(deviceId: "w-1", connected: true, ageSecs: 0))
     }
 
-    func testReachabilityChangeReportsTheNewState() async {
-        backend.devices = [device("w-pair", kind: "watch")]
-        let reporter = makeReporter()
-        await reporter.report()
-        session.sessionState.isReachable = false
-        reporter.observe()
-        await reporter.report()
-        XCTAssertEqual(backend.reports.map(\.report.connected), [true, false])
-    }
-
     func testTheReportIntervalIs30Seconds() {
         XCTAssertEqual(WatchConnectedReporter.reportInterval, 30)
     }
@@ -109,7 +96,6 @@ final class WatchConnectedReporterTests: XCTestCase {
         backend.devices = [device("w-pair", kind: "watch")]
         let reporter = makeReporter()
         await reporter.report()
-        clock.addTimeInterval(30)
         await reporter.tick()
         XCTAssertEqual(backend.reports.map(\.report.connected), [true, true])
     }
@@ -136,40 +122,44 @@ final class WatchConnectedReporterTests: XCTestCase {
         XCTAssertEqual(backend.reports.count, 2, "Once false, ticks send nothing")
     }
 
-    func testAgeSecsIsPresentAndClamped() async {
-        backend.devices = [device("w-pair", kind: "watch")]
-        let reporter = makeReporter()
-        reporter.observe()
-        clock.addTimeInterval(45)
-        await reporter.report()
-        XCTAssertEqual(backend.reports.last?.report.ageSecs, 45)
-        clock.addTimeInterval(75)
-        await reporter.report()
-        XCTAssertEqual(backend.reports.last?.report.ageSecs, 120)
-        clock.addTimeInterval(500)
-        await reporter.report()
-        let age = backend.reports.last?.report.ageSecs
-        XCTAssertNotNil(age)
-        XCTAssertTrue((0...120).contains(age ?? -1))
-    }
-
-    func testAStaleObservationIsReadAgainSoTheAgeStaysSmall() async {
-        backend.devices = [device("w-pair", kind: "watch")]
-        let reporter = makeReporter()
-        reporter.observe()
-        clock.addTimeInterval(600)
-        await reporter.report()
-        XCTAssertEqual(backend.reports.last?.report.ageSecs, 0)
-    }
-
-    func testATickThatFindsAChangeAfterRefreshingReportsFalseOnce() async {
+    /// A drop WatchConnectivity never called back about: the tick reads the
+    /// session live, so it never claims "connected" for the dead link.
+    func testATickReadsTheSessionLiveAndPostsFalseOnceAfterASilentDrop() async {
         backend.devices = [device("w-pair", kind: "watch")]
         let reporter = makeReporter()
         await reporter.report()
         session.sessionState.isReachable = false
-        clock.addTimeInterval(600)
         await reporter.tick()
         XCTAssertEqual(backend.reports.map(\.report.connected), [true, false])
+        await reporter.tick()
+        XCTAssertEqual(backend.reports.count, 2, "Once false, ticks send nothing")
+    }
+
+    func testASilentDropBeforeAnyTrueReportPostsNothing() async {
+        backend.devices = [device("w-pair", kind: "watch")]
+        let reporter = makeReporter()
+        reporter.observe()
+        session.sessionState.isReachable = false
+        await reporter.tick()
+        XCTAssertTrue(backend.reports.isEmpty)
+    }
+
+    func testADirectReportReadsTheSessionLive() async {
+        backend.devices = [device("w-pair", kind: "watch")]
+        let reporter = makeReporter()
+        reporter.observe()
+        session.sessionState.isReachable = false
+        await reporter.report()
+        XCTAssertEqual(backend.reports.map(\.report.connected), [false])
+        XCTAssertEqual(backend.reports.last?.report.ageSecs, 0)
+    }
+
+    func testEveryReportCarriesAnAgeOfZeroFromTheLiveRead() async {
+        backend.devices = [device("w-pair", kind: "watch")]
+        let reporter = makeReporter()
+        await reporter.report()
+        await reporter.tick()
+        XCTAssertEqual(backend.reports.map(\.report.ageSecs), [0, 0])
     }
 
     func testBecameActiveReportsAndStartsTheTimer() async {
