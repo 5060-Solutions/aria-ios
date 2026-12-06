@@ -24,6 +24,7 @@ final class WatchConnectedReporterTests: XCTestCase {
         var deviceReads = 0
         var reports: [(sipInstance: String, report: WatchConnectedReport)] = []
         var reportErrors: [Error] = []
+        var acks: [WatchConnectedAck?] = []
 
         func devices() async throws -> [UserDevice] {
             deviceReads += 1
@@ -31,9 +32,10 @@ final class WatchConnectedReporterTests: XCTestCase {
             return devices
         }
 
-        func report(sipInstance: String, report: WatchConnectedReport) async throws {
+        func report(sipInstance: String, report: WatchConnectedReport) async throws -> WatchConnectedAck? {
             reports.append((sipInstance, report))
             if !reportErrors.isEmpty { throw reportErrors.removeFirst() }
+            return acks.isEmpty ? nil : acks.removeFirst()
         }
     }
 
@@ -42,8 +44,13 @@ final class WatchConnectedReporterTests: XCTestCase {
     private var backend: FakeBackend!
     private var signedIn = true
     private var instance: String? = "urn:uuid:phone"
+    private var clock: Int64 = 1_765_000_000_000
+    private var defaults: UserDefaults!
 
     override func setUp() async throws {
+        defaults = UserDefaults(suiteName: "WatchConnectedReporterTests.seq")!
+        defaults.removePersistentDomain(forName: "WatchConnectedReporterTests.seq")
+        clock = 1_765_000_000_000
         session = FakeSession()
         store = MemoryStore()
         backend = FakeBackend()
@@ -55,7 +62,9 @@ final class WatchConnectedReporterTests: XCTestCase {
         WatchConnectedReporter(
             store: store, session: session, backend: backend,
             isSignedIn: { [unowned self] in self.signedIn },
-            sipInstance: { [unowned self] in self.instance })
+            sipInstance: { [unowned self] in self.instance },
+            seqStore: WatchReportSeqStore(defaults: defaults),
+            nowMillis: { [unowned self] in self.clock })
     }
 
     private func device(_ id: String, kind: String?) -> UserDevice {
@@ -85,7 +94,9 @@ final class WatchConnectedReporterTests: XCTestCase {
         await makeReporter().report()
         XCTAssertEqual(backend.reports.count, 1)
         XCTAssertEqual(backend.reports.first?.sipInstance, "urn:uuid:phone")
-        XCTAssertEqual(backend.reports.first?.report, WatchConnectedReport(deviceId: "w-1", connected: true, ageSecs: 0))
+        XCTAssertEqual(
+            backend.reports.first?.report,
+            WatchConnectedReport(deviceId: "w-1", connected: true, ageSecs: 0, seq: 1_765_000_000_000))
     }
 
     func testTheReportIntervalIs30Seconds() {
@@ -189,6 +200,66 @@ final class WatchConnectedReporterTests: XCTestCase {
         instance = nil
         await makeReporter().report()
         XCTAssertTrue(backend.reports.isEmpty)
+    }
+
+    // MARK: Sequence numbers
+
+    func testTwoReportsInTheSameMillisecondGetIncreasingSeqs() async {
+        backend.devices = [device("w-pair", kind: "watch")]
+        let reporter = makeReporter()
+        await reporter.report()
+        await reporter.tick()
+        XCTAssertEqual(backend.reports.map(\.report.seq), [1_765_000_000_000, 1_765_000_000_001])
+    }
+
+    func testTheCounterNeverGoesBackwardAcrossARelaunch() async {
+        backend.devices = [device("w-pair", kind: "watch")]
+        await makeReporter().report()
+        let before = backend.reports.last!.report.seq
+        // A relaunch: a new reporter and store on the same defaults, and a
+        // clock that reads earlier than before.
+        clock -= 60_000
+        await makeReporter().report()
+        XCTAssertEqual(backend.reports.count, 2)
+        XCTAssertGreaterThan(backend.reports.last!.report.seq, before)
+        XCTAssertEqual(WatchReportSeqStore(defaults: defaults).last, backend.reports.last!.report.seq)
+    }
+
+    func testTheSeqIsStoredBeforeTheRequestIsSent() async {
+        backend.devices = [device("w-pair", kind: "watch")]
+        backend.reportErrors = [URLError(.timedOut)]
+        await makeReporter().report()
+        // The request failed, but its seq is spent: a retry never reuses it.
+        XCTAssertEqual(WatchReportSeqStore(defaults: defaults).last, backend.reports.first!.report.seq)
+        await makeReporter().report()
+        XCTAssertGreaterThan(backend.reports[1].report.seq, backend.reports[0].report.seq)
+    }
+
+    func testEveryReportCarriesASeqIncludingTheFinalFalse() async {
+        backend.devices = [device("w-pair", kind: "watch")]
+        let reporter = makeReporter()
+        await reporter.report()
+        await reporter.tick()
+        await reporter.willUnpair()
+        XCTAssertEqual(backend.reports.map(\.report.connected), [true, true, false])
+        let seqs = backend.reports.map(\.report.seq)
+        XCTAssertEqual(seqs, seqs.sorted())
+        XCTAssertEqual(Set(seqs).count, 3)
+        XCTAssertTrue(seqs.allSatisfy { $0 >= 1 && $0 <= WatchReportSeq.maximum })
+    }
+
+    func testAStaleIgnoredAnswerIsNotAnErrorAndKeepsTheCache() async {
+        backend.devices = [device("w-1", kind: "watch")]
+        let reporter = makeReporter()
+        // The PBX holds a newer report: it answers 200 with its own state.
+        backend.acks = [WatchConnectedAck(deviceId: "w-1", connected: false, reportedAt: nil,
+                                          seq: 1_765_000_999_999)]
+        await reporter.report()
+        await reporter.report()
+        XCTAssertEqual(backend.deviceReads, 1, "The cached id is kept")
+        XCTAssertEqual(backend.reports.count, 2, "Nothing is retried")
+        // The counter moves past the echoed seq, so the next report is accepted.
+        XCTAssertGreaterThan(backend.reports[1].report.seq, 1_765_000_999_999)
     }
 
     // MARK: Unpair
@@ -363,7 +434,7 @@ final class WatchConnectedReporterTests: XCTestCase {
                                kind: "watch")]
         }
 
-        func report(sipInstance: String, report: WatchConnectedReport) async throws {
+        func report(sipInstance: String, report: WatchConnectedReport) async throws -> WatchConnectedAck? {
             reports.append(report)
             if holdNext {
                 holdNext = false
@@ -371,6 +442,7 @@ final class WatchConnectedReporterTests: XCTestCase {
             } else {
                 for _ in 0..<5 { await Task.yield() }
             }
+            return nil
         }
 
         func release() {
@@ -392,7 +464,8 @@ final class WatchConnectedReporterTests: XCTestCase {
         let slow = SlowBackend()
         let reporter = WatchConnectedReporter(
             store: store, session: controller, backend: slow,
-            isSignedIn: { true }, sipInstance: { "urn:uuid:phone" })
+            isSignedIn: { true }, sipInstance: { "urn:uuid:phone" },
+            seqStore: WatchReportSeqStore(defaults: defaults), nowMillis: { [unowned self] in self.clock })
         reporter.attach(to: controller)
         return (controller, reporter, slow)
     }

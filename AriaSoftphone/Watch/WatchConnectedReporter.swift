@@ -26,7 +26,35 @@ enum WatchConnectedRules {
 
 protocol WatchConnectedBackend {
     func devices() async throws -> [UserDevice]
-    func report(sipInstance: String, report: WatchConnectedReport) async throws
+    /// The PBX's echo, nil when it sent none.
+    func report(sipInstance: String, report: WatchConnectedReport) async throws -> WatchConnectedAck?
+}
+
+/// The last `seq` the phone used for a watch-connected report. Only that one
+/// number is kept, in UserDefaults, so a relaunch or a clock that moved
+/// backward never produces a value the PBX has already seen.
+struct WatchReportSeqStore {
+    static let key = "watch.reportSeq"
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var last: Int64 {
+        (defaults.object(forKey: Self.key) as? NSNumber)?.int64Value ?? 0
+    }
+
+    /// The next seq, saved before it is returned so it can never be reused.
+    func next(nowMillis: Int64) -> Int64 {
+        let value = WatchReportSeq.next(nowMillis: nowMillis, last: last)
+        defaults.set(NSNumber(value: value), forKey: Self.key)
+        return value
+    }
+
+    /// The PBX echoed a seq: never fall below it.
+    func noteAcknowledged(_ seq: Int64) {
+        guard seq > last, seq <= WatchReportSeq.maximum else { return }
+        defaults.set(NSNumber(value: seq), forKey: Self.key)
+    }
 }
 
 struct LiveWatchConnectedBackend: WatchConnectedBackend {
@@ -41,8 +69,8 @@ struct LiveWatchConnectedBackend: WatchConnectedBackend {
         try await withClient { try await $0.userDevices(jwt: $1) }
     }
 
-    func report(sipInstance: String, report: WatchConnectedReport) async throws {
-        _ = try await withClient {
+    func report(sipInstance: String, report: WatchConnectedReport) async throws -> WatchConnectedAck? {
+        try await withClient {
             try await $0.reportWatchConnected(jwt: $1, sipInstance: sipInstance, report: report)
         }
     }
@@ -55,7 +83,9 @@ final class WatchConnectedReporter {
         session: WatchPairingController.shared,
         backend: LiveWatchConnectedBackend(),
         isSignedIn: { AccountSettings.load().isProvisioned },
-        sipInstance: { CallMoveModel.shared.ownSipInstance() }
+        sipInstance: { CallMoveModel.shared.ownSipInstance() },
+        seqStore: WatchReportSeqStore(),
+        nowMillis: { Int64(Date().timeIntervalSince1970 * 1000) }
     )
 
     /// The PBX believes a "connected" report for 120 s, so a report every 30 s
@@ -73,6 +103,8 @@ final class WatchConnectedReporter {
     private let backend: WatchConnectedBackend
     private let isSignedIn: () -> Bool
     private let sipInstance: () -> String?
+    private let seqStore: WatchReportSeqStore
+    private let nowMillis: () -> Int64
 
     /// The resolved watch id, with the pairing generation and the stored
     /// watch id it was resolved for.
@@ -93,12 +125,23 @@ final class WatchConnectedReporter {
     var isTimerRunning: Bool { timer != nil }
 
     init(store: WatchPairingStore, session: WatchSessionStateProviding, backend: WatchConnectedBackend,
-         isSignedIn: @escaping () -> Bool, sipInstance: @escaping () -> String?) {
+         isSignedIn: @escaping () -> Bool, sipInstance: @escaping () -> String?,
+         seqStore: WatchReportSeqStore, nowMillis: @escaping () -> Int64) {
         self.store = store
         self.session = session
         self.backend = backend
         self.isSignedIn = isSignedIn
         self.sipInstance = sipInstance
+        self.seqStore = seqStore
+        self.nowMillis = nowMillis
+    }
+
+    /// The report with its seq assigned and saved now, right before the
+    /// request, so every report (tick, change, final false) is ordered.
+    private func makeReport(deviceId: String, connected: Bool, ageSecs: Int? = nil) -> WatchConnectedReport {
+        WatchConnectedReport(
+            deviceId: deviceId, connected: connected, ageSecs: ageSecs,
+            seq: seqStore.next(nowMillis: nowMillis()))
     }
 
     /// Read the WatchConnectivity state now. Every report decision uses a
@@ -161,7 +204,7 @@ final class WatchConnectedReporter {
         guard let id = cached?.id else { return }
         cached = nil
         lastReportedConnected = nil
-        await send(WatchConnectedReport(deviceId: id, connected: false), instance: instance, cache: false)
+        await send(makeReport(deviceId: id, connected: false), instance: instance, cache: false)
     }
 
     // MARK: Reporting
@@ -200,7 +243,7 @@ final class WatchConnectedReporter {
             if let id = cached?.id, lastReportedConnected == true {
                 cached = nil
                 lastReportedConnected = nil
-                await send(WatchConnectedReport(deviceId: id, connected: false), instance: instance, cache: false)
+                await send(makeReport(deviceId: id, connected: false), instance: instance, cache: false)
             } else {
                 cached = nil
                 lastReportedConnected = nil
@@ -210,7 +253,7 @@ final class WatchConnectedReporter {
         guard let id = await resolveId(), !isUnpairing(), store.paired else { return }
         // A live read, so the observation is brand new: age 0.
         await send(
-            WatchConnectedReport(deviceId: id, connected: observe().isConnected, ageSecs: 0),
+            makeReport(deviceId: id, connected: observe().isConnected, ageSecs: 0),
             instance: instance, cache: true)
     }
 
@@ -232,7 +275,11 @@ final class WatchConnectedReporter {
 
     private func send(_ report: WatchConnectedReport, instance: String, cache: Bool) async {
         do {
-            try await backend.report(sipInstance: instance, report: report)
+            let ack = try await backend.report(sipInstance: instance, report: report)
+            // A 200 can mean the PBX ignored this report as stale and echoed
+            // its newer state. That is a success: nothing is retried and the
+            // cache stays. Only the counter moves past the echoed seq.
+            if let seq = ack?.seq { seqStore.noteAcknowledged(seq) }
             if cache { lastReportedConnected = report.connected }
         } catch WatchConnectedError.rejected(let status) {
             AppLog.shared.log("Watch", "Watch-connected report refused (\(status))")
