@@ -278,9 +278,16 @@ final class WatchConnectedReporter {
             let ack = try await backend.report(sipInstance: instance, report: report)
             // A 200 can mean the PBX ignored this report as stale and echoed
             // its newer state. That is a success: nothing is retried and the
-            // cache stays. Only the counter moves past the echoed seq.
+            // cache stays. The counter moves past the echoed seq, and the
+            // PBX's echoed state is what it holds, not what we tried to send.
             if let seq = ack?.seq { seqStore.noteAcknowledged(seq) }
-            if cache { lastReportedConnected = report.connected }
+            if cache {
+                if let ack, let seq = ack.seq, seq != report.seq {
+                    lastReportedConnected = ack.connected
+                } else {
+                    lastReportedConnected = report.connected
+                }
+            }
         } catch WatchConnectedError.rejected(let status) {
             AppLog.shared.log("Watch", "Watch-connected report refused (\(status))")
             cached = nil

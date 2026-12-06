@@ -25,6 +25,8 @@ final class WatchConnectedReporterTests: XCTestCase {
         var reports: [(sipInstance: String, report: WatchConnectedReport)] = []
         var reportErrors: [Error] = []
         var acks: [WatchConnectedAck?] = []
+        /// When set, builds the ack from the report it answers (takes precedence over `acks`).
+        var ackFor: ((WatchConnectedReport) -> WatchConnectedAck?)?
 
         func devices() async throws -> [UserDevice] {
             deviceReads += 1
@@ -35,6 +37,7 @@ final class WatchConnectedReporterTests: XCTestCase {
         func report(sipInstance: String, report: WatchConnectedReport) async throws -> WatchConnectedAck? {
             reports.append((sipInstance, report))
             if !reportErrors.isEmpty { throw reportErrors.removeFirst() }
+            if let ackFor { return ackFor(report) }
             return acks.isEmpty ? nil : acks.removeFirst()
         }
     }
@@ -260,6 +263,38 @@ final class WatchConnectedReporterTests: XCTestCase {
         XCTAssertEqual(backend.reports.count, 2, "Nothing is retried")
         // The counter moves past the echoed seq, so the next report is accepted.
         XCTAssertGreaterThan(backend.reports[1].report.seq, 1_765_000_999_999)
+    }
+
+    /// The PBX ignored a `false` as stale and echoed `connected: true`. The
+    /// reporter must trust that, so the watch leaving still sends a final false.
+    func testAStaleFalseLeavesTheReporterBelievingThePbxHoldsTrue() async {
+        backend.devices = [device("w-pair", kind: "watch")]
+        let reporter = makeReporter()
+        await reporter.report()
+        backend.acks = [WatchConnectedAck(deviceId: "w-pair", connected: true, reportedAt: nil,
+                                               seq: 1_765_000_999_999)]
+        session.sessionState.isReachable = false
+        await reporter.report()
+        XCTAssertEqual(backend.reports.map(\.report.connected), [true, false])
+        store.paired = false
+        await reporter.report()
+        XCTAssertEqual(backend.reports.map(\.report.connected), [true, false, false],
+                       "A final false goes out because the PBX still holds true")
+    }
+
+    /// An ack that echoes the seq we sent is the normal accepted case: the
+    /// sent value stands, whatever else the ack says.
+    func testAMatchingSeqAckKeepsTheSentValue() async {
+        backend.devices = [device("w-pair", kind: "watch")]
+        let reporter = makeReporter()
+        backend.ackFor = { WatchConnectedAck(deviceId: "w-pair", connected: !$0.connected, reportedAt: nil, seq: $0.seq) }
+        await reporter.report()
+        session.sessionState.isReachable = false
+        await reporter.report()
+        XCTAssertEqual(backend.reports.map(\.report.connected), [true, false])
+        store.paired = false
+        await reporter.report()
+        XCTAssertEqual(backend.reports.count, 2, "Already false: no final false")
     }
 
     // MARK: Unpair
