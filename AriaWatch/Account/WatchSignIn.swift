@@ -71,7 +71,8 @@ struct WatchSignIn {
     }
 
     /// Remove a device row registered after an unpair. 204 and 404 are done;
-    /// a 400 or 422 is dropped. A 502, another failure or no answer leaves a
+    /// a 400 or 422 is dropped. The PBX now always answers 204; a transport
+    /// failure, an older server's 502, another failure or no answer leaves a
     /// pending entry for the next activation, which `WatchRemovalRetry` runs
     /// only while that same account is held again.
     private static func removeLate(deviceId: String, jwt: String, api: PbxApiClient, account: AccountIdentity,

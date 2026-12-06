@@ -4,8 +4,10 @@ import Foundation
 public enum UnregisterOutcome: Equatable, Sendable {
     /// 204, or 404 (already gone): nothing more to do.
     case removed
-    /// 502 (the gateway was unreachable and nothing changed), another server
-    /// error, a status the PBX does not document, or no answer: try again later.
+    /// The server now always answers 204, so this covers a transport failure,
+    /// an older server (502, the gateway was unreachable and nothing changed),
+    /// another server error, a status the PBX does not document, or no answer:
+    /// try again later.
     case retry
     /// 400 or 422: the PBX will never accept this request. Drop it.
     case rejected(status: Int)
