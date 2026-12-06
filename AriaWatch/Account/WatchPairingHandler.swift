@@ -13,16 +13,20 @@ struct WatchPairingHandler {
     let accountChanged: @MainActor () -> Void
     /// Best effort, with the JWT read before the wipe; a 404 is fine.
     let unregister: (_ deviceId: String, _ jwt: String, _ apiUrl: String) -> Void
+    /// Pending removals for the held account, tried on every activation.
+    let retryRemovals: () async -> Void
 
     init(store: WatchAccountStore, signIn: @escaping () async -> WatchSignInResult,
          reply: @escaping ([String: Any]) -> Void,
          accountChanged: @escaping @MainActor () -> Void = {},
-         unregister: @escaping (_ deviceId: String, _ jwt: String, _ apiUrl: String) -> Void = { _, _, _ in }) {
+         unregister: @escaping (_ deviceId: String, _ jwt: String, _ apiUrl: String) -> Void = { _, _, _ in },
+         retryRemovals: @escaping () async -> Void = {}) {
         self.store = store
         self.signIn = signIn
         self.reply = reply
         self.accountChanged = accountChanged
         self.unregister = unregister
+        self.retryRemovals = retryRemovals
     }
 
     func handlePair(_ message: [String: Any]) async {
@@ -50,6 +54,7 @@ struct WatchPairingHandler {
     /// An account kept after a network failure: try again (on launch and
     /// whenever the app becomes active).
     func retrySignInIfNeeded() async {
+        await retryRemovals()
         guard store.account != nil, store.jwt == nil, !store.needsPairing,
               let generation = store.heldGeneration else { return }
         await signInAndReply(generation: generation)

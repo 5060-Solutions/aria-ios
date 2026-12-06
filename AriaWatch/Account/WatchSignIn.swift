@@ -44,7 +44,8 @@ struct WatchSignIn {
                 deviceName: WatchPlatform.deviceName)
             guard store.heldGeneration == generation else {
                 // Unpaired meanwhile: take the new device row away again.
-                try? await api.unregisterDevice(jwt: jwt, deviceId: device.deviceId)
+                await Self.removeLate(deviceId: device.deviceId, jwt: jwt, api: api, account: account.identity,
+                                      store: store)
                 return .needsPairing
             }
             store.pbxDeviceId = device.deviceId
@@ -52,7 +53,8 @@ struct WatchSignIn {
             return .signedIn(deviceId: device.deviceId)
         } catch PbxApiClient.ApiError.gatewayTokenUnavailable(let deviceId, _, _) {
             guard store.heldGeneration == generation else {
-                try? await api.unregisterDevice(jwt: jwt, deviceId: deviceId)
+                await Self.removeLate(deviceId: deviceId, jwt: jwt, api: api, account: account.identity,
+                                      store: store)
                 return .needsPairing
             }
             // The device row exists; the watch has no gateway use for the token.
@@ -65,6 +67,18 @@ struct WatchSignIn {
         } catch {
             guard store.heldGeneration == generation else { return .needsPairing }
             return .signedIn(deviceId: nil)
+        }
+    }
+
+    /// Remove a device row registered after an unpair. 204 and 404 are done;
+    /// a 400 or 422 is dropped. A 502, another failure or no answer leaves a
+    /// pending entry for the next activation, which `WatchRemovalRetry` runs
+    /// only while that same account is held again.
+    private static func removeLate(deviceId: String, jwt: String, api: PbxApiClient, account: AccountIdentity,
+                                   store: WatchAccountStore) async {
+        let outcome = (try? await api.unregisterDevice(jwt: jwt, deviceId: deviceId)) ?? .retry
+        if outcome == .retry {
+            store.pendingRemovals.add(PendingDeviceRemoval(deviceId: deviceId, account: account))
         }
     }
 

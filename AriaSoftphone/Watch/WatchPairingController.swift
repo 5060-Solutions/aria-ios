@@ -74,14 +74,7 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         link: WCWatchLink(),
         store: DefaultsWatchPairingStore(),
         account: { WatchPairingController.storedAccount(generation: $0) },
-        unregister: { deviceId in
-            let apiUrl = AccountSettings.load().apiUrl
-            guard !apiUrl.isEmpty else { return }
-            // Errors are ignored: a 404 means the device is already gone.
-            _ = try? await PbxSession.shared.authorized {
-                try await PbxApiClient(baseUrl: apiUrl).unregisterDevice(jwt: $0, deviceId: deviceId)
-            }
-        },
+        removals: .live,
         now: { Int64(Date().timeIntervalSince1970 * 1000) }
     )
 
@@ -90,10 +83,8 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     private let link: WatchLink
     let store: WatchPairingStore
     private let account: (Int64) -> WatchAccountPayload?
-    private let unregister: (_ deviceId: String) async -> Void
-    /// Unregister with captured credentials, without `PbxSession` (which
-    /// would log in again with an account that is going away).
-    private let unregisterWith: (_ deviceId: String, _ jwt: String, _ apiUrl: String) async -> Void
+    /// Removes the watch's PBX device and retries until the PBX says it is gone.
+    let removals: WatchRemovalQueue
     private let now: () -> Int64
     var sessionState: WatchSessionState { link.sessionState }
     /// Called after every state refresh: a WatchConnectivity change, a pair or
@@ -110,15 +101,11 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     private var unpairing = false
 
     init(link: WatchLink, store: WatchPairingStore, account: @escaping (Int64) -> WatchAccountPayload?,
-         unregister: @escaping (_ deviceId: String) async -> Void,
-        unregisterWith: @escaping (_ deviceId: String, _ jwt: String, _ apiUrl: String) async -> Void
-            = WatchPairingController.unregister(deviceId:jwt:apiUrl:),
-        now: @escaping () -> Int64) {
+         removals: WatchRemovalQueue, now: @escaping () -> Int64) {
         self.link = link
         self.store = store
         self.account = account
-        self.unregister = unregister
-        self.unregisterWith = unregisterWith
+        self.removals = removals
         self.now = now
         // A pending pair can't be paired; the store wins over the link at launch.
         refresh()
@@ -189,26 +176,28 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         unpairing = true
         refresh()
         await beforeUnpair?()
-        // The server removal must not wait for the watch.
-        if let deviceId = store.deviceId {
-            await unregister(deviceId)
+        // The server removal must not wait for the watch, and the switch does
+        // not wait for the server: the removal is queued and retried.
+        if let deviceId = store.deviceId, let account = removals.currentAccount {
+            removals.enqueue(deviceId: deviceId, account: account)
         }
         unpairing = false
         publishUnpaired()
     }
 
-    /// Sign-out: unregister with the captured credentials, then publish the
-    /// unpaired state. Runs before the account is cleared, without
-    /// `PbxSession`, which would log in again with the account being removed.
+    /// Sign-out: queue the removal with the captured JWT (kept in memory for
+    /// the in-session retries only), then publish the unpaired state. Never
+    /// waits for the PBX. Runs before the account is cleared, without
+    /// `PbxSession`, which would log in again with the account being removed;
+    /// `account` is who is signing out.
     ///
     /// No final watch-connected "false" is sent, unlike `unpair()`: the
     /// watch's PBX device is removed at the same time, and the PBX forgets
     /// the report with it. A report would also need the account that is going.
-    func signOut(jwt: String, apiUrl: String) {
+    func signOut(jwt: String, account: AccountIdentity) {
         guard store.paired || store.deviceId != nil else { return }
-        if let deviceId = store.deviceId, !jwt.isEmpty, !apiUrl.isEmpty {
-            let unregisterWith = unregisterWith
-            Task { await unregisterWith(deviceId, jwt, apiUrl) }
+        if let deviceId = store.deviceId, !account.apiUrl.isEmpty {
+            removals.enqueue(deviceId: deviceId, account: account, capturedJwt: jwt)
         }
         publishUnpaired()
     }
@@ -222,7 +211,7 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         let sameAccount = previous.apiUrl == current.apiUrl && previous.domain == current.domain
             && previous.username == current.username
         guard sameAccount else {
-            signOut(jwt: jwt, apiUrl: previous.apiUrl)
+            signOut(jwt: jwt, account: previous.watchIdentity)
             return
         }
         guard previousPassword != password, store.paired, !unpairing else { return }
@@ -235,7 +224,7 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
             // Not sent (no watch app right now): sign the watch out instead.
             store.paired = true
             store.deviceId = deviceId
-            signOut(jwt: jwt, apiUrl: previous.apiUrl)
+            signOut(jwt: jwt, account: previous.watchIdentity)
         }
     }
 
@@ -267,9 +256,8 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         } else if let error = result.error, error != .platformUnsupported {
             // The switch goes off; so does the published state. A watch that
             // was set up and is now refused can't remove its own device.
-            if let deviceId = store.deviceId {
-                let unregister = unregister
-                Task { await unregister(deviceId) }
+            if let deviceId = store.deviceId, let account = removals.currentAccount {
+                removals.enqueue(deviceId: deviceId, account: account)
             }
             lastError = error
             store.deviceId = nil
@@ -288,6 +276,11 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     /// The watch signed itself out of this pairing.
     private func handleSignedOut(_ state: WatchPairingState) {
         guard !unpairing, store.paired, state.generation == store.generation else { return }
+        // The watch may not have finished removing its own device: remove it
+        // here too (204 or 404 when it is already gone).
+        if let deviceId = store.deviceId, let account = removals.currentAccount {
+            removals.enqueue(deviceId: deviceId, account: account)
+        }
         store.deviceId = nil
         store.paired = false
         store.pending = false
@@ -317,11 +310,6 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         } catch {
             AppLog.shared.log("Watch", "Could not publish the pairing state")
         }
-    }
-
-    /// Errors are ignored: a 404 means the device is already gone.
-    nonisolated static func unregister(deviceId: String, jwt: String, apiUrl: String) async {
-        try? await PbxApiClient(baseUrl: apiUrl).unregisterDevice(jwt: jwt, deviceId: deviceId)
     }
 
     // MARK: - Account

@@ -141,6 +141,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             Task { await HoldForMeModel.shared.becameActive() }
             Task { await Proximity.shared.becameActive() }
             Task { await WatchConnectedReporter.shared.becameActive() }
+            // A watch removal the PBX could not complete earlier.
+            WatchPairingController.shared.removals.retryAll()
         }
     }
 

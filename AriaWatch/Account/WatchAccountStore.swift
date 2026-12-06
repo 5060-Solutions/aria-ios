@@ -34,6 +34,10 @@ final class WatchAccountStore {
     }
 
     private let defaults: UserDefaults
+    /// Device removals the PBX has not confirmed: the device id and who the
+    /// account is, never a secret. Dropped by `wipe()`: once the account is
+    /// gone, the iPhone is the one that retries.
+    let pendingRemovals: PendingDeviceRemovals
     private let glance: GlanceStore
     /// Where voicemail audio is downloaded (`voicemail-<id>.<ext>`).
     private let temporaryDirectory: URL
@@ -41,6 +45,7 @@ final class WatchAccountStore {
     init(defaults: UserDefaults = .standard, glance: GlanceStore = .shared,
          temporaryDirectory: URL = FileManager.default.temporaryDirectory) {
         self.defaults = defaults
+        self.pendingRemovals = PendingDeviceRemovals(defaults: defaults, key: "watch.pendingRemovals")
         self.glance = glance
         self.temporaryDirectory = temporaryDirectory
     }
@@ -136,6 +141,7 @@ final class WatchAccountStore {
                     Key.needsPairing, Key.deviceRegistrationRefused, UserDefaultsLastChoiceStore.key] {
             defaults.removeObject(forKey: key)
         }
+        pendingRemovals.prune { _ in false }
         glance.clear()
         let files = FileManager.default
         for url in (try? files.contentsOfDirectory(at: temporaryDirectory, includingPropertiesForKeys: nil)) ?? []

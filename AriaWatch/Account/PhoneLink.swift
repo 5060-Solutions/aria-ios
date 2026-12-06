@@ -17,8 +17,17 @@ final class PhoneLink: NSObject, WCSessionDelegate {
         signIn: { await WatchSignIn(store: WatchServices.store, client: WatchServices.client).signIn() },
         reply: { [weak self] in self?.send($0) },
         accountChanged: { WatchState.shared.reload() },
+        // The account is wiped at once, so the iPhone retries a removal that
+        // does not complete (the PBX answers 204 or 404 when it is done).
         unregister: { deviceId, jwt, apiUrl in
-            Task { try? await WatchServices.client(apiUrl).unregisterDevice(jwt: jwt, deviceId: deviceId) }
+            Task { _ = try? await WatchServices.client(apiUrl).unregisterDevice(jwt: jwt, deviceId: deviceId) }
+        },
+        retryRemovals: {
+            await WatchRemovalRetry(store: WatchServices.store, unregister: { deviceId, apiUrl in
+                try await WatchServices.session.authorized {
+                    try await WatchServices.client(apiUrl).unregisterDevice(jwt: $0, deviceId: deviceId)
+                }
+            }).run()
         })
 
     private var session: WCSession? {

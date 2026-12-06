@@ -192,14 +192,28 @@ public class PbxApiClient {
 
     // MARK: - POST /api/v1/devices/unregister
 
-    public func unregisterDevice(jwt: String, deviceId: String) async throws {
-        let url = try buildURL(path: "/api/v1/devices/unregister")
-
-        let body: [String: Any] = [
-            "device_id": deviceId,
-        ]
-
-        _ = try await post(url: url, body: body, token: jwt)
+    /// Removes a device everywhere. Throws only for a 401 (the session's to
+    /// renew) and an unusable URL; every other result is an outcome.
+    public func unregisterDevice(jwt: String, deviceId: String) async throws -> UnregisterOutcome {
+        do {
+            _ = try await send("POST", path: "/api/v1/devices/unregister", body: ["device_id": deviceId],
+                               token: jwt)
+            return .removed
+        } catch ApiError.httpError(let code, let message) {
+            switch code {
+            case 401: throw ApiError.httpError(statusCode: code, message: message)
+            case 404: return .removed
+            case 400, 422: return .rejected(status: code)
+            default: return .retry
+            }
+        } catch ApiError.invalidURL {
+            throw ApiError.invalidURL
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // No answer (transport error, empty response): nothing changed.
+            return .retry
+        }
     }
 
     // MARK: - Voicemail

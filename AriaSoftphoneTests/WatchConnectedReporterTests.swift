@@ -325,9 +325,14 @@ final class WatchConnectedReporterTests: XCTestCase {
 
     private func pairedController() -> (WatchPairingController, WatchConnectedReporter, SlowBackend) {
         store.deviceId = "w-1"
+        let removals = WatchRemovalQueue(
+            store: PendingDeviceRemovals(defaults: UserDefaults(suiteName: "WatchConnectedReporterTests")!, key: "r"),
+            signedInAccount: { nil },
+            backend: .init(signedIn: { _, _ in .removed }, captured: { _, _, _ in .removed }),
+            after: { _, _ in })
         let controller = WatchPairingController(
-            link: Link(), store: store, account: { _ in nil }, unregister: { _ in },
-            unregisterWith: { _, _, _ in }, now: { 1_765_000_000_000 })
+            link: Link(), store: store, account: { _ in nil },
+            removals: removals, now: { 1_765_000_000_000 })
         let slow = SlowBackend()
         let reporter = WatchConnectedReporter(
             store: store, session: controller, backend: slow,

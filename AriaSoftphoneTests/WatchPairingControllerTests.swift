@@ -49,6 +49,16 @@ final class WatchPairingControllerTests: XCTestCase {
     /// Unregisters with captured credentials: device id, JWT, API URL.
     private var unregisteredWith: [[String]] = []
     private var onUnregister: (() -> Void)?
+    /// What the PBX answers a removal, next first; `.removed` once empty.
+    private var outcomes: [UnregisterOutcome] = []
+    /// Set to hold a removal in flight until `releaseRemoval` runs.
+    private var holdRemovals = false
+    private var heldRemoval: CheckedContinuation<Void, Never>?
+    /// Removals that have finished.
+    private var completedRemovals = 0
+    private var defaults: UserDefaults!
+    private var suite = ""
+    private var queue: WatchRemovalQueue!
     private var signedIn = true
     private var username = "1001"
     private var password = "pw"
@@ -59,9 +69,19 @@ final class WatchPairingControllerTests: XCTestCase {
         unregistered = []
         unregisteredWith = []
         onUnregister = nil
+        outcomes = []
+        holdRemovals = false
+        heldRemoval = nil
+        completedRemovals = 0
+        suite = "WatchPairingControllerTests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
         signedIn = true
         username = "1001"
         password = "pw"
+    }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suite)
     }
 
     private func settings(username: String = "1001", apiUrl: String = "https://api.example.com") -> AccountSettings {
@@ -79,20 +99,50 @@ final class WatchPairingControllerTests: XCTestCase {
                                               generation: generation)
     }
 
+    private func removal() async -> UnregisterOutcome {
+        onUnregister?()
+        if holdRemovals {
+            await withCheckedContinuation { heldRemoval = $0 }
+        }
+        completedRemovals += 1
+        return outcomes.isEmpty ? .removed : outcomes.removeFirst()
+    }
+
+    private func releaseRemoval() {
+        // A removal that has not started yet no longer waits.
+        holdRemovals = false
+        heldRemoval?.resume()
+        heldRemoval = nil
+    }
+
+    private func makeQueue() -> WatchRemovalQueue {
+        WatchRemovalQueue(
+            store: PendingDeviceRemovals(defaults: defaults, key: "removals"),
+            signedInAccount: { [unowned self] in signedIn ? settings(username: username).watchIdentity : nil },
+            backend: .init(
+                signedIn: { [unowned self] deviceId, _ in
+                    unregistered.append(deviceId)
+                    return await removal()
+                },
+                captured: { [unowned self] deviceId, jwt, apiUrl in
+                    unregisteredWith.append([deviceId, jwt, apiUrl])
+                    return await removal()
+                }),
+            after: { _, _ in })
+    }
+
     private func makeController() -> WatchPairingController {
-        WatchPairingController(
+        queue = makeQueue()
+        return WatchPairingController(
             link: link, store: store,
             account: { [unowned self] in self.account($0) },
-            unregister: { [unowned self] in
-                self.unregistered.append($0)
-                self.onUnregister?()
-            },
-            unregisterWith: { [unowned self] deviceId, jwt, apiUrl in
-                self.unregisteredWith.append([deviceId, jwt, apiUrl])
-                self.onUnregister?()
-            },
+            removals: queue,
             now: { Self.clock }
         )
+    }
+
+    private var pendingRemovals: [PendingDeviceRemoval] {
+        PendingDeviceRemovals(defaults: defaults, key: "removals").entries
     }
 
     private func result(_ generation: Int64, _ deviceId: String?, _ error: WatchPairError?) throws -> [String: Any] {
@@ -119,6 +169,7 @@ final class WatchPairingControllerTests: XCTestCase {
         link.onStateChange?()
         XCTAssertEqual(changes, 1)
         await controller.unpair()
+        await queue.idle()
         XCTAssertEqual(order, ["before", "unregister"])
     }
 
@@ -250,14 +301,16 @@ final class WatchPairingControllerTests: XCTestCase {
         XCTAssertEqual(other.status, .paired)
     }
 
-    func testUnpairUnregistersThenPublishesState() async throws {
+    func testUnpairPublishesStateAndRemovesTheDevice() async throws {
         let controller = try pairedController()
         let transfers = link.transfers.count
         let g1 = store.generation
 
         await controller.unpair()
+        await queue.idle()
 
         XCTAssertEqual(unregistered, ["dev-w"])
+        XCTAssertTrue(pendingRemovals.isEmpty)
         let g2 = WatchPairingRules.nextGeneration(previous: g1, nowMillis: Self.clock)
         XCTAssertEqual(link.lastState, WatchPairingState(generation: g2, paired: false))
         XCTAssertEqual(store.generation, g2)
@@ -276,37 +329,91 @@ final class WatchPairingControllerTests: XCTestCase {
         XCTAssertEqual(link.canceledTransfers, 1)
     }
 
+    /// Sign-out clears the phone's credentials at once: it never waits for the PBX.
+    func testSignOutDoesNotWaitForTheRemoval() async throws {
+        let controller = try pairedController()
+        holdRemovals = true
+
+        controller.signOut(jwt: "jwt-old", account: settings().watchIdentity)
+
+        XCTAssertEqual(controller.status, .off)
+        XCTAssertFalse(store.paired)
+        XCTAssertEqual(link.lastState?.paired, false)
+        XCTAssertEqual(completedRemovals, 0)
+        XCTAssertEqual(pendingRemovals.map(\.deviceId), ["dev-w"])
+        releaseRemoval()
+        await queue.idle()
+        XCTAssertEqual(completedRemovals, 1)
+        XCTAssertTrue(pendingRemovals.isEmpty)
+    }
+
+    /// Signed out, so the removal needs the JWT captured at sign-out; once
+    /// that is spent it waits for the same account to sign in again.
+    func testSignOutRemovalWaitsForTheSameAccount() async throws {
+        let controller = try pairedController()
+        outcomes = [.retry]
+        signedIn = false
+
+        controller.signOut(jwt: "jwt-old", account: settings().watchIdentity)
+        await queue.idle()
+
+        XCTAssertEqual(unregisteredWith, [["dev-w", "jwt-old", "https://api.example.com"]])
+        XCTAssertEqual(pendingRemovals.map(\.deviceId), ["dev-w"])
+
+        // Another account signs in: its session is not used.
+        signedIn = true
+        username = "2002"
+        queue.retryAll()
+        await queue.idle()
+        XCTAssertTrue(unregistered.isEmpty)
+        XCTAssertEqual(pendingRemovals.map(\.deviceId), ["dev-w"])
+
+        // The same account again.
+        username = "1001"
+        queue.retryAll()
+        await queue.idle()
+        XCTAssertEqual(unregistered, ["dev-w"])
+        XCTAssertTrue(pendingRemovals.isEmpty)
+    }
+
     func testSignOutCancelsAQueuedPairMessage() {
         let controller = makeController()
         controller.pair()
-        controller.signOut(jwt: "", apiUrl: "")
+        controller.signOut(jwt: "", account: settings().watchIdentity)
         XCTAssertEqual(link.canceledTransfers, 1)
     }
 
-    func testSwitchStaysOffWhileTheWatchIsBeingRemoved() async throws {
-        weak var current: WatchPairingController?
-        var statusDuringUnregister: WatchPairingStatus?
-        let controller = WatchPairingController(
-            link: link, store: store,
-            account: { [unowned self] in self.account($0) },
-            unregister: { [unowned self] _ in
-                // The watch state changes while the server removal is in flight.
-                self.link.onStateChange?()
-                statusDuringUnregister = current?.status
-            },
-            now: { Self.clock }
-        )
-        current = controller
-        controller.activate()
-        controller.pair()
-        controller.handle(try result(store.generation, "dev-w", nil))
-        XCTAssertEqual(controller.status, .paired)
+    /// The switch is off as soon as the removal is queued, whatever the PBX says.
+    func testUnpairDoesNotWaitForTheRemoval() async throws {
+        let controller = try pairedController()
+        holdRemovals = true
 
         await controller.unpair()
 
-        XCTAssertTrue(store.paired == false)
-        XCTAssertEqual(statusDuringUnregister, .off)
         XCTAssertEqual(controller.status, .off)
+        XCTAssertFalse(store.paired)
+        XCTAssertNil(store.deviceId)
+        XCTAssertEqual(link.lastState?.paired, false)
+        XCTAssertEqual(pendingRemovals.map(\.deviceId), ["dev-w"])
+        XCTAssertEqual(completedRemovals, 0)
+        releaseRemoval()
+        await queue.idle()
+        XCTAssertTrue(pendingRemovals.isEmpty)
+    }
+
+    /// A gateway that could not be reached keeps the removal for a retry.
+    func testUnpairKeepsTheRemovalWhenThePbxSaysRetry() async throws {
+        let controller = try pairedController()
+        outcomes = [.retry]
+        await controller.unpair()
+        await queue.idle()
+        XCTAssertEqual(pendingRemovals.map(\.deviceId), ["dev-w"])
+        XCTAssertEqual(pendingRemovals.first?.account, settings().watchIdentity)
+
+        queue.retryAll()
+        await queue.idle()
+        XCTAssertEqual(unregistered, ["dev-w", "dev-w"])
+        XCTAssertTrue(pendingRemovals.isEmpty)
     }
 
     func testUnpairWithWatchOutOfReachStillUnregisters() async throws {
@@ -314,6 +421,7 @@ final class WatchPairingControllerTests: XCTestCase {
         link.updateStateError = OutOfReach()
 
         await controller.unpair()
+        await queue.idle()
 
         XCTAssertEqual(unregistered, ["dev-w"])
         XCTAssertNil(store.deviceId)
@@ -327,8 +435,10 @@ final class WatchPairingControllerTests: XCTestCase {
         controller.handle(try result(store.generation, nil, nil))
 
         await controller.unpair()
+        await queue.idle()
 
         XCTAssertTrue(unregistered.isEmpty)
+        XCTAssertTrue(pendingRemovals.isEmpty)
         XCTAssertEqual(link.lastState?.paired, false)
         XCTAssertFalse(store.paired)
     }
@@ -366,7 +476,7 @@ final class WatchPairingControllerTests: XCTestCase {
         let g1 = store.generation
 
         // An empty API URL: nothing to unregister against, no network.
-        controller.signOut(jwt: "", apiUrl: "")
+        controller.signOut(jwt: "", account: settings().watchIdentity)
 
         XCTAssertEqual(link.lastState?.paired, false)
         XCTAssertGreaterThan(link.lastState?.generation ?? 0, g1)
@@ -412,11 +522,14 @@ final class WatchPairingControllerTests: XCTestCase {
         let g1 = store.generation
         let removed = expectation(description: "unregistered")
         onUnregister = { removed.fulfill() }
+        // The new account is saved by now.
+        username = "2002"
 
         controller.accountReplaced(previous: settings(), previousPassword: "pw", jwt: "jwt-old",
                                    current: settings(username: "2002"), password: "pw2")
 
         await fulfillment(of: [removed], timeout: 2)
+        await queue.idle()
         XCTAssertEqual(unregisteredWith, [["dev-w", "jwt-old", "https://api.example.com"]])
         XCTAssertTrue(unregistered.isEmpty)
         XCTAssertEqual(link.lastState?.paired, false)
@@ -481,6 +594,7 @@ final class WatchPairingControllerTests: XCTestCase {
     func testWatchSwitchUnpairs() async throws {
         let controller = try pairedController()
         await controller.watchChanged()
+        await queue.idle()
         XCTAssertEqual(unregistered, ["dev-w"])
         XCTAssertEqual(link.lastState?.paired, false)
         XCTAssertFalse(store.paired)
