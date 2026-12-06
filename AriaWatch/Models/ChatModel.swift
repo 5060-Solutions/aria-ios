@@ -28,13 +28,26 @@ final class ChatModel {
     /// The messages read when a thread opens.
     static let threadLimit = 20
 
+    /// An unanswered send: its peer, body and client message id, so a retry
+    /// cannot send twice. Any answer from the PBX that is not a retryable
+    /// failure ends it.
+    private struct Attempt {
+        let peerId: String
+        let body: String
+        let id: String
+    }
+
     private let pbx: WatchPBX
+    private let makeId: () -> String
     private let sessionEnded: @MainActor () -> Void
+    private var pending: Attempt?
     /// Bumped by `wipe()`: an answer asked for before it is dropped.
     private var epoch = 0
 
-    init(pbx: WatchPBX, sessionEnded: @escaping @MainActor () -> Void = { WatchState.shared.reload() }) {
+    init(pbx: WatchPBX, makeId: @escaping () -> String = { UUID().uuidString },
+         sessionEnded: @escaping @MainActor () -> Void = { WatchState.shared.reload() }) {
         self.pbx = pbx
+        self.makeId = makeId
         self.sessionEnded = sessionEnded
     }
 
@@ -48,6 +61,7 @@ final class ChatModel {
     /// Forget everything, and drop answers asked for before: the session ended.
     func wipe() {
         epoch += 1
+        pending = nil
         conversations = []
         available = false
         loaded = false
@@ -135,13 +149,21 @@ final class ChatModel {
         case .tooLong: error = String(localized: "Too long for a chat message"); return false
         case .optedOut, nil: break
         }
+        let attempt: Attempt
+        if let earlier = pending, earlier.peerId == peer.peerId, earlier.body == body {
+            attempt = earlier
+        } else {
+            attempt = Attempt(peerId: peer.peerId, body: body, id: makeId())
+        }
+        pending = attempt
         let asked = epoch
         error = nil
         sending = true
         defer { if asked == epoch { sending = false } }
         do {
-            let sent = try await pbx.sendChat(peerId: peer.peerId, body: body)
+            let sent = try await pbx.sendChat(peerId: peer.peerId, body: body, clientMessageId: attempt.id)
             guard asked == epoch else { return false }
+            pending = nil
             if self.peer?.peerId == peer.peerId, !messages.contains(where: { $0.id == sent.id }) {
                 messages.append(sent)
             }
@@ -156,9 +178,18 @@ final class ChatModel {
             return true
         } catch {
             guard asked == epoch else { return false }
+            // An answer ends the attempt; no answer, a 401, a 408, a 429 or a
+            // 5xx keeps it, so the retry carries the same id.
+            if case PbxApiClient.ApiError.httpError(let code, _) = error, !Self.isRetryable(code) {
+                pending = nil
+            }
             fail(error, String(localized: "Couldn't send. Try again."))
             return false
         }
+    }
+
+    private static func isRetryable(_ code: Int) -> Bool {
+        code == 401 || code == 408 || code == 429 || code >= 500
     }
 
     /// At most 120 characters, ending in an ellipsis when cut, like the PBX's.

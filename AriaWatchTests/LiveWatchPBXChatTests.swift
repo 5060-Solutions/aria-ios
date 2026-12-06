@@ -54,13 +54,14 @@ final class LiveWatchPBXChatTests: XCTestCase {
             {"id":"m1","tenant_id":"t1","from_extension_id":"e1","to_extension_id":"p1","body":"Yes",
              "is_read":false,"created_at":"2026-12-05T10:00:00Z"}
             """)
-        let sent = try await pbx.sendChat(peerId: "p1", body: "Yes")
+        let sent = try await pbx.sendChat(peerId: "p1", body: "Yes", clientMessageId: "id-1")
         let request = try XCTUnwrap(StubURLProtocol.requests.last)
         XCTAssertEqual(request.method, "POST")
         XCTAssertEqual(request.url.path, "/api/v1/extensions/e1/messages")
         XCTAssertEqual(request.body?["tenant_id"] as? String, "t1")
         XCTAssertEqual(request.body?["to_extension_id"] as? String, "p1")
         XCTAssertEqual(request.body?["body"] as? String, "Yes")
+        XCTAssertEqual(request.body?["client_message_id"] as? String, "id-1")
         XCTAssertEqual(sent.id, "m1")
     }
 

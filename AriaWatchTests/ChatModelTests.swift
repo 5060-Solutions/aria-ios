@@ -20,7 +20,8 @@ final class ChatModelTests: XCTestCase {
     }
 
     private func model(_ pbx: FakeWatchPBX, ended: @escaping @MainActor () -> Void = {}) -> ChatModel {
-        ChatModel(pbx: pbx, sessionEnded: ended)
+        var count = 0
+        return ChatModel(pbx: pbx, makeId: { count += 1; return "id-\(count)" }, sessionEnded: ended)
     }
 
     func testStartsHiddenUntilThePBXAnswers() {
@@ -309,5 +310,121 @@ final class ChatModelTests: XCTestCase {
         XCTAssertFalse(ok)
         XCTAssertEqual(model.error, "Write a message")
         XCTAssertTrue(pbx.chatSent.isEmpty)
+    }
+
+    // MARK: - client_message_id
+
+    private func openThread(_ pbx: FakeWatchPBX) async -> ChatModel {
+        pbx.chatThread = .success([message("m1", from: "p1", to: "me", minutesAgo: 60)])
+        let model = model(pbx)
+        await model.open(conversation("p1", minutesAgo: 60))
+        return model
+    }
+
+    func testEachMessageGetsAnId() async {
+        let pbx = FakeWatchPBX()
+        let model = await openThread(pbx)
+        _ = await model.reply("One")
+        _ = await model.reply("Two")
+        XCTAssertEqual(pbx.chatSent.map(\.clientMessageId), ["id-1", "id-2"])
+    }
+
+    func testARetryOfAFailedSendReusesTheId() async {
+        let pbx = FakeWatchPBX()
+        let model = await openThread(pbx)
+        pbx.chatSendResult = .failure(URLError(.timedOut))
+        _ = await model.reply("Yes")
+        pbx.chatSendResult = .success(())
+        let ok = await model.reply("Yes")
+        XCTAssertTrue(ok)
+        XCTAssertEqual(pbx.chatSent.map(\.clientMessageId), ["id-1", "id-1"])
+    }
+
+    func testAChangedBodyGetsANewId() async {
+        let pbx = FakeWatchPBX()
+        let model = await openThread(pbx)
+        pbx.chatSendResult = .failure(URLError(.timedOut))
+        _ = await model.reply("Yes")
+        _ = await model.reply("Yes, on my way")
+        XCTAssertEqual(pbx.chatSent.map(\.clientMessageId), ["id-1", "id-2"])
+    }
+
+    func testADifferentPeerGetsANewId() async {
+        let pbx = FakeWatchPBX()
+        let model = await openThread(pbx)
+        pbx.chatSendResult = .failure(URLError(.timedOut))
+        _ = await model.reply("Yes")
+        await model.open(conversation("p2", minutesAgo: 5))
+        _ = await model.reply("Yes")
+        XCTAssertEqual(pbx.chatSent.map(\.peerId), ["p1", "p2"])
+        XCTAssertEqual(pbx.chatSent.map(\.clientMessageId), ["id-1", "id-2"])
+    }
+
+    /// An answer from the PBX ends the attempt; the next send is a new message.
+    func testASuccessEndsTheAttempt() async {
+        let pbx = FakeWatchPBX()
+        let model = await openThread(pbx)
+        _ = await model.reply("Yes")
+        _ = await model.reply("Yes")
+        XCTAssertEqual(pbx.chatSent.map(\.clientMessageId), ["id-1", "id-2"])
+    }
+
+    func testARefusalEndsTheAttempt() async {
+        let pbx = FakeWatchPBX()
+        let model = await openThread(pbx)
+        for code in [400, 403, 404, 422] {
+            pbx.chatSendResult = .failure(PbxApiClient.ApiError.httpError(statusCode: code, message: "no"))
+            _ = await model.reply("Yes")
+        }
+        XCTAssertEqual(pbx.chatSent.map(\.clientMessageId), ["id-1", "id-2", "id-3", "id-4"])
+    }
+
+    func testRetryableFailuresKeepTheAttempt() async {
+        let pbx = FakeWatchPBX()
+        let model = await openThread(pbx)
+        let failures: [Error] = [
+            URLError(.notConnectedToInternet),
+            PbxApiClient.ApiError.httpError(statusCode: 500, message: ""),
+            PbxApiClient.ApiError.httpError(statusCode: 502, message: ""),
+            PbxApiClient.ApiError.httpError(statusCode: 408, message: ""),
+            PbxApiClient.ApiError.httpError(statusCode: 429, message: ""),
+            PbxApiClient.ApiError.httpError(statusCode: 401, message: ""),
+        ]
+        for failure in failures {
+            pbx.chatSendResult = .failure(failure)
+            _ = await model.reply("Yes")
+        }
+        XCTAssertEqual(Set(pbx.chatSent.map(\.clientMessageId)), ["id-1"])
+        XCTAssertEqual(pbx.chatSent.count, failures.count)
+    }
+
+    /// The PBX stored the first send, whose answer was lost: the retry answers
+    /// 200 with the original message, which the thread already shows.
+    func testARepeatThatAnswersTheOriginalMessageDoesNotDuplicateIt() async {
+        let pbx = FakeWatchPBX()
+        let model = await openThread(pbx)
+        pbx.chatSendResult = .failure(URLError(.timedOut))
+        _ = await model.reply("Yes")
+        // The thread reloads and now holds the message the PBX stored.
+        pbx.chatThread = .success([message("m9", from: "me", to: "p1", minutesAgo: 0, body: "Yes"),
+                                   message("m1", from: "p1", to: "me", minutesAgo: 60)])
+        await model.open(conversation("p1", minutesAgo: 0))
+        pbx.chatSendResult = .success(())
+        pbx.chatSentMessageId = "m9"
+        let ok = await model.reply("Yes")
+        XCTAssertTrue(ok)
+        XCTAssertEqual(model.messages.map(\.id), ["m1", "m9"])
+        XCTAssertEqual(model.messages.filter { $0.id == "m9" }.count, 1)
+    }
+
+    func testWipeClearsTheAttempt() async {
+        let pbx = FakeWatchPBX()
+        let model = await openThread(pbx)
+        pbx.chatSendResult = .failure(URLError(.timedOut))
+        _ = await model.reply("Yes")
+        model.wipe()
+        await model.open(conversation("p1", minutesAgo: 60))
+        _ = await model.reply("Yes")
+        XCTAssertEqual(pbx.chatSent.map(\.clientMessageId), ["id-1", "id-2"])
     }
 }

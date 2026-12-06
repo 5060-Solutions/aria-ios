@@ -120,14 +120,31 @@ final class ChatApiTests: XCTestCase {
          "is_read":false,"created_at":"2026-12-05T10:00:00Z"}
         """
         let sent = try await client.sendChatMessage(jwt: "j", extensionId: "e1", tenantId: "t1",
-                                                    toExtensionId: "p1", body: "On my way")
+                                                    toExtensionId: "p1", body: "On my way",
+                                                    clientMessageId: "11111111-2222-3333-4444-555555555555")
         XCTAssertEqual(requests.last?.httpMethod, "POST")
         XCTAssertEqual(requests.last?.url?.path, "/api/v1/extensions/e1/messages")
         let body = try XCTUnwrap(bodies.last ?? nil)
         XCTAssertEqual(body["tenant_id"] as? String, "t1")
         XCTAssertEqual(body["to_extension_id"] as? String, "p1")
         XCTAssertEqual(body["body"] as? String, "On my way")
+        XCTAssertEqual(body["client_message_id"] as? String, "11111111-2222-3333-4444-555555555555")
         XCTAssertEqual(sent.id, "m9")
+    }
+
+    /// A repeat of a send answers 200 with the original message.
+    func testSendDecodesBothCreatedAndRepeat() async throws {
+        payload = """
+        {"id":"m9","tenant_id":"t1","from_extension_id":"e1","to_extension_id":"p1","body":"On my way",
+         "is_read":false,"created_at":"2026-12-05T10:00:00Z"}
+        """
+        for code in [201, 200] {
+            status = code
+            let sent = try await client.sendChatMessage(jwt: "j", extensionId: "e1", tenantId: "t1",
+                                                        toExtensionId: "p1", body: "On my way",
+                                                        clientMessageId: "id-1")
+            XCTAssertEqual(sent.id, "m9")
+        }
     }
 
     func testMarkReadPatchesTheMessage() async throws {

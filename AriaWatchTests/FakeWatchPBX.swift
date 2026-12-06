@@ -156,7 +156,9 @@ final class FakeWatchPBX: WatchPBX {
     var chatReadFailures: Set<String> = []
     private(set) var chatListAsks = 0
     private(set) var chatThreadAsks: [(peerId: String, limit: Int)] = []
-    private(set) var chatSent: [(peerId: String, body: String)] = []
+    private(set) var chatSent: [(peerId: String, body: String, clientMessageId: String)] = []
+    /// The id the PBX answers a send with, when set (a repeat answers the original).
+    var chatSentMessageId: String?
     private(set) var chatMarkedRead: [String] = []
     /// Runs as `chatConversations` is asked, before it answers.
     var onChatList: (() -> Void)?
@@ -175,10 +177,10 @@ final class FakeWatchPBX: WatchPBX {
         return try chatThread.get()
     }
 
-    func sendChat(peerId: String, body: String) async throws -> PbxApiClient.ChatMessage {
-        chatSent.append((peerId, body))
+    func sendChat(peerId: String, body: String, clientMessageId: String) async throws -> PbxApiClient.ChatMessage {
+        chatSent.append((peerId, body, clientMessageId))
         try chatSendResult.get()
-        return PbxApiClient.ChatMessage(id: "sent-\(chatSent.count)", tenantId: "t1", fromExtensionId: "me",
+        return PbxApiClient.ChatMessage(id: chatSentMessageId ?? "sent-\(chatSent.count)", tenantId: "t1", fromExtensionId: "me",
                                         toExtensionId: peerId, body: body, isRead: true,
                                         createdAt: Date(timeIntervalSince1970: 1_800_000_900))
     }

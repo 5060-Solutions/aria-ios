@@ -153,7 +153,7 @@ final class FixtureWatchPBX: WatchPBX {
         ]
     }
 
-    func sendChat(peerId: String, body: String) async throws -> PbxApiClient.ChatMessage {
+    func sendChat(peerId: String, body: String, clientMessageId: String) async throws -> PbxApiClient.ChatMessage {
         PbxApiClient.ChatMessage(id: "fx-sent-\(UUID().uuidString)", tenantId: "fx-tenant", fromExtensionId: "fx-me",
                                  toExtensionId: peerId, body: body, isRead: true, createdAt: Date())
     }

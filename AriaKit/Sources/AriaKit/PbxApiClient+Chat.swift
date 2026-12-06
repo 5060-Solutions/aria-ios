@@ -132,13 +132,16 @@ extension PbxApiClient {
         return try decode([ChatMessage].self, from: data)
     }
 
-    /// POST /api/v1/extensions/{ext_id}/messages.
+    /// POST /api/v1/extensions/{ext_id}/messages. `clientMessageId` makes a
+    /// retry safe: the first send answers 201, a repeat answers 200 with the
+    /// original message. 1 to 64 printable ASCII characters, no whitespace.
     public func sendChatMessage(jwt: String, extensionId: String, tenantId: String, toExtensionId: String,
-                                body: String) async throws -> ChatMessage {
+                                body: String, clientMessageId: String) async throws -> ChatMessage {
         let data = try await send(
             "POST",
             path: "/api/v1/extensions/\(try pathSegment(extensionId))/messages",
-            body: ["tenant_id": tenantId, "to_extension_id": toExtensionId, "body": body],
+            body: ["tenant_id": tenantId, "to_extension_id": toExtensionId, "body": body,
+                   "client_message_id": clientMessageId],
             token: jwt)
         return try decode(ChatMessage.self, from: data)
     }

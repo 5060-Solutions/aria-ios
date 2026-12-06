@@ -49,7 +49,8 @@ protocol WatchPBX: AnyObject {
     func chatConversations() async throws -> [PbxApiClient.ChatConversation]
     /// The last `limit` messages with `peerId`, newest first as the PBX sends them.
     func chatMessages(peerId: String, limit: Int) async throws -> [PbxApiClient.ChatMessage]
-    func sendChat(peerId: String, body: String) async throws -> PbxApiClient.ChatMessage
+    /// `clientMessageId` makes a retry safe: the PBX answers a repeat with the original message.
+    func sendChat(peerId: String, body: String, clientMessageId: String) async throws -> PbxApiClient.ChatMessage
     func markChatRead(id: String) async throws
 }
 
@@ -266,12 +267,12 @@ final class LiveWatchPBX: WatchPBX {
         }
     }
 
-    func sendChat(peerId: String, body: String) async throws -> PbxApiClient.ChatMessage {
+    func sendChat(peerId: String, body: String, clientMessageId: String) async throws -> PbxApiClient.ChatMessage {
         let generation = store.heldGeneration
         let (api, extensionId, tenantId) = try await signedIn()
         return try await authorized(generation) { jwt in
             try await api.sendChatMessage(jwt: jwt, extensionId: extensionId, tenantId: tenantId,
-                                          toExtensionId: peerId, body: body)
+                                          toExtensionId: peerId, body: body, clientMessageId: clientMessageId)
         }
     }
 
@@ -284,6 +285,9 @@ final class LiveWatchPBX: WatchPBX {
     func signOut() async {
         cachedBox.withLock { $0 = nil }
         if let deviceId = store.pbxDeviceId, let api = client() {
+            // 204 and 404 are done. Anything else is not retried from here: the
+            // account is wiped below, so the phone (told `signed_out`) removes
+            // the device it knows.
             _ = try? await session.authorized { jwt in
                 try await api.unregisterDevice(jwt: jwt, deviceId: deviceId)
             }
