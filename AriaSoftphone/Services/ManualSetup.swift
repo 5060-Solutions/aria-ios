@@ -1,3 +1,4 @@
+import AriaKit
 import Foundation
 
 /// The manual sign-in form: what the user typed, checked before anything is

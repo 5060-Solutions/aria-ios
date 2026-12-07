@@ -1,3 +1,4 @@
+import AriaKit
 import Foundation
 
 /// One-click setup links (`aria://provision?v=1&url=...`), through the core's

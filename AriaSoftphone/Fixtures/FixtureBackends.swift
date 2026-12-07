@@ -1,4 +1,5 @@
 #if DEBUG
+import AriaKit
 import Foundation
 
 // MARK: - Bootstrap

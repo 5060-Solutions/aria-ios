@@ -1,3 +1,4 @@
+import AriaKit
 import Foundation
 import Combine
 
@@ -348,6 +349,7 @@ class SipEngineManager: ObservableObject {
         // reports progress through onRegistrationChanged.
         networkNotifier.signal()
         Task { @MainActor in await Proximity.shared.pathChanged() }
+        if available { Task { @MainActor in WatchPairingController.shared.removals.retryAll() } }
         if available { restoreIfNeverRegistered() }
     }
 

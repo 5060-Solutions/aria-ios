@@ -1,0 +1,55 @@
+import AriaKit
+import SwiftUI
+
+/// Quick replies, then a field that opens the system input (dictation,
+/// Scribble or keyboard). A problem shows its reason before anything is sent.
+struct ReplyView: View {
+    let model: MessagesModel
+    let didId: String
+    let to: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    private var optedOut: Bool { model.isThread(didId: didId, number: to) && model.thread?.optedOut == true }
+
+    private var problem: QuickReplies.Problem? {
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if optedOut { return .optedOut }
+        return typed.isEmpty ? nil : QuickReplies.problem(body: text, optedOut: false)
+    }
+
+    var body: some View {
+        List {
+            if let reason = reason(problem) {
+                Text(reason).font(.footnote).foregroundStyle(.red)
+            } else if let error = model.error {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
+            TextField("Reply", text: $text)
+                .submitLabel(.send)
+                .onSubmit { Task { await send(text) } }
+                .disabled(model.sending || optedOut)
+            ForEach(QuickReplyChoices.all, id: \.self) { reply in
+                Button(reply) { Task { await send(reply) } }
+                    .disabled(model.sending || optedOut)
+            }
+        }
+        .navigationTitle(to)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await model.prepareReply(didId: didId, to: to) }
+    }
+
+    private func reason(_ problem: QuickReplies.Problem?) -> String? {
+        switch problem {
+        case .empty: String(localized: "Write a message")
+        case .tooLong: String(localized: "Too long for a text")
+        case .optedOut: String(localized: "This person opted out of texts")
+        case nil: nil
+        }
+    }
+
+    private func send(_ body: String) async {
+        if await model.reply(didId: didId, to: to, body: body) { dismiss() }
+    }
+}

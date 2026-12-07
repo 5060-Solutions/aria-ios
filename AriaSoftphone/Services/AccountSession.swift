@@ -1,3 +1,4 @@
+import AriaKit
 import Foundation
 
 /// Signs the provisioned extension in to the PBX and the push gateway, and
@@ -32,15 +33,26 @@ final class AccountSession: ObservableObject {
 
     /// Persist a scanned (and confirmed) provisioning code.
     func applyProvisioning(_ credentials: ProvisioningCredentials) {
+        let previous = AccountSettings.load()
+        let previousPassword = KeychainStore.get(KeychainStore.sipPasswordKey)
+        let previousJwt = KeychainStore.get(KeychainStore.jwtKey) ?? ""
         var account = AccountSettings(provisioning: credentials)
         // Keep the gateway learnt from the last login until the next one
         // replaces it: an account switch resets the engine regardless.
-        account.gatewayUrl = AccountSettings.load().gatewayUrl
+        account.gatewayUrl = previous.gatewayUrl
         account.save()
         // Another account's devices are never offered to this one.
         OriginateModel.shared.reset()
         // SIP password is a secret — store it in the Keychain, never UserDefaults.
         KeychainStore.set(credentials.password, forKey: KeychainStore.sipPasswordKey)
+        // The watch holds the old account: sign it out with the old JWT, or
+        // send it the new password. After the save, so a re-pair reads the
+        // new account.
+        if previous.isProvisioned {
+            WatchPairingController.shared.accountReplaced(
+                previous: previous, previousPassword: previousPassword, jwt: previousJwt,
+                current: account, password: credentials.password)
+        }
     }
 
     // MARK: - PBX Login + Device Registration
@@ -147,10 +159,14 @@ final class AccountSession: ObservableObject {
         let deviceId = defaults.string(forKey: AccountSettings.Key.pbxDeviceId) ?? ""
         let apiUrl = defaults.string(forKey: AccountSettings.Key.apiUrl) ?? ""
 
+        // The watch first, with the values read before anything is cleared.
+        let account = AccountSettings.load()
+        WatchPairingController.shared.signOut(jwt: jwt, account: account.watchIdentity)
+
         // Unregister device from PBX in background
         if !jwt.isEmpty && !deviceId.isEmpty && !apiUrl.isEmpty {
             Task {
-                try? await PbxApiClient(baseUrl: apiUrl)
+                _ = try? await PbxApiClient(baseUrl: apiUrl)
                     .unregisterDevice(jwt: jwt, deviceId: deviceId)
             }
         }

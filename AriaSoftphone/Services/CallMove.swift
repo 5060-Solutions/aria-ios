@@ -1,3 +1,4 @@
+import AriaKit
 import Foundation
 
 // Moving a call between the user's own devices (PBX `/api/v1/me/calls/...`).
@@ -8,44 +9,10 @@ import Foundation
 
 // MARK: - Wire types
 
-/// A call of the user's, live on one of their devices (`GET /me/calls/active`).
-struct UserCall: Decodable, Identifiable, Equatable {
-    struct Remote: Decodable, Equatable {
-        let number: String?
-        let name: String?
-    }
+// `UserCall`, `UserDevice` and `MoveStatus` are in AriaKit; their
+// user-facing names are here, against the app's string catalog.
 
-    struct Device: Decodable, Equatable {
-        let registrationId: String
-        let label: String?
-        let userAgent: String?
-        let transport: String?
-
-        enum CodingKeys: String, CodingKey {
-            case registrationId = "registration_id"
-            case label
-            case userAgent = "user_agent"
-            case transport
-        }
-    }
-
-    let id: String
-    /// `active` or `held`.
-    let state: String
-    /// `inbound` or `outbound`.
-    let direction: String
-    let remote: Remote
-    let startedAt: Date
-    let device: Device
-    /// The Call-ID of that device's leg.
-    let sipCallId: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id, state, direction, remote, device
-        case startedAt = "started_at"
-        case sipCallId = "sip_call_id"
-    }
-
+extension UserCall {
     /// The far party as shown: name, else number, else a placeholder.
     var remoteDisplay: String {
         if let name = remote.name, !name.isEmpty { return name }
@@ -59,60 +26,11 @@ struct UserCall: Decodable, Identifiable, Equatable {
     }
 }
 
-/// One of the user's registered devices (`GET /me/devices`).
-struct UserDevice: Decodable, Identifiable, Equatable {
-    let registrationId: String
-    let label: String?
-    let userAgent: String?
-    let transport: String?
-    let online: Bool
-    /// The PBX can ring this device and have it dial a number
-    /// (`can_place_calls`); false when the PBX does not say.
-    let canPlaceCalls: Bool
-
-    var id: String { registrationId }
-
-    init(registrationId: String, label: String?, userAgent: String?, transport: String?,
-         online: Bool, canPlaceCalls: Bool = false) {
-        self.registrationId = registrationId
-        self.label = label
-        self.userAgent = userAgent
-        self.transport = transport
-        self.online = online
-        self.canPlaceCalls = canPlaceCalls
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        registrationId = try container.decode(String.self, forKey: .registrationId)
-        label = try container.decodeIfPresent(String.self, forKey: .label)
-        userAgent = try container.decodeIfPresent(String.self, forKey: .userAgent)
-        transport = try container.decodeIfPresent(String.self, forKey: .transport)
-        online = try container.decode(Bool.self, forKey: .online)
-        canPlaceCalls = try container.decodeIfPresent(Bool.self, forKey: .canPlaceCalls) ?? false
-    }
-
-    /// A phone running an Aria app, as far as its label and user agent say.
-    /// Only such a device is told "Answer on your phone": a desk phone
-    /// dials without being answered.
-    var isPhone: Bool {
-        let text = [label, userAgent].compactMap { $0 }.joined(separator: " ").lowercased()
-        return ["iphone", "android", "ios", "mobile"].contains { text.contains($0) }
-    }
-
+extension UserDevice {
     var displayName: String {
         if let label, !label.isEmpty { return label }
         if let userAgent, !userAgent.isEmpty { return userAgent }
         return String(localized: "Device")
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case registrationId = "registration_id"
-        case label
-        case userAgent = "user_agent"
-        case transport
-        case online
-        case canPlaceCalls = "can_place_calls"
     }
 }
 
@@ -150,13 +68,6 @@ enum CallMoveEvent: Equatable {
             return nil
         }
     }
-}
-
-/// `GET /me/moves/{move_id}`: how a move is going.
-struct MoveStatus: Decodable, Equatable {
-    enum State: String, Decodable { case pending, ringing, moved, failed }
-    let status: State
-    let detail: String?
 }
 
 // MARK: - Rules
