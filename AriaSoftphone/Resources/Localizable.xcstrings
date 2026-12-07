@@ -6046,13 +6046,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tono de grabación"
+            "value" : "Aufnahmeton"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aufnahmeton"
+            "value" : "Tono de grabación"
           }
         },
         "fr" : {
