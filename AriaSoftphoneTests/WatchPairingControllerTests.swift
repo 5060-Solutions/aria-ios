@@ -64,6 +64,7 @@ final class WatchPairingControllerTests: XCTestCase {
     private var signedIn = true
     private var username = "1001"
     private var password = "pw"
+    private var registrar = "sip.example.com"
 
     override func setUp() async throws {
         link = FakeWatchLink()
@@ -80,6 +81,7 @@ final class WatchPairingControllerTests: XCTestCase {
         signedIn = true
         username = "1001"
         password = "pw"
+        registrar = "sip.example.com"
     }
 
     override func tearDown() async throws {
@@ -88,7 +90,7 @@ final class WatchPairingControllerTests: XCTestCase {
 
     private func settings(username: String = "1001", apiUrl: String = "https://api.example.com") -> AccountSettings {
         AccountSettings(
-            username: username, domain: "acme.example.com", registrar: "sip.example.com",
+            username: username, domain: "acme.example.com", registrar: registrar,
             port: 0, transport: "", displayName: "Ada", apiUrl: apiUrl,
             gatewayUrl: "", voicemailNumber: ""
         )
@@ -579,6 +581,50 @@ final class WatchPairingControllerTests: XCTestCase {
         XCTAssertEqual(link.transfers.count, transfers)
         XCTAssertEqual(link.contexts.count, contexts)
         XCTAssertEqual(controller.status, .paired)
+    }
+
+    /// The stored SIP server was repaired (it was the tenant domain): the
+    /// paired watch is sent the account again, with the new server.
+    func testAnUpdatedServerIsSentToThePairedWatch() throws {
+        registrar = "acme.example.com"
+        let controller = try pairedController()
+        let g1 = store.generation
+        let transfers = link.transfers.count
+        let canceled = link.canceledTransfers
+        registrar = "sip.ariaroute.com"
+
+        controller.accountUpdated()
+
+        XCTAssertEqual(link.canceledTransfers, canceled + 1, "a queued pair holds the old server")
+        XCTAssertEqual(link.transfers.count, transfers + 1)
+        let payload = try XCTUnwrap(link.transfers.last.flatMap(WatchAccountPayload.from(message:)))
+        XCTAssertEqual(payload.sipRegistrar, "sip.ariaroute.com")
+        XCTAssertGreaterThan(payload.generation, g1)
+        XCTAssertTrue(store.paired)
+        XCTAssertTrue(unregistered.isEmpty)
+        XCTAssertTrue(unregisteredWith.isEmpty)
+    }
+
+    func testAnUpdatedServerWithoutAPairedWatchSendsNothing() {
+        let controller = makeController()
+        controller.accountUpdated()
+        XCTAssertTrue(link.transfers.isEmpty)
+        XCTAssertTrue(link.contexts.isEmpty)
+    }
+
+    func testAnUpdatedServerWhileTheWatchAppIsGoneKeepsThePairing() throws {
+        let controller = try pairedController()
+        let deviceId = store.deviceId
+        let transfers = link.transfers.count
+        link.hasWatchApp = false
+
+        controller.accountUpdated()
+
+        XCTAssertEqual(link.transfers.count, transfers)
+        XCTAssertTrue(store.paired, "a server repair never signs the watch out")
+        XCTAssertEqual(store.deviceId, deviceId)
+        XCTAssertTrue(unregistered.isEmpty)
+        XCTAssertTrue(unregisteredWith.isEmpty)
     }
 
     func testAccountChangeWithoutAWatchDoesNothing() {
