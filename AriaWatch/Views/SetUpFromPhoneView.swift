@@ -27,7 +27,7 @@ struct SetUpFromPhoneView: View {
                         Text("In the Aria app on your iPhone, open Settings and turn on Apple Watch.")
                     } else {
                         // The iPhone shows its setup card; this watch asked it to.
-                        Text("Open Aria and tap Set Up.")
+                        Text("Open Aria on your iPhone and tap Set Up.")
                     }
                 }
                 .font(.footnote)

@@ -2466,24 +2466,24 @@
         }
       }
     },
-    "Open Aria and tap Set Up.": {
+    "Open Aria on your iPhone and tap Set Up.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne Aria und tippe auf „Einrichten“."
+            "value": "Öffne Aria auf deinem iPhone und tippe auf „Einrichten“."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre Aria y toca Configurar."
+            "value": "Abre Aria en tu iPhone y toca Configurar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrez Aria et touchez Configurer."
+            "value": "Ouvrez Aria sur votre iPhone et touchez Configurer."
           }
         }
       }

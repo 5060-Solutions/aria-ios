@@ -42,12 +42,14 @@ final class WatchSetupCardTests: XCTestCase {
     }
 
     private var session: FakeSession!
+    private var signedIn = true
     private var store: MemoryStore!
     private var defaults: UserDefaults!
     private var suite = ""
 
     override func setUp() async throws {
         session = FakeSession()
+        signedIn = true
         store = MemoryStore()
         suite = "WatchSetupCardTests-\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
@@ -65,8 +67,9 @@ final class WatchSetupCardTests: XCTestCase {
             after: { _, _ in })
         let controller = WatchPairingController(
             link: session, store: store,
-            account: { generation in
-                WatchPairingController.payload(
+            account: { [unowned self] generation in
+                guard signedIn else { return nil }
+                return WatchPairingController.payload(
                     for: AccountSettings(
                         username: "1001", domain: "acme.example.com", registrar: "sip.example.com",
                         port: 0, transport: "", displayName: "Ada", apiUrl: "https://api.example.com",
@@ -140,6 +143,11 @@ final class WatchSetupCardTests: XCTestCase {
         XCTAssertEqual(controller.setupCard, .offer)
     }
 
+    func testNoCardWithoutAnAccountToSend() {
+        signedIn = false
+        XCTAssertNil(makeController().setupCard, "Set Up could not do anything")
+    }
+
     // MARK: Not Now
 
     func testNotNowHidesTheCardForThisWatch() {
@@ -174,6 +182,15 @@ final class WatchSetupCardTests: XCTestCase {
         await controller.turnOff()
         XCTAssertEqual(controller.status, .off)
         XCTAssertNil(controller.setupCard, "The person just turned it off: don't offer it on the home screen")
+    }
+
+    func testSigningOutOnTheWatchCountsAsNotNow() throws {
+        let controller = makeController()
+        controller.setUpFromCard()
+        try pairResult(controller)
+        controller.handle(try WatchPairingState(generation: store.generation, paired: false).signedOutMessage())
+        XCTAssertEqual(controller.status, .off)
+        XCTAssertNil(controller.setupCard)
     }
 
     // MARK: The watch asks

@@ -81,11 +81,13 @@ enum WatchSetupCard: Equatable {
     /// The card to show, if any. Offered while a watch with the Aria watch
     /// app is present and not set up, unless the person said Not Now for
     /// this watch; the watch asking (`requested`) offers it again. Never
-    /// shown once the watch is paired.
+    /// shown once the watch is paired, nor without an account to send
+    /// (`hasAccount`), where Set Up could not do anything.
     static func resolve(status: WatchPairingStatus, watchId: String?, notNowWatchId: String?,
-                        requested: Bool, startedFromCard: Bool) -> WatchSetupCard? {
+                        requested: Bool, startedFromCard: Bool, hasAccount: Bool) -> WatchSetupCard? {
         switch status {
         case .off, .failed:
+            guard hasAccount else { return nil }
             let declined = notNowWatchId != nil && notNowWatchId == (watchId ?? "")
             return requested || !declined ? .offer : nil
         case .waitingForWatch:
@@ -170,9 +172,18 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         }
         let card = WatchSetupCard.resolve(
             status: status, watchId: link.watchId, notNowWatchId: store.notNowWatchId,
-            requested: setupRequested, startedFromCard: startedFromCard)
+            requested: setupRequested, startedFromCard: startedFromCard,
+            hasAccount: offersSetup ? account(store.generation) != nil : false)
         if card != setupCard { setupCard = card }
         onChange?()
+    }
+
+    /// The card could offer setup: only then is the stored account read.
+    private var offersSetup: Bool {
+        switch status {
+        case .off, .failed: return true
+        case .noWatch, .waitingForWatch, .paired, .retrying: return false
+        }
     }
 
     /// The Settings "Apple Watch" section: a watch with the Aria watch app is
@@ -373,6 +384,8 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         store.paired = false
         store.pending = false
         lastError = nil
+        // Signed out on the watch on purpose: the card does not offer it again.
+        rememberNotNow()
         publish(WatchPairingState(generation: store.generation, paired: false))
         refresh()
     }

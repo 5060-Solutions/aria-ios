@@ -70,8 +70,9 @@ final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
         return session.isPaired && session.isWatchAppInstalled
     }
 
-    /// WatchConnectivity keeps one directory per paired watch; its name is
-    /// stable for that watch and differs for another one.
+    /// WatchConnectivity keeps one directory per paired watch, named for that
+    /// pairing; another watch gets another one. It is deleted when the watch
+    /// app is removed, so a reinstall may count as a new watch (and ask again).
     var watchId: String? {
         guard let session, session.activationState == .activated else { return nil }
         return session.watchDirectoryURL?.lastPathComponent
