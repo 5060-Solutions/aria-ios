@@ -108,7 +108,7 @@ struct AccountSettings: Equatable {
         for key in [
             Key.username, Key.domain, Key.registrar, Key.port, Key.transport,
             Key.displayName, Key.apiUrl, Key.gatewayUrl, Key.voicemailNumber,
-            Key.extensionId, Key.tenantId, Key.pbxDeviceId,
+            Key.extensionId, Key.tenantId, Key.pbxDeviceId, SipServerRepair.checkedKey,
         ] {
             defaults.removeObject(forKey: key)
         }

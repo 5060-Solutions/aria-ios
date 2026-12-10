@@ -71,6 +71,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // could neither place calls nor fetch an incoming call's offer.
         SipEngineManager.shared.restoreSessionInBackground()
 
+        // Phones set up by hand with no SIP server stored the tenant domain,
+        // which has no DNS records, so they never registered. Ask the PBX for
+        // the server once and register again. Quiet; retried next launch.
+        MainActor.assumeIsolated { SipServerRepair.runOncePerLaunch() }
+
         // Tell the core about every network change (Wi-Fi <-> cellular, a
         // new address, the network coming back) so it re-checks its gateway
         // connection at once instead of on its next heartbeat.
@@ -126,6 +131,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // stale; coming to the foreground is the natural retry. The restore
         // is a no-op once the engine is registered.
         SipEngineManager.shared.reconnect()
+        // A launch before first unlock could not read the password for it.
+        MainActor.assumeIsolated { SipServerRepair.runOncePerLaunch() }
         // Voicemail (and the badge), server history, DND and forwarding:
         // now, then every minute while active.
         MainActor.assumeIsolated {

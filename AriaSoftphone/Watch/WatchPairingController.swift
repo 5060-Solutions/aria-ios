@@ -319,6 +319,24 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         }
     }
 
+    /// The stored account changed in place (the SIP server was repaired,
+    /// `SipServerRepair`): send it to a paired watch again. Never signs the
+    /// watch out; without the watch app reachable, nothing is sent.
+    func accountUpdated() {
+        guard store.paired, !unpairing, link.hasWatchApp else { return }
+        // A queued pair holds the old account.
+        link.cancelPendingTransfers()
+        let deviceId = store.deviceId
+        store.paired = false
+        pair()
+        if !store.paired {
+            // Not sent (no account to send right now): keep the pairing.
+            store.paired = true
+            store.deviceId = deviceId
+            refresh()
+        }
+    }
+
     /// The user switched to another Apple Watch: the new one holds no account.
     /// Remove the old watch's device and turn the switch off.
     func watchChanged() async {

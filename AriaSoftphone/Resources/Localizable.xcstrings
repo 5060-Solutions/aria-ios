@@ -802,6 +802,50 @@
         }
       }
     },
+    "Couldn't get the SIP server from your PBX. Enter it under Advanced (for Aria, sip.ariaroute.com)." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo obtener el servidor SIP de tu PBX. Introdúcelo en Avanzado (para Aria, sip.ariaroute.com)."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der SIP-Server konnte nicht von deiner Telefonanlage abgerufen werden. Gib ihn unter Erweitert ein (für Aria: sip.ariaroute.com)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’obtenir le serveur SIP auprès de votre PBX. Saisissez-le dans Avancé (pour Aria : sip.ariaroute.com)."
+          }
+        }
+      }
+    },
+    "Provided by your PBX" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo indica tu PBX"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von deiner Telefonanlage"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fourni par votre PBX"
+          }
+        }
+      }
+    },
     "Set Up" : {
       "localizations" : {
         "de" : {
@@ -820,6 +864,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Configurer"
+          }
+        }
+      }
+    },
+    "The extension or password is incorrect." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La extensión o la contraseña no son correctas."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nebenstelle oder Passwort ist falsch."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le poste ou le mot de passe est incorrect."
+          }
+        }
+      }
+    },
+    "Too many attempts. Wait a few minutes, then try again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demasiados intentos. Espera unos minutos y vuelve a intentarlo."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu viele Versuche. Warte ein paar Minuten und versuche es dann erneut."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop de tentatives. Patientez quelques minutes, puis réessayez."
           }
         }
       }
@@ -6477,28 +6565,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aller-retour"
-          }
-        }
-      }
-    },
-    "Same as tenant domain" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Igual que el dominio"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wie die Domäne"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Identique au domaine"
           }
         }
       }

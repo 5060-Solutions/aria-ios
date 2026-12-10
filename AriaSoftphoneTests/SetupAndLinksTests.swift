@@ -22,12 +22,125 @@ final class ManualSetupTests: XCTestCase {
     }
 
     func testAValidFormUsesTheDefaultsForTheOptionalFields() throws {
-        let credentials = try XCTUnwrap(valid().credentials())
+        var form = valid()
+        form.server = "sip.ariaroute.com"
+        let credentials = try XCTUnwrap(form.credentials())
         XCTAssertEqual(credentials.apiUrl, ManualSetup.defaultApiUrl)
-        XCTAssertEqual(credentials.server, "acme.ariaroute.com")
+        XCTAssertEqual(credentials.server, "sip.ariaroute.com")
         XCTAssertEqual(credentials.tenantDomain, "acme.ariaroute.com")
         XCTAssertEqual(credentials.username, "1001")
         XCTAssertEqual(credentials.transport, "tls")
+        XCTAssertEqual(credentials.port, 5061)
+    }
+
+    func testAnEmptyServerIsNeverTheTenantDomain() {
+        // Aria tenant domains have no DNS records: registering to one fails
+        // at the gateway ("no record found"), so the phone never rings.
+        XCTAssertTrue(valid().isValid, "an empty server is not a form error")
+        XCTAssertNil(valid().credentials(), "the server must come from the PBX first")
+    }
+
+    // MARK: - Asking the PBX for the server
+
+    private final class ProvisionCalls {
+        var calls: [(domain: String, username: String, password: String)] = []
+    }
+
+    func testAnEmptyServerIsAskedOfThePbxAndItsAnswerStored() async throws {
+        var form = valid()
+        form.domain = " Acme.AriaRoute.com "
+        let record = ProvisionCalls()
+        let credentials = try await form.resolveCredentials { domain, username, password in
+            record.calls.append((domain, username, password))
+            return PbxApiClient.ProvisionResponse(sipServer: "sip.ariaroute.com", sipDomain: "acme.ariaroute.com",
+                                                  sipTransport: "udp")
+        }
+        XCTAssertEqual(record.calls.count, 1)
+        XCTAssertEqual(record.calls.first?.domain, "acme.ariaroute.com")
+        XCTAssertEqual(record.calls.first?.username, "1001")
+        XCTAssertEqual(record.calls.first?.password, "s3cret")
+        XCTAssertEqual(credentials.server, "sip.ariaroute.com")
+        XCTAssertEqual(credentials.tenantDomain, "acme.ariaroute.com")
+        // An SRV name carries no port: the TLS defaults stay.
+        XCTAssertEqual(credentials.port, 5061)
+        XCTAssertEqual(credentials.transport, "tls")
+        XCTAssertEqual(credentials.apiUrl, ManualSetup.defaultApiUrl)
+    }
+
+    func testAPortFromThePbxComesWithItsTransport() async throws {
+        let credentials = try await valid().resolveCredentials { _, _, _ in
+            PbxApiClient.ProvisionResponse(sipServer: "PBX.Example.com", sipPort: 5080, sipTransport: "tcp")
+        }
+        XCTAssertEqual(credentials.server, "pbx.example.com")
+        XCTAssertEqual(credentials.port, 5080)
+        XCTAssertEqual(credentials.transport, "tcp")
+    }
+
+    func testATypedServerIsKeptAndThePbxIsNotAsked() async throws {
+        var form = valid()
+        form.server = "Custom.Example.com"
+        let record = ProvisionCalls()
+        let credentials = try await form.resolveCredentials { domain, username, password in
+            record.calls.append((domain, username, password))
+            return PbxApiClient.ProvisionResponse(sipServer: "sip.ariaroute.com")
+        }
+        XCTAssertTrue(record.calls.isEmpty)
+        XCTAssertEqual(credentials.server, "custom.example.com")
+    }
+
+    func testAFailedLookupAsksForTheServerAndNeverFallsBackToTheDomain() async {
+        for failure in [PbxApiClient.ApiError.httpError(statusCode: 503, message: ""),
+                        PbxApiClient.ApiError.decodingError("Missing sip_server"),
+                        URLError(.notConnectedToInternet)] as [Error] {
+            do {
+                let credentials = try await valid().resolveCredentials { _, _, _ in throw failure }
+                XCTFail("stored \(credentials.server) after \(failure)")
+            } catch let error as ManualSetup.LookupError {
+                XCTAssertEqual(error, .serverUnknown)
+                XCTAssertEqual(error.field, .server, "the form opens Advanced at the server field")
+            } catch {
+                XCTFail("unexpected error \(error)")
+            }
+        }
+    }
+
+    func testRejectedCredentialsSayWhatIsWrong() async {
+        for status in [401, 403] {
+            do {
+                _ = try await valid().resolveCredentials { _, _, _ in
+                    throw PbxApiClient.ApiError.httpError(statusCode: status, message: "")
+                }
+                XCTFail("signed in with rejected credentials")
+            } catch let error as ManualSetup.LookupError {
+                XCTAssertEqual(error, .rejected)
+                XCTAssertEqual(error.field, .password)
+            } catch {
+                XCTFail("unexpected error \(error)")
+            }
+        }
+        do {
+            _ = try await valid().resolveCredentials { _, _, _ in
+                throw PbxApiClient.ApiError.httpError(statusCode: 429, message: "")
+            }
+            XCTFail("signed in while rate limited")
+        } catch let error as ManualSetup.LookupError {
+            XCTAssertEqual(error, .tooManyAttempts)
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
+    }
+
+    func testAnUnusableServerFromThePbxIsRefused() async {
+        do {
+            let credentials = try await valid().resolveCredentials { _, _, _ in
+                PbxApiClient.ProvisionResponse(sipServer: "sip:bad host")
+            }
+            XCTFail("stored \(credentials.server)")
+        } catch let error as ManualSetup.LookupError {
+            XCTAssertEqual(error, .serverUnknown)
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
     }
 
     func testTheApiMustBeHttps() {
@@ -40,6 +153,7 @@ final class ManualSetupTests: XCTestCase {
         XCTAssertNotNil(form.problems()[.apiUrl])
         form.apiUrl = " https://api.acme.example "
         XCTAssertNil(form.problems()[.apiUrl])
+        form.server = "sip.acme.example"
         XCTAssertEqual(form.credentials()?.apiUrl, "https://api.acme.example")
     }
 

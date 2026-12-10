@@ -1,9 +1,11 @@
+import AriaKit
 import SwiftUI
 
 /// Sign in by typing the account in: tenant domain, extension, password,
 /// and optionally the SIP server and PBX API address. Validated before
-/// anything is stored; sign-in then goes through `AccountSession.login`, as
-/// after a QR scan.
+/// anything is stored. With no server typed, the PBX names it
+/// (`ManualSetup.resolveCredentials`); sign-in then goes through
+/// `AccountSession.login`, as after a QR scan.
 struct ManualSetupView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var session = AccountSession.shared
@@ -13,6 +15,10 @@ struct ManualSetupView: View {
     /// they are still typing the first field.
     @State private var showProblems = false
     @State private var showAdvanced = false
+    /// Asking the PBX for the SIP server.
+    @State private var isLookingUp = false
+    /// Why the PBX could not name the server; shown until the next try.
+    @State private var lookupError: ManualSetup.LookupError?
     @FocusState private var focused: ManualSetup.Field?
 
     private var problems: [ManualSetup.Field: ManualSetup.Problem] {
@@ -23,7 +29,10 @@ struct ManualSetupView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
-                    if let message = session.errorMessage {
+                    if let lookupError {
+                        Banner(message: .error(lookupError.message))
+                            .accessibilityIdentifier("manualSetup.lookupError")
+                    } else if let message = session.errorMessage {
                         Banner(message: .error(message))
                             .accessibilityIdentifier("manualSetup.error")
                     }
@@ -52,7 +61,7 @@ struct ManualSetupView: View {
                         footer: Text("The API address must use HTTPS. Leave these empty unless your administrator gave you different values.")
                     ) {
                         DisclosureGroup(isExpanded: $showAdvanced) {
-                            textField(.server, "SIP server", text: $form.server, prompt: String(localized: "Same as tenant domain"),
+                            textField(.server, "SIP server", text: $form.server, prompt: String(localized: "Provided by your PBX"),
                                       content: .URL, keyboard: .URL)
                             textField(.apiUrl, "API address", text: $form.apiUrl, prompt: ManualSetup.defaultApiUrl,
                                       content: .URL, keyboard: .URL)
@@ -75,7 +84,7 @@ struct ManualSetupView: View {
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 AriaButton("Sign In", kind: .prominent, size: .primary, fullWidth: true,
-                           isLoading: session.isConnecting, action: submit)
+                           isLoading: session.isConnecting || isLookingUp, action: submit)
                     .accessibilityIdentifier("manualSetup.signIn")
                     .padding(.horizontal, Space.screenMargin)
                     .padding(.bottom, Space.xs)
@@ -91,16 +100,36 @@ struct ManualSetupView: View {
     }
 
     private func submit() {
+        guard !isLookingUp else { return }
         showProblems = true
+        lookupError = nil
         let found = form.problems()
-        guard found.isEmpty, let credentials = form.credentials() else {
+        guard found.isEmpty else {
             focused = ManualSetup.Field.allCases.first { found[$0] != nil }
             if found[.server] != nil || found[.apiUrl] != nil { showAdvanced = true }
             return
         }
-        AccountSession.shared.applyProvisioning(credentials)
-        AccountSession.shared.login()
-        dismiss()
+        let form = form
+        isLookingUp = true
+        Task {
+            defer { isLookingUp = false }
+            do {
+                let credentials = try await form.resolveCredentials { domain, username, password in
+                    try await PbxApiClient(baseUrl: form.effectiveApiUrl)
+                        .provision(domain: domain, username: username, password: password)
+                }
+                AccountSession.shared.applyProvisioning(credentials)
+                AccountSession.shared.login()
+                dismiss()
+            } catch {
+                // Nothing was stored. Never fall back to the tenant domain:
+                // it has no DNS records, and the phone would never ring.
+                let problem = error as? ManualSetup.LookupError ?? .serverUnknown
+                lookupError = problem
+                if problem.field == .server { showAdvanced = true }
+                focused = problem.field
+            }
+        }
     }
 
     private func textField(

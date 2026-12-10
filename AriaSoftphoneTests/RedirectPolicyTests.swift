@@ -62,6 +62,18 @@ final class RedirectPolicyTests: XCTestCase {
                        "the password was re-sent to the redirect target")
     }
 
+    func testTheProvisionCallNeverFollowsARedirect() async {
+        let client = PbxApiClient(baseUrl: "https://api.example.com", session: RedirectingProtocol.session())
+        do {
+            _ = try await client.provision(domain: "acme.example.com", username: "1001", password: "hunter2")
+            XCTFail("a redirect answered the provision call")
+        } catch {
+            // The 307 itself is the answer.
+        }
+        XCTAssertEqual(RedirectingProtocol.seen.compactMap(\.url?.host), ["api.example.com"],
+                       "the password was re-sent to the redirect target")
+    }
+
     func testAJsonApiGetNeverFollowsARedirect() async {
         let client = PbxApiClient(baseUrl: "https://api.example.com", session: RedirectingProtocol.session())
         _ = try? await client.send("GET", path: "/api/v1/me", token: "jwt-secret")

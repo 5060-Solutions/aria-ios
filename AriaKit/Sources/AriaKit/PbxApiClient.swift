@@ -106,6 +106,57 @@ public class PbxApiClient {
         return LoginResponse(jwt: jwt, extensionId: extensionId, tenantId: tenantId)
     }
 
+    // MARK: - POST /api/v1/auth/provision
+
+    /// The PBX's SIP settings for an extension. Same SIP-password rate limits
+    /// as `extensionLogin`.
+    public struct ProvisionResponse: Equatable {
+        /// Where to send REGISTER: an SRV name (`sip.ariaroute.com`) or a
+        /// host. Never empty.
+        public let sipServer: String
+        /// Absent when `sipServer` is an SRV name.
+        public let sipPort: Int?
+        public let sipDomain: String
+        /// Lowercased; the transport `sipPort` belongs to.
+        public let sipTransport: String
+        public let displayName: String
+        public let username: String
+
+        public init(sipServer: String, sipPort: Int? = nil, sipDomain: String = "", sipTransport: String = "",
+                    displayName: String = "", username: String = "") {
+            self.sipServer = sipServer
+            self.sipPort = sipPort
+            self.sipDomain = sipDomain
+            self.sipTransport = sipTransport
+            self.displayName = displayName
+            self.username = username
+        }
+    }
+
+    /// Asks the PBX which SIP server a tenant's phones register with. The
+    /// tenant domain is the SIP domain only: it has no DNS records of its own.
+    public func provision(domain: String, username: String, password: String) async throws -> ProvisionResponse {
+        let url = try buildURL(path: "/api/v1/auth/provision")
+        let body: [String: Any] = [
+            "domain": domain,
+            "username": username,
+            "password": password,
+        ]
+        let json = try await post(url: url, body: body, token: nil)
+        let server = (json["sip_server"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !server.isEmpty else {
+            throw ApiError.decodingError("Missing sip_server")
+        }
+        return ProvisionResponse(
+            sipServer: server,
+            sipPort: (json["sip_port"] as? NSNumber)?.intValue,
+            sipDomain: json["sip_domain"] as? String ?? "",
+            sipTransport: (json["sip_transport"] as? String ?? "").lowercased(),
+            displayName: json["display_name"] as? String ?? "",
+            username: json["username"] as? String ?? ""
+        )
+    }
+
     // MARK: - POST /api/v1/devices/register
 
     public func registerDevice(
@@ -937,7 +988,7 @@ public class PbxApiClient {
 
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        // The extension login (the SIP password in the body) and unregister
+        // The extension login and provision (the SIP password in the body)
         // never follow a redirect, whatever the status.
         let (data, response) = try await self.data(for: request, delegate: RedirectPolicy(.never))
 
