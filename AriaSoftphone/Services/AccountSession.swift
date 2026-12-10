@@ -95,7 +95,9 @@ final class AccountSession: ObservableObject {
                 UserDefaults.standard.set(loginResult.tenantId, forKey: AccountSettings.Key.tenantId)
 
                 // Step 2: Device registration with the PBX
-                let pushToken = KeychainStore.get(KeychainStore.pushTokenKey) ?? ""
+                // The PBX's copy; updatePushToken sends it again when PushKit
+                // delivers one.
+                let pushToken = SipEngineManager.shared.currentPushToken ?? ""
                 let defaults = UserDefaults.standard
                 var gatewayToken = ""
                 do {
@@ -138,7 +140,12 @@ final class AccountSession: ObservableObject {
                 // interactive login.
                 await SipEngineManager.shared.reset()
                 SipEngineManager.shared.setGatewayToken(gatewayToken)
-                try await SipEngineManager.shared.ensureReadyAsync()
+                do {
+                    try await SipEngineManager.shared.ensureReadyAsync()
+                } catch SipError.awaitingPushToken {
+                    // Signed in; the gateway registration follows as soon as
+                    // PushKit delivers the VoIP token (updatePushToken).
+                }
 
                 // Signed in: now there is something to notify about (missed
                 // calls), so this is when to ask.

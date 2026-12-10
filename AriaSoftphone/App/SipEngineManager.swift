@@ -42,6 +42,17 @@ class SipEngineManager: ObservableObject {
     /// Gateway device id from the last successful registration. Kept beside
     /// the engine because a rebuilt engine has not registered yet.
     private var _registeredDeviceId: String?
+    /// The VoIP push token and the APNs alert token the gateway was last
+    /// given for `_registeredDeviceId`; nil when unknown. Cleared with the
+    /// device id, so a new engine, a new process or a sign-out starts from
+    /// "unknown", which means "send it". A token PushKit redelivers is only
+    /// skipped when it is the one recorded here: comparing with the Keychain
+    /// instead let a phone registered with an empty token stay that way.
+    private var _gatewayPushToken: String?
+    private var _gatewayAlertToken: String?
+    /// The VoIP token PushKit gave this process, for when the Keychain
+    /// cannot be read (before first unlock) or the write failed.
+    private var _latestPushToken: String?
     /// The gateway the current engine was built for.
     private var configuredGatewayUrl: String?
     /// The gateway token, and the one place it is held in memory. Every new
@@ -97,6 +108,8 @@ class SipEngineManager: ObservableObject {
         stateLock.lock()
         _engine = newEngine
         _registeredDeviceId = nil
+        _gatewayPushToken = nil
+        _gatewayAlertToken = nil
         configuredGatewayUrl = gatewayUrl
         _gatewayToken = apiKey
         rebuildPending = false
@@ -187,14 +200,47 @@ class SipEngineManager: ObservableObject {
             // An expired token is renewed and the registration retried once;
             // this is what lets a cold-start push survive a stale token.
             try withAuthRetry {
-                try registerDevice(
-                    pushToken: KeychainStore.get(KeychainStore.pushTokenKey) ?? "",
+                try registerWithGateway(
+                    pushToken: currentPushToken,
                     alertToken: KeychainStore.get(KeychainStore.alertTokenKey),
                     bundleId: Bundle.main.bundleIdentifier,
                     sip: account.sipCredentials(password: password)
                 )
             }
         }
+    }
+
+    /// The VoIP push token to register with: the Keychain's, else the one
+    /// PushKit gave this process. Nil when there is none yet.
+    var currentPushToken: String? {
+        stateLock.lock()
+        let latest = _latestPushToken
+        stateLock.unlock()
+        return Self.voipPushToken(keychain: KeychainStore.get(KeychainStore.pushTokenKey), inMemory: latest)
+    }
+
+    static func voipPushToken(keychain: String?, inMemory: String?) -> String? {
+        if let keychain, !keychain.isEmpty { return keychain }
+        if let inMemory, !inMemory.isEmpty { return inMemory }
+        return nil
+    }
+
+    /// Register with the gateway, never without a VoIP push token: an iPhone
+    /// registered with an empty one is never woken for a call, and the
+    /// gateway refuses such a registration. Without a token nothing is sent
+    /// and `SipError.awaitingPushToken` is thrown; `updatePushToken`
+    /// registers when PushKit delivers one. The alert token is optional.
+    func registerWithGateway(
+        pushToken: String?,
+        alertToken: String?,
+        bundleId: String?,
+        sip: SipCredentials
+    ) throws {
+        guard let pushToken, !pushToken.isEmpty else {
+            AppLog.shared.log("gateway", "Registration deferred: no VoIP push token yet; registering when PushKit delivers one")
+            throw SipError.awaitingPushToken
+        }
+        try registerDevice(pushToken: pushToken, alertToken: alertToken, bundleId: bundleId, sip: sip)
     }
 
     enum SetupStep: Equatable {
@@ -301,6 +347,9 @@ class SipEngineManager: ObservableObject {
                 // Retried when the app next becomes active, i.e. unlocked.
                 AppLog.shared.log("app", "Session restore deferred: Keychain locked")
                 self.setConnecting(false)
+            } catch SipError.awaitingPushToken {
+                // Registers when PushKit delivers the token (updatePushToken).
+                self.setConnecting(false)
             } catch {
                 AppLog.shared.log("session", "Restore failed: \(error.localizedDescription)")
                 DispatchQueue.main.async {
@@ -359,6 +408,7 @@ class SipEngineManager: ObservableObject {
     func reconnect() {
         networkNotifier.signal()
         restoreIfNeverRegistered()
+        repairPushTokenInBackground()
     }
 
     /// Only an engine that has no registration at all (a launch restore that
@@ -396,6 +446,8 @@ class SipEngineManager: ObservableObject {
         let update = RegistrationUpdate(status: status, error: error)
         AppLog.shared.log("gateway", "Registration \(status)\(error.map { ": \($0)" } ?? "")")
         if update.replacesDeviceId, !deviceId.isEmpty {
+            // A failover registers the core's retained registration, which
+            // carries the tokens last given to it: the record stays valid.
             stateLock.lock()
             _registeredDeviceId = deviceId
             stateLock.unlock()
@@ -419,11 +471,33 @@ class SipEngineManager: ObservableObject {
     /// The gateway device id the engine currently registers under.
     var gatewayDeviceId: String? { registeredDeviceId }
 
-    /// Tests: run against `engine` as if it had registered as `deviceId`.
-    func installEngineForTesting(_ engine: AriaMobileEngine?, registeredDeviceId deviceId: String?) {
+    /// The VoIP push token the gateway was last given; nil when unknown.
+    var gatewayPushToken: String? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _gatewayPushToken
+    }
+
+    /// The alert token the gateway was last given; nil when unknown.
+    var gatewayAlertToken: String? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _gatewayAlertToken
+    }
+
+    /// Tests: run against `engine` as if it had registered as `deviceId`,
+    /// the gateway holding the tokens given.
+    func installEngineForTesting(
+        _ engine: AriaMobileEngine?,
+        registeredDeviceId deviceId: String?,
+        gatewayPushToken: String? = nil,
+        gatewayAlertToken: String? = nil
+    ) {
         stateLock.lock()
         _engine = engine
         _registeredDeviceId = deviceId
+        _gatewayPushToken = gatewayPushToken
+        _gatewayAlertToken = gatewayAlertToken
         configuredGatewayUrl = engine == nil ? nil : AccountSettings.load().gatewayUrl
         stateLock.unlock()
     }
@@ -447,6 +521,8 @@ class SipEngineManager: ObservableObject {
                 } else {
                     self._engine = nil
                     self._registeredDeviceId = nil
+                    self._gatewayPushToken = nil
+                    self._gatewayAlertToken = nil
                     self.configuredGatewayUrl = nil
                 }
                 // The stored token may have changed with the login.
@@ -465,29 +541,30 @@ class SipEngineManager: ObservableObject {
 
     // MARK: - Push token
 
-    /// Tell the gateway about a rotated VoIP push token.
+    /// Tell the gateway about a VoIP push token from PushKit.
     ///
     /// Without this a token rotation left the gateway pushing to a dead token
     /// and incoming calls silently stopped. The token is persisted first, so
     /// an engine that is not registered yet picks it up when it registers.
+    ///
+    /// PushKit redelivers the same token on every launch. It is skipped only
+    /// when the gateway is known to hold it already (`gatewayPushToken`), not
+    /// when the Keychain does: a phone registered with an empty token, or
+    /// whose launch restore raced this delivery, otherwise never got it.
     func updatePushToken(_ token: String) {
-        let previous = KeychainStore.get(KeychainStore.pushTokenKey)
+        stateLock.lock()
+        _latestPushToken = token
+        stateLock.unlock()
         KeychainStore.set(token, forKey: KeychainStore.pushTokenKey)
         guard AccountSettings.load().isProvisioned else { return }
         DispatchQueue.global(qos: .utility).async {
             do {
-                if previous == token, self.registeredDeviceId != nil {
-                    // PushKit redelivers the same token on every launch.
-                    return
+                let result = try self.syncPushToken(token, ensureRegistered: { try self.ensureReady() })
+                if result == .updated {
+                    AppLog.shared.log("gateway", "Sent the VoIP push token to the gateway")
                 }
-                if let engine = self.engine, let deviceId = self.registeredDeviceId {
-                    try self.withAuthRetry {
-                        try engine.updatePushToken(deviceId: deviceId, newToken: token)
-                    }
-                } else {
-                    // Registers with the token just stored.
-                    try self.ensureReady()
-                }
+            } catch SipError.keychainLocked {
+                AppLog.shared.log("app", "Push token update deferred: Keychain locked")
             } catch {
                 AppLog.shared.log("app", "Push token update failed: \(error)")
             }
@@ -498,38 +575,118 @@ class SipEngineManager: ObservableObject {
         }
     }
 
+    /// PushKit withdrew the VoIP token: stop offering it to registrations.
+    func pushTokenInvalidated() {
+        stateLock.lock()
+        _latestPushToken = nil
+        stateLock.unlock()
+    }
+
+    enum TokenSync: Equatable {
+        /// The gateway already holds this token.
+        case alreadyCurrent
+        /// A registration made just now carried it.
+        case registered
+        /// The registered device was updated with it.
+        case updated
+        /// No registered engine to give it to; the next registration does.
+        case deferred
+    }
+
+    /// Make sure the gateway holds `token`: register if not registered
+    /// (`ensureRegistered`, which reads the stored token), then update the
+    /// registered device unless the gateway is known to hold it already. The
+    /// update also replaces the token in the core's retained registration,
+    /// which failover re-registers with. Blocks on the network.
+    func syncPushToken(_ token: String, ensureRegistered: () throws -> Void) throws -> TokenSync {
+        let wasRegistered = registeredDeviceId != nil
+        if !wasRegistered { try ensureRegistered() }
+        stateLock.lock()
+        let engine = _engine
+        let deviceId = _registeredDeviceId
+        let held = _gatewayPushToken
+        stateLock.unlock()
+        guard let engine, let deviceId else { return .deferred }
+        if held == token { return wasRegistered ? .alreadyCurrent : .registered }
+        try withAuthRetry {
+            try engine.updatePushToken(deviceId: deviceId, newToken: token)
+        }
+        stateLock.lock()
+        if _engine === engine { _gatewayPushToken = token }
+        stateLock.unlock()
+        return .updated
+    }
+
+    /// Installed phones may have registered with an empty token, and this
+    /// process may not know what the gateway holds: when registered, send
+    /// `token` unless the gateway is known to hold it. Never registers; an
+    /// unregistered engine is the restore's to register. Sends at most once
+    /// per token, since a success records it.
+    func repairPushToken(_ token: String?) throws -> TokenSync {
+        guard let token, !token.isEmpty, registeredDeviceId != nil else { return .deferred }
+        return try syncPushToken(token, ensureRegistered: {})
+    }
+
+    /// `repairPushToken` off the main queue, on becoming active.
+    func repairPushTokenInBackground() {
+        guard AccountSettings.load().isProvisioned else { return }
+        DispatchQueue.global(qos: .utility).async {
+            do {
+                if try self.repairPushToken(self.currentPushToken) == .updated {
+                    AppLog.shared.log("gateway", "Repaired the gateway's VoIP push token")
+                }
+            } catch {
+                AppLog.shared.log("app", "Push token repair failed: \(error)")
+            }
+        }
+    }
+
     /// Tell the gateway about the APNs alert token (text-message alerts),
     /// distinct from the PushKit token. Persisted first, like the VoIP token,
-    /// so an engine that registers later sends it; re-registers when it
-    /// changed.
+    /// so an engine that registers later sends it; skipped only when the
+    /// gateway is known to hold it. Optional: no registration waits for it.
     func updateAlertToken(_ token: String) {
-        let previous = KeychainStore.get(KeychainStore.alertTokenKey)
         KeychainStore.set(token, forKey: KeychainStore.alertTokenKey)
         guard AccountSettings.load().isProvisioned else { return }
         DispatchQueue.global(qos: .utility).async {
             do {
-                if previous == token, self.registeredDeviceId != nil {
-                    // iOS redelivers the same token on every launch.
-                    return
-                }
-                if try !self.reregisterAlertToken(token) {
-                    // No engine yet: registers with the token just stored.
-                    try self.ensureReady()
-                }
+                _ = try self.syncAlertToken(token, ensureRegistered: { try self.ensureReady() })
+            } catch SipError.awaitingPushToken {
+                // The registration that follows the VoIP token carries it.
             } catch {
                 AppLog.shared.log("app", "Alert token update failed: \(error)")
             }
         }
     }
 
+    /// `syncPushToken` for the alert token.
+    func syncAlertToken(_ token: String, ensureRegistered: () throws -> Void) throws -> TokenSync {
+        let wasRegistered = registeredDeviceId != nil
+        if !wasRegistered { try ensureRegistered() }
+        stateLock.lock()
+        let held = _gatewayAlertToken
+        let registered = _engine != nil && _registeredDeviceId != nil
+        stateLock.unlock()
+        guard registered else { return .deferred }
+        if held == token { return wasRegistered ? .alreadyCurrent : .registered }
+        return try reregisterAlertToken(token) ? .updated : .deferred
+    }
+
     /// Re-register the live engine's device with `token`. False when there
     /// is no registered engine to do it.
     @discardableResult
     func reregisterAlertToken(_ token: String) throws -> Bool {
-        guard let engine = engine, let deviceId = registeredDeviceId else { return false }
+        stateLock.lock()
+        let engine = _engine
+        let deviceId = _registeredDeviceId
+        stateLock.unlock()
+        guard let engine, let deviceId else { return false }
         try withAuthRetry {
             try engine.updateAlertToken(deviceId: deviceId, alertToken: token)
         }
+        stateLock.lock()
+        if _engine === engine { _gatewayAlertToken = token }
+        stateLock.unlock()
         return true
     }
 
@@ -574,8 +731,9 @@ class SipEngineManager: ObservableObject {
         )
     }
 
-    /// Register this device with the push gateway.
-    func registerDevice(
+    /// Register this device with the push gateway. Only through
+    /// `registerWithGateway`, which never sends an empty VoIP token.
+    private func registerDevice(
         platform: String = "ios",
         pushToken: String,
         alertToken: String? = nil,
@@ -595,6 +753,8 @@ class SipEngineManager: ObservableObject {
         stateLock.lock()
         if _engine === engine {
             _registeredDeviceId = response.deviceId
+            _gatewayPushToken = registration.pushToken
+            _gatewayAlertToken = registration.alertToken
         }
         stateLock.unlock()
         DispatchQueue.main.async {
@@ -613,6 +773,8 @@ class SipEngineManager: ObservableObject {
             let deviceId = self._registeredDeviceId
             self._engine = nil
             self._registeredDeviceId = nil
+            self._gatewayPushToken = nil
+            self._gatewayAlertToken = nil
             self.configuredGatewayUrl = nil
             self._gatewayToken = nil
             self.rebuildPending = false
@@ -1080,6 +1242,9 @@ enum SipError: LocalizedError {
     case notConfigured
     case missingCredentials
     case keychainLocked
+    /// PushKit has not delivered a VoIP token yet; the gateway registration
+    /// waits for it (`updatePushToken`).
+    case awaitingPushToken
 
     var errorDescription: String? {
         switch self {
@@ -1087,6 +1252,8 @@ enum SipError: LocalizedError {
             return "SIP engine not configured. Set up gateway connection first."
         case .keychainLocked:
             return "Unlock your iPhone to connect."
+        case .awaitingPushToken:
+            return "Waiting for iOS to enable incoming calls. Aria connects as soon as it does."
         case .missingCredentials:
             return "The SIP password is not available. Scan your provisioning QR code again."
         }
