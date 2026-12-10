@@ -154,6 +154,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
         guard type == .voIP else { return }
         AppLog.shared.log("app", "VoIP push token invalidated")
         pushToken = nil
+        SipEngineManager.shared.pushTokenInvalidated()
     }
 
     func pushRegistry(
