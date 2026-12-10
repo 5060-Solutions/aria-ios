@@ -16,6 +16,7 @@ final class WatchConnectedReporterTests: XCTestCase {
         var deviceId: String? = "w-pair"
         var paired = true
         var pending = false
+        var notNowWatchId: String?
     }
 
     private final class FakeBackend: WatchConnectedBackend {
@@ -444,6 +445,7 @@ final class WatchConnectedReporterTests: XCTestCase {
 
     private final class Link: WatchLink {
         var hasWatchApp = true
+        var watchId: String? = "watch-1"
         var onMessage: (([String: Any]) -> Void)?
         var onStateChange: (() -> Void)?
         var onWatchChanged: (() -> Void)?

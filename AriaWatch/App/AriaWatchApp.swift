@@ -17,6 +17,7 @@ struct AriaWatchApp: App {
             if phase == .active {
                 state.reload()
                 PhoneLink.shared.retrySignInIfNeeded()
+                PhoneLink.shared.becameActive()
                 GlanceRefresher.scheduleNext()
             }
         }

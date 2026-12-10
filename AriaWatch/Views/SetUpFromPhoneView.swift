@@ -17,15 +17,22 @@ struct SetUpFromPhoneView: View {
                     if needsPairing {
                         Text("Set up again from your iPhone")
                     } else {
-                        Text("Set up Aria on your iPhone")
+                        Text("Set up on your iPhone")
                     }
                 }
                 .font(.headline)
                 .multilineTextAlignment(.center)
-                Text("In the Aria app on your iPhone, open Settings and turn on Apple Watch.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                Group {
+                    if needsPairing {
+                        Text("In the Aria app on your iPhone, open Settings and turn on Apple Watch.")
+                    } else {
+                        // The iPhone shows its setup card; this watch asked it to.
+                        Text("Open Aria on your iPhone and tap Set Up.")
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
             }
         }
     }

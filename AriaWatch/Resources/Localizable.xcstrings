@@ -2,28 +2,6 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
-    "Set up Aria on your iPhone": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aria auf deinem iPhone einrichten"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configura Aria en tu iPhone"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configurez Aria sur votre iPhone"
-          }
-        }
-      }
-    },
     "In the Aria app on your iPhone, open Settings and turn on Apple Watch.": {
       "localizations": {
         "de": {
@@ -2462,6 +2440,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aucun nouveau message vocal ni appel manqué"
+          }
+        }
+      }
+    },
+    "Set up on your iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf deinem iPhone einrichten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configúralo en tu iPhone"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurez-la sur votre iPhone"
+          }
+        }
+      }
+    },
+    "Open Aria on your iPhone and tap Set Up.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne Aria auf deinem iPhone und tippe auf „Einrichten“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Aria en tu iPhone y toca Configurar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez Aria sur votre iPhone et touchez Configurer."
           }
         }
       }

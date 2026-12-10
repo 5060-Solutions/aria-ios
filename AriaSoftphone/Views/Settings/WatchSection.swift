@@ -1,13 +1,13 @@
 import AriaKit
 import SwiftUI
 
-/// The Settings "Apple Watch" group: set Aria up on the paired watch. Hidden
-/// without a paired watch running the Aria watch app, unless it is set up.
+/// The Settings "Apple Watch" group: set Aria up on the paired watch. Shown
+/// only while a paired watch has the Aria watch app, or Aria is set up on one.
 struct WatchSection: View {
     @ObservedObject private var controller = WatchPairingController.shared
 
     var body: some View {
-        if !FixtureMode.isActive && controller.status != .noWatch {
+        if !FixtureMode.isActive && controller.showsSettingsSection {
             SectionCard(title: Text("Apple Watch"), footer: footer) {
                 ToggleRow(title: "Add this watch", systemImage: "applewatch", isOn: Binding(
                     get: { isOn },
@@ -15,7 +15,7 @@ struct WatchSection: View {
                         if on {
                             controller.pair()
                         } else {
-                            Task { await controller.unpair() }
+                            Task { await controller.turnOff() }
                         }
                     }
                 ))

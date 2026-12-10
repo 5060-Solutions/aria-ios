@@ -28,7 +28,10 @@ protocol WatchSessionStateProviding: AnyObject {
 protocol WatchLink: WatchSessionStateProviding {
     /// A paired Apple Watch with the Aria watch app installed.
     var hasWatchApp: Bool { get }
-    /// userInfo from the watch, on the main actor.
+    /// Names the paired Apple Watch: another watch has another id. Nil
+    /// without a paired watch running the Aria watch app.
+    var watchId: String? { get }
+    /// userInfo and messages from the watch, on the main actor.
     var onMessage: (([String: Any]) -> Void)? { get set }
     /// The watch was paired, unpaired, or the watch app installed or removed;
     /// on the main actor.
@@ -65,6 +68,14 @@ final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
     var hasWatchApp: Bool {
         guard let session, session.activationState == .activated else { return false }
         return session.isPaired && session.isWatchAppInstalled
+    }
+
+    /// WatchConnectivity keeps one directory per paired watch, named for that
+    /// pairing; another watch gets another one. It is deleted when the watch
+    /// app is removed, so a reinstall may count as a new watch (and ask again).
+    var watchId: String? {
+        guard let session, session.activationState == .activated else { return nil }
+        return session.watchDirectoryURL?.lastPathComponent
     }
 
     func activate() {
@@ -118,6 +129,14 @@ final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         DispatchQueue.main.async { [weak self] in
             self?.onMessage?(userInfo)
+        }
+    }
+
+    /// `sendMessage` from the watch: only the setup request uses it.
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        guard WatchSetupRequest.isRequest(message) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.onMessage?(message)
         }
     }
 

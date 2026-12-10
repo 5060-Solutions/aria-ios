@@ -112,6 +112,7 @@ struct MainTabView: View {
             // the screen down rather than lie over its header.
             VStack(spacing: 0) {
                 HoldWaitCards()
+                WatchSetupCardView()
                 Group {
                     if horizontalSizeClass == .regular {
                         SidebarShell(selection: $selectedTab)

@@ -11,6 +11,7 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     /// Pair messages and pairing states are applied one at a time, in
     /// arrival order.
     @MainActor private var pairing: Task<Void, Never>?
+    @MainActor private var setupAsk = WatchSetupAsk()
 
     @MainActor private lazy var handler = WatchPairingHandler(
         store: WatchServices.store,
@@ -46,6 +47,23 @@ final class PhoneLink: NSObject, WCSessionDelegate {
         session?.transferUserInfo(message)
     }
 
+    /// Aria came to the front: an unpaired watch may ask the iPhone again.
+    @MainActor func becameActive() {
+        setupAsk.becameActive()
+        askPhoneToSetUpIfNeeded()
+    }
+
+    /// An unpaired watch asks the iPhone to show its "Use Aria on your Apple
+    /// Watch?" card. Holds no account; the iPhone never pairs without a tap.
+    @MainActor func askPhoneToSetUpIfNeeded() {
+        guard let session, session.activationState == .activated else { return }
+        let unpaired = WatchState.shared.status == .unpaired
+        guard setupAsk.evaluate(unpaired: unpaired, reachable: session.isReachable) else { return }
+        session.sendMessage(WatchSetupRequest.message(), replyHandler: nil) { [weak self] _ in
+            DispatchQueue.main.async { self?.setupAsk.sendFailed() }
+        }
+    }
+
     /// Sign in again if the last attempt failed for the network.
     @MainActor func retrySignInIfNeeded() {
         enqueue { await $0.retrySignInIfNeeded() }
@@ -75,6 +93,13 @@ final class PhoneLink: NSObject, WCSessionDelegate {
         let context = session.receivedApplicationContext
         DispatchQueue.main.async { [weak self] in
             self?.applyState(context)
+            self?.askPhoneToSetUpIfNeeded()
+        }
+    }
+
+    func sessionReachabilityDidChange(_ session: WCSession) {
+        DispatchQueue.main.async { [weak self] in
+            self?.askPhoneToSetUpIfNeeded()
         }
     }
 
