@@ -345,13 +345,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Después de 1 minuto"
+            "value" : "Nach 1 Minute"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nach 1 Minute"
+            "value" : "Después de 1 minuto"
           }
         },
         "fr" : {
@@ -367,13 +367,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Después de 15 minutos"
+            "value" : "Nach 15 Minuten"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nach 15 Minuten"
+            "value" : "Después de 15 minutos"
           }
         },
         "fr" : {
@@ -389,13 +389,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Después de 5 minutos"
+            "value" : "Nach 5 Minuten"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nach 5 Minuten"
+            "value" : "Después de 5 minutos"
           }
         },
         "fr" : {
@@ -587,13 +587,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloqueo de la app"
+            "value" : "App-Sperre"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App-Sperre"
+            "value" : "Bloqueo de la app"
           }
         },
         "fr" : {
@@ -609,13 +609,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El bloqueo de la app pide Face ID, Touch ID o tu código para abrir Aria. Las llamadas siguen sonando y se pueden contestar con la app bloqueada."
+            "value" : "Die App-Sperre verlangt Face ID, Touch ID oder deinen Code, um Aria zu öffnen. Anrufe klingeln trotzdem und können bei gesperrter App angenommen werden."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die App-Sperre verlangt Face ID, Touch ID oder deinen Code, um Aria zu öffnen. Anrufe klingeln trotzdem und können bei gesperrter App angenommen werden."
+            "value" : "El bloqueo de la app pide Face ID, Touch ID o tu código para abrir Aria. Las llamadas siguen sonando y se pueden contestar con la app bloqueada."
           }
         },
         "fr" : {
@@ -631,13 +631,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El bloqueo de la app no está disponible"
+            "value" : "App-Sperre ist nicht verfügbar"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App-Sperre ist nicht verfügbar"
+            "value" : "El bloqueo de la app no está disponible"
           }
         },
         "fr" : {
@@ -741,13 +741,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aria está bloqueada"
+            "value" : "Aria ist gesperrt"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aria ist gesperrt"
+            "value" : "Aria está bloqueada"
           }
         },
         "fr" : {
@@ -876,13 +876,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloqueo automático"
+            "value" : "Automatisch sperren"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatisch sperren"
+            "value" : "Bloqueo automático"
           }
         },
         "fr" : {
@@ -1096,13 +1096,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Llamada terminada. No se pudo cifrar y «Exigir cifrado» está activado."
+            "value" : "Anruf beendet. Er ließ sich nicht verschlüsseln, und „Verschlüsselung erzwingen“ ist aktiv."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anruf beendet. Er ließ sich nicht verschlüsseln, und „Verschlüsselung erzwingen“ ist aktiv."
+            "value" : "Llamada terminada. No se pudo cifrar y «Exigir cifrado» está activado."
           }
         },
         "fr" : {
@@ -1140,13 +1140,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El historial de llamadas y las grabaciones guardados con una clave que este iPhone ya no tiene no se pueden abrir. Se apartan, no se borran, y Aria empieza un historial nuevo."
+            "value" : "Anrufliste und Aufnahmen, die mit einem Schlüssel gespeichert wurden, den dieses iPhone nicht mehr hat, lassen sich nicht öffnen. Sie werden beiseitegelegt, nicht gelöscht, und Aria beginnt eine neue Anrufliste."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anrufliste und Aufnahmen, die mit einem Schlüssel gespeichert wurden, den dieses iPhone nicht mehr hat, lassen sich nicht öffnen. Sie werden beiseitegelegt, nicht gelöscht, und Aria beginnt eine neue Anrufliste."
+            "value" : "El historial de llamadas y las grabaciones guardados con una clave que este iPhone ya no tiene no se pueden abrir. Se apartan, no se borran, y Aria empieza un historial nuevo."
           }
         },
         "fr" : {
@@ -1514,13 +1514,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las llamadas siguen sonando y se pueden contestar."
+            "value" : "Anrufe klingeln weiterhin und können angenommen werden."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anrufe klingeln weiterhin und können angenommen werden."
+            "value" : "Las llamadas siguen sonando y se pueden contestar."
           }
         },
         "fr" : {
@@ -5320,13 +5320,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una vez"
+            "value" : "Einmal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Einmal"
+            "value" : "Una vez"
           }
         },
         "fr" : {
@@ -5870,13 +5870,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pueden leer los datos protegidos"
+            "value" : "Geschützte Daten sind nicht lesbar"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geschützte Daten sind nicht lesbar"
+            "value" : "No se pueden leer los datos protegidos"
           }
         },
         "fr" : {
@@ -6266,13 +6266,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Repetir el tono"
+            "value" : "Ton wiederholen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ton wiederholen"
+            "value" : "Repetir el tono"
           }
         },
         "fr" : {
@@ -6288,13 +6288,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exigir cifrado"
+            "value" : "Verschlüsselung erzwingen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verschlüsselung erzwingen"
+            "value" : "Exigir cifrado"
           }
         },
         "fr" : {
@@ -6310,13 +6310,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«Exigir cifrado» termina cualquier llamada que no se pueda cifrar en lugar de dejarla continuar sin protección."
+            "value" : "„Verschlüsselung erzwingen“ beendet jeden Anruf, der sich nicht verschlüsseln lässt, statt ihn ungeschützt fortzusetzen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Verschlüsselung erzwingen“ beendet jeden Anruf, der sich nicht verschlüsseln lässt, statt ihn ungeschützt fortzusetzen."
+            "value" : "«Exigir cifrado» termina cualquier llamada que no se pueda cifrar en lugar de dejarla continuar sin protección."
           }
         },
         "fr" : {
@@ -6728,13 +6728,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Define un código en Ajustes de iOS para usar el bloqueo de la app."
+            "value" : "Lege in den iOS-Einstellungen einen Code fest, um die App-Sperre zu nutzen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lege in den iOS-Einstellungen einen Code fest, um die App-Sperre zu nutzen."
+            "value" : "Define un código en Ajustes de iOS para usar el bloqueo de la app."
           }
         },
         "fr" : {
@@ -7344,13 +7344,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Empezar de cero"
+            "value" : "Neu beginnen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neu beginnen"
+            "value" : "Empezar de cero"
           }
         },
         "fr" : {
@@ -7366,13 +7366,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Empezar de cero?"
+            "value" : "Neu beginnen?"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neu beginnen?"
+            "value" : "¿Empezar de cero?"
           }
         },
         "fr" : {
@@ -7740,13 +7740,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La otra persona oye un pitido corto cuando empiezas a grabar, así sabe que la llamada se graba. Desactivado por defecto."
+            "value" : "Die andere Person hört einen kurzen Signalton, wenn du die Aufnahme startest, und weiß so, dass das Gespräch aufgezeichnet wird. Standardmäßig aus."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die andere Person hört einen kurzen Signalton, wenn du die Aufnahme startest, und weiß so, dass das Gespräch aufgezeichnet wird. Standardmäßig aus."
+            "value" : "La otra persona oye un pitido corto cuando empiezas a grabar, así sabe que la llamada se graba. Desactivado por defecto."
           }
         },
         "fr" : {
@@ -8444,13 +8444,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desbloquea Aria para ver tus grabaciones, mensajes y buzón de voz."
+            "value" : "Entsperre Aria, um deine Aufnahmen, Nachrichten und Voicemails zu sehen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entsperre Aria, um deine Aufnahmen, Nachrichten und Voicemails zu sehen."
+            "value" : "Desbloquea Aria para ver tus grabaciones, mensajes y buzón de voz."
           }
         },
         "fr" : {
