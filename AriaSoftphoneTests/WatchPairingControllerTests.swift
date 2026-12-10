@@ -9,6 +9,7 @@ final class WatchPairingControllerTests: XCTestCase {
 
     private final class FakeWatchLink: WatchLink {
         var hasWatchApp = true
+        var watchId: String? = "watch-1"
         var onMessage: (([String: Any]) -> Void)?
         var onStateChange: (() -> Void)?
         var activated = false
@@ -37,6 +38,7 @@ final class WatchPairingControllerTests: XCTestCase {
         var deviceId: String?
         var paired = false
         var pending = false
+        var notNowWatchId: String?
     }
 
     private struct OutOfReach: Error {}

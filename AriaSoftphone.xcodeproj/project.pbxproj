@@ -91,6 +91,7 @@
 		4FD9C6CB4D480C2EB1C6C824 /* AriaKit in Frameworks */ = {isa = PBXBuildFile; productRef = 71EAA28907E03C15DF4FD6EA /* AriaKit */; };
 		504F1FC4BB89E649AD750240 /* AppLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EAFBD5A5DFDE3C74B025AEC /* AppLog.swift */; };
 		52A18BEC94142B24C45ADA99 /* Proximity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A6201649E44BED8F10220D5 /* Proximity.swift */; };
+		52B269104CC800902E247328 /* WatchSetupAsk.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF486910B28743B4F99A4043 /* WatchSetupAsk.swift */; };
 		52EC2AB979BAC079955053DA /* Containers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5752021CA663F956C6D8E52 /* Containers.swift */; };
 		5323F2CA60FA2164552A4D83 /* QuickReplyChoices.swift in Sources */ = {isa = PBXBuildFile; fileRef = F021393250484258EE8C8F30 /* QuickReplyChoices.swift */; };
 		5386C15BEEEC1D8F385D8F88 /* SystemDNS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D0C47721D0A5D1042EFCA1E /* SystemDNS.swift */; };
@@ -107,6 +108,7 @@
 		5D91850E6984353257363948 /* FixtureBackends.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D12A31C44E2BBDAA718E4B /* FixtureBackends.swift */; };
 		5EC9E76887B10FBA9A270E53 /* VoicemailPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 954166C5AE82844719D6C3E3 /* VoicemailPlayer.swift */; };
 		5EF9EAF1CA21FA1403594CC9 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FE7C3D840C9135C70D3C2F2 /* MessagesView.swift */; };
+		5F774A8E88630017923B3035 /* WatchSetupCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE2EB69E3B9541F0EECD4F29 /* WatchSetupCardView.swift */; };
 		5FDB3AC736FF8360FD5D54F2 /* WatchPairingHandlerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD6074B4A1859960ADEDAC69 /* WatchPairingHandlerTests.swift */; };
 		6026531CB811117FB0F26FA1 /* MwiCallerNamesCodecsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01DEE3030E150F3DAB66C478 /* MwiCallerNamesCodecsTests.swift */; };
 		6182FCF7F7DFA6696FFBE615 /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 457D816EAA63A2636B9661BD /* Typography.swift */; };
@@ -176,6 +178,7 @@
 		A0085E00B369764DA6AF026C /* CallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AB2C430FBD880BA7F2FEEE0 /* CallView.swift */; };
 		A12B5D244B1DD153447C336D /* VoicemailPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07254C036F55D5C882249BCD /* VoicemailPlayback.swift */; };
 		A1D13B0B40B4723A786AA67D /* RecordingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACF21325E1CE3B995317606A /* RecordingsStore.swift */; };
+		A2DE341F66A5AA66F452998D /* WatchSetupAskTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB78BB0469AAFFA157947208 /* WatchSetupAskTests.swift */; };
 		A35E09B3F3E7B88D3C3E9D19 /* Figtree-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 244C9E498E95F1F3C1A7EC17 /* Figtree-Bold.ttf */; };
 		A37926D19A4949F9EC8D3801 /* RecordingTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02A8B9558868F33E3FD4095 /* RecordingTone.swift */; };
 		A4095C5EC6063E1A5634F8CD /* DialFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = F88C3F8913EA93E0A8443936 /* DialFormatting.swift */; };
@@ -253,6 +256,7 @@
 		F6494AB15D1A1CA6F8ADED84 /* HoldForMeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6504C587CB3B556A6F65B68 /* HoldForMeUITests.swift */; };
 		F6A5AE73D883BECFF81B71EC /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0D19C697D631F832CAEA3C21 /* Localizable.xcstrings */; };
 		F7364DC7E1266B0B4AB9E1FB /* LiveWatchPBXMessagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D13CB236A6FB4079E6E3077 /* LiveWatchPBXMessagesTests.swift */; };
+		F847B1333366555BB1159467 /* WatchSetupCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A81F1796297D4242B015A6B1 /* WatchSetupCardTests.swift */; };
 		F891814AFF53997FE76EAFE2 /* GatewayTokenRenewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF1D09026AEB6AD0B4D98388 /* GatewayTokenRenewer.swift */; };
 		F8F31DFC482953252131560E /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE81FAFFB057812012585682 /* AppLock.swift */; };
 		F91379F1424886F03C6F8DF9 /* CallFromDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 162A12814415B4D40DD6035A /* CallFromDevice.swift */; };
@@ -515,6 +519,7 @@
 		A767DC4DFC564AC998BCDB13 /* TransferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferTests.swift; sourceTree = "<group>"; };
 		A7D12A31C44E2BBDAA718E4B /* FixtureBackends.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureBackends.swift; sourceTree = "<group>"; };
 		A7F1A257728A02B419E20503 /* CallerVerificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallerVerificationTests.swift; sourceTree = "<group>"; };
+		A81F1796297D4242B015A6B1 /* WatchSetupCardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSetupCardTests.swift; sourceTree = "<group>"; };
 		A93F504888B299C9B1D0EE5D /* StatusChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusChip.swift; sourceTree = "<group>"; };
 		A9F0FEA2A9CE6E1EF4AE0CF0 /* CallNotices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallNotices.swift; sourceTree = "<group>"; };
 		AAC86637EFD6C4959D20BE3D /* AriaWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AriaWatch.entitlements; sourceTree = "<group>"; };
@@ -534,6 +539,7 @@
 		BB96BC7585E00496039C56EE /* ChatModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModelTests.swift; sourceTree = "<group>"; };
 		BDB469D110823F3C6A31E489 /* StubURLProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StubURLProtocol.swift; sourceTree = "<group>"; };
 		BE1D86D8CDD1F53430813252 /* PbxApiDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PbxApiDecodingTests.swift; sourceTree = "<group>"; };
+		BE2EB69E3B9541F0EECD4F29 /* WatchSetupCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSetupCardView.swift; sourceTree = "<group>"; };
 		BF50A56AB39EF433DA0B0012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BF851132B13CD34C16DA667F /* ProvisionValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvisionValidation.swift; sourceTree = "<group>"; };
 		C13E81FE2FA8B600068F3C69 /* CallerVerificationSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallerVerificationSection.swift; sourceTree = "<group>"; };
@@ -545,10 +551,12 @@
 		C9E9BA1E1A7310EBC601FFCE /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		CACF86647ED1812F92243E9E /* DeepLinkHandling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkHandling.swift; sourceTree = "<group>"; };
 		CAF467C7C5DBB5F4CF9BB338 /* VoicemailService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicemailService.swift; sourceTree = "<group>"; };
+		CB78BB0469AAFFA157947208 /* WatchSetupAskTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSetupAskTests.swift; sourceTree = "<group>"; };
 		CCA500FB80B913001B930EA2 /* AriaUITestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaUITestCase.swift; sourceTree = "<group>"; };
 		CD136F883471E79C252749B7 /* LocalNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotifications.swift; sourceTree = "<group>"; };
 		CE483FBDA8027F4A03B49787 /* PushGatewayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushGatewayTests.swift; sourceTree = "<group>"; };
 		CE49C3F032A82A82E003483F /* aria_mobileFFI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = aria_mobileFFI.h; sourceTree = "<group>"; };
+		CF486910B28743B4F99A4043 /* WatchSetupAsk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSetupAsk.swift; sourceTree = "<group>"; };
 		CF6B562922F5CE76B23AE5A5 /* PbxApiClient+Proximity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PbxApiClient+Proximity.swift"; sourceTree = "<group>"; };
 		CFB469570B3A6CFE58BB00A3 /* VoicemailModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicemailModel.swift; sourceTree = "<group>"; };
 		D02A8B9558868F33E3FD4095 /* RecordingTone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingTone.swift; sourceTree = "<group>"; };
@@ -837,6 +845,7 @@
 				2474C95899F2DA07716168F8 /* WatchEmbeddingTests.swift */,
 				5C5FAF393D3478F53B48560B /* WatchPairingControllerTests.swift */,
 				78B8F2F066EECC0A31D042F4 /* WatchRemovalQueueTests.swift */,
+				A81F1796297D4242B015A6B1 /* WatchSetupCardTests.swift */,
 			);
 			path = AriaSoftphoneTests;
 			sourceTree = "<group>";
@@ -1115,6 +1124,7 @@
 				977335B2802A80180636380B /* SettingsView.swift */,
 				F853B949444400FBD15B95AE /* TranscriptionView.swift */,
 				5D20E0730ED799897C30AB33 /* WatchSection.swift */,
+				BE2EB69E3B9541F0EECD4F29 /* WatchSetupCardView.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -1127,6 +1137,7 @@
 				1E6AEEE04D5BB40DE0C7601B /* WatchPairingHandler.swift */,
 				D946D318D9B521D31E9C73A6 /* WatchPlatform.swift */,
 				EDF4C9AB603A7EEC0397F187 /* WatchRemovalRetry.swift */,
+				CF486910B28743B4F99A4043 /* WatchSetupAsk.swift */,
 				9DF638C72FCDB5B5003B155E /* WatchSignIn.swift */,
 				90964D6726C6FAC02C4517AC /* WatchState.swift */,
 			);
@@ -1169,6 +1180,7 @@
 				AD6074B4A1859960ADEDAC69 /* WatchPairingHandlerTests.swift */,
 				E1FFE27F91BFE5D11283B352 /* WatchRemovalTests.swift */,
 				8B6BF34A23FD33B97635D003 /* WatchSessionTests.swift */,
+				CB78BB0469AAFFA157947208 /* WatchSetupAskTests.swift */,
 				214EB62C0352725852B7E05C /* WatchSignInTests.swift */,
 				D5EA6EE2B51AB6C20DDC6300 /* WatchStringsTests.swift */,
 				47C81F1059A90E4A3805157C /* WatchTestSupport.swift */,
@@ -1592,6 +1604,7 @@
 				89AC47816CEBBEBA57F3A6A2 /* WatchEmbeddingTests.swift in Sources */,
 				6DAA3B434AE6D106B2250E82 /* WatchPairingControllerTests.swift in Sources */,
 				22007195E08355DB2AD52709 /* WatchRemovalQueueTests.swift in Sources */,
+				F847B1333366555BB1159467 /* WatchSetupCardTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1615,6 +1628,7 @@
 				5FDB3AC736FF8360FD5D54F2 /* WatchPairingHandlerTests.swift in Sources */,
 				6C849763ABB9C8EC92BED15F /* WatchRemovalTests.swift in Sources */,
 				2231F7E2226E19AA6CD70CD9 /* WatchSessionTests.swift in Sources */,
+				A2DE341F66A5AA66F452998D /* WatchSetupAskTests.swift in Sources */,
 				E17CCB29D1D268B38602C862 /* WatchSignInTests.swift in Sources */,
 				AE268F808CEB42F3C9091766 /* WatchStringsTests.swift in Sources */,
 				6519E41F1D2BF5065508321C /* WatchTestSupport.swift in Sources */,
@@ -1664,6 +1678,7 @@
 				CDF924439CF823BD374CCE50 /* WatchPlatform.swift in Sources */,
 				B2F377A271D61B85D1154AA5 /* WatchRemovalRetry.swift in Sources */,
 				7A31E11830102E748DF43597 /* WatchSettingsView.swift in Sources */,
+				52B269104CC800902E247328 /* WatchSetupAsk.swift in Sources */,
 				44FA82580EB6E6F4B3B2CA5A /* WatchSignIn.swift in Sources */,
 				CF839609EEB40C3591BAF3CD /* WatchState.swift in Sources */,
 			);
@@ -1780,6 +1795,7 @@
 				73689A5AF986C889C67EB0D6 /* WatchPairingController.swift in Sources */,
 				61C6668DDFAA5A05BA33D720 /* WatchRemovalQueue.swift in Sources */,
 				D36DF18F5E31989334ECBE1F /* WatchSection.swift in Sources */,
+				5F774A8E88630017923B3035 /* WatchSetupCardView.swift in Sources */,
 				09D6319B4286D7DBF34175AD /* aria_mobile.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1903,7 +1919,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.1.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -2240,7 +2256,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.1.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

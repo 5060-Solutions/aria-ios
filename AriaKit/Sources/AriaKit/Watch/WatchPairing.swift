@@ -8,6 +8,9 @@ public enum WatchMessageKind: String {
     case pair
     case pairResult = "pair-result"
     case signedOut = "signed-out"
+    /// The unpaired watch app asks the iPhone to offer setup. Never pairs by
+    /// itself: the person still taps Set Up on the iPhone.
+    case setupRequest = "setup-request"
 }
 
 private let kindKey = "kind"
@@ -35,6 +38,20 @@ private func decodeMessage<T: Decodable>(_ kind: WatchMessageKind, _ message: [S
     guard message[kindKey] as? String == kind.rawValue,
           let data = message[bodyKey] as? Data else { return nil }
     return try? makeDecoder().decode(type, from: data)
+}
+
+// MARK: - Setup request
+
+/// Sent by the watch with `sendMessage` while it is unpaired and the iPhone is
+/// reachable: `["kind": "setup-request"]`, nothing else.
+public enum WatchSetupRequest {
+    public static func message() -> [String: Any] {
+        [kindKey: WatchMessageKind.setupRequest.rawValue]
+    }
+
+    public static func isRequest(_ message: [String: Any]) -> Bool {
+        message[kindKey] as? String == WatchMessageKind.setupRequest.rawValue
+    }
 }
 
 // MARK: - Account payload

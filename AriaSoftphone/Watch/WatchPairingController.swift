@@ -11,6 +11,9 @@ protocol WatchPairingStore: AnyObject {
     var paired: Bool { get set }
     /// The account was sent and the watch has not answered yet.
     var pending: Bool { get set }
+    /// The watch (`WatchLink.watchId`) the person answered "Not Now" for:
+    /// the home-screen card stays away until another watch is paired.
+    var notNowWatchId: String? { get set }
 }
 
 /// `WatchPairingStore` in UserDefaults. Not cleared by `AccountSettings.clear`:
@@ -21,6 +24,7 @@ final class DefaultsWatchPairingStore: WatchPairingStore {
         static let deviceId = "watch.deviceId"
         static let paired = "watch.paired"
         static let pending = "watch.pending"
+        static let notNowWatchId = "watch.notNowWatchId"
     }
 
     private let defaults: UserDefaults
@@ -48,6 +52,11 @@ final class DefaultsWatchPairingStore: WatchPairingStore {
         get { defaults.bool(forKey: Key.pending) }
         set { defaults.set(newValue, forKey: Key.pending) }
     }
+
+    var notNowWatchId: String? {
+        get { defaults.string(forKey: Key.notNowWatchId) }
+        set { defaults.set(newValue, forKey: Key.notNowWatchId) }
+    }
 }
 
 enum WatchPairingStatus: Equatable {
@@ -60,6 +69,31 @@ enum WatchPairingStatus: Equatable {
     /// The watch couldn't reach the PBX; it tries again when Aria next runs on it.
     case retrying
     case failed(WatchPairError)
+}
+
+/// The home-screen card for the Apple Watch.
+enum WatchSetupCard: Equatable {
+    /// "Use Aria on your Apple Watch?" with Set Up and Not Now.
+    case offer
+    /// Set Up was tapped: the watch finishes when Aria next runs on it.
+    case waiting
+
+    /// The card to show, if any. Offered while a watch with the Aria watch
+    /// app is present and not set up, unless the person said Not Now for
+    /// this watch; the watch asking (`requested`) offers it again. Never
+    /// shown once the watch is paired.
+    static func resolve(status: WatchPairingStatus, watchId: String?, notNowWatchId: String?,
+                        requested: Bool, startedFromCard: Bool) -> WatchSetupCard? {
+        switch status {
+        case .off, .failed:
+            let declined = notNowWatchId != nil && notNowWatchId == (watchId ?? "")
+            return requested || !declined ? .offer : nil
+        case .waitingForWatch:
+            return startedFromCard ? .waiting : nil
+        case .noWatch, .paired, .retrying:
+            return nil
+        }
+    }
 }
 
 /// Sets the Apple Watch up from the phone: sends the account with
@@ -79,6 +113,8 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     )
 
     @Published private(set) var status: WatchPairingStatus = .noWatch
+    /// The home-screen card, nil for none.
+    @Published private(set) var setupCard: WatchSetupCard?
 
     private let link: WatchLink
     let store: WatchPairingStore
@@ -99,6 +135,10 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     private var lastError: WatchPairError?
     /// An unpair is in progress: the watch's answers are stale.
     private var unpairing = false
+    /// The unpaired watch asked for setup since the last answer on the phone.
+    private var setupRequested = false
+    /// The pairing in progress started from the home-screen card.
+    private var startedFromCard = false
 
     init(link: WatchLink, store: WatchPairingStore, account: @escaping (Int64) -> WatchAccountPayload?,
          removals: WatchRemovalQueue, now: @escaping () -> Int64) {
@@ -124,7 +164,46 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
 
     func refresh() {
         updateStatus()
+        switch status {
+        case .waitingForWatch, .retrying: break
+        case .noWatch, .off, .paired, .failed: startedFromCard = false
+        }
+        let card = WatchSetupCard.resolve(
+            status: status, watchId: link.watchId, notNowWatchId: store.notNowWatchId,
+            requested: setupRequested, startedFromCard: startedFromCard)
+        if card != setupCard { setupCard = card }
         onChange?()
+    }
+
+    /// The Settings "Apple Watch" section: a watch with the Aria watch app is
+    /// present, or Aria is set up on one.
+    var showsSettingsSection: Bool { status != .noWatch }
+
+    /// Set Up on the home-screen card: the same pairing as the Settings switch.
+    func setUpFromCard() {
+        startedFromCard = true
+        pair()
+        if !store.paired { startedFromCard = false }
+        refresh()
+    }
+
+    /// Not Now on the card: remembered for this watch only.
+    func notNow() {
+        rememberNotNow()
+        refresh()
+    }
+
+    /// The Settings switch turned off: the watch is unpaired and the card does
+    /// not offer it again for this watch.
+    func turnOff() async {
+        rememberNotNow()
+        await unpair()
+    }
+
+    private func rememberNotNow() {
+        store.notNowWatchId = link.watchId ?? ""
+        setupRequested = false
+        startedFromCard = false
     }
 
     private func updateStatus() {
@@ -166,6 +245,7 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         store.paired = true
         store.pending = true
         lastError = nil
+        setupRequested = false
         link.transfer(message)
         publish(WatchPairingState(generation: generation, paired: true))
         AppLog.shared.log("Watch", "Sent \(WatchMessageKind.pair.rawValue)")
@@ -231,13 +311,21 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     /// The user switched to another Apple Watch: the new one holds no account.
     /// Remove the old watch's device and turn the switch off.
     func watchChanged() async {
+        setupRequested = false
+        startedFromCard = false
         guard store.paired || store.deviceId != nil, !unpairing else { return }
         await unpair()
     }
 
-    /// pair-result and signed-out from the watch.
+    /// pair-result, signed-out and setup-request from the watch.
     func handle(_ message: [String: Any]) {
-        if let result = WatchPairResult.from(message: message) {
+        if WatchSetupRequest.isRequest(message) {
+            AppLog.shared.log("Watch", "Received \(WatchMessageKind.setupRequest.rawValue)")
+            // Only shows the card; pairing still needs the person's tap.
+            guard !store.paired, !unpairing else { return }
+            setupRequested = true
+            refresh()
+        } else if let result = WatchPairResult.from(message: message) {
             AppLog.shared.log("Watch", "Received \(WatchMessageKind.pairResult.rawValue)")
             handle(result)
         } else if let state = WatchPairingState.fromSignedOut(message: message) {
