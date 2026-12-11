@@ -25,8 +25,9 @@ class iOSAudioBridge: PlatformAudioBridge {
     /// Rebuilds run here, off the thread that posted the notification.
     private let rebuildQueue = DispatchQueue(label: "com.5060.aria.audio-rebuild")
 
-    // Buffer for mic capture — filled by the input tap, drained by onCaptureAudio
-    private var captureBuffer: [Int16] = []
+    /// Mic capture: filled by the input tap, drained by onCaptureAudio, and
+    /// capped at `CaptureBuffer.maxDuration` so the mic never lags.
+    private var captureBuffer = CaptureBuffer()
     /// Microphone format -> Int16 mono at `captureSampleRate`.
     private var captureConverter: AVAudioConverter?
     /// The rate the core last asked for capture at. Until it asks, assume
@@ -215,13 +216,7 @@ class iOSAudioBridge: PlatformAudioBridge {
             captureBuffer.removeAll()
         }
 
-        let needed = Int(frameSize)
-        if captureBuffer.count >= needed {
-            let result = Array(captureBuffer.prefix(needed))
-            captureBuffer.removeFirst(needed)
-            return result
-        }
-        return []
+        return captureBuffer.take(Int(frameSize))
     }
 
     // MARK: - Capture
@@ -251,13 +246,9 @@ class iOSAudioBridge: PlatformAudioBridge {
               let data = converted.int16ChannelData else { return }
 
         captureBuffer.append(
-            contentsOf: UnsafeBufferPointer(start: data[0], count: Int(converted.frameLength))
+            contentsOf: UnsafeBufferPointer(start: data[0], count: Int(converted.frameLength)),
+            sampleRate: captureSampleRate
         )
-        // Keep buffer bounded (max ~500ms)
-        let maxSamples = Int(captureSampleRate) / 2
-        if captureBuffer.count > maxSamples {
-            captureBuffer.removeFirst(captureBuffer.count - maxSamples)
-        }
     }
 
     // MARK: - Conversion
