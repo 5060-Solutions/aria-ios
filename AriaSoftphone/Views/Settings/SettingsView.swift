@@ -115,6 +115,7 @@ struct SettingsView: View {
                 .padding(.horizontal, Space.screenMargin)
                 .padding(.top, Space.xs)
                 .padding(.bottom, Space.xxl)
+                .readableWidth()
             }
             .background(AriaColor.background)
             .navigationTitle("Settings")

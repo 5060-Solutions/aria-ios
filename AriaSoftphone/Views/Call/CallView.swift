@@ -26,6 +26,13 @@ struct CallView: View {
     /// sheet takes only what lies between them, so it never covers the timer.
     @State private var callerBottom: CGFloat = 0
     @State private var screenBottom: CGFloat = 0
+    /// Where the caller block starts and the top bar ends, in the same
+    /// space: Move to… as a popover keeps between them, so it never covers
+    /// the avatar or the name.
+    @State private var callerTop: CGFloat = 0
+    @State private var topBarBottom: CGFloat = 0
+    /// The layout the screen is drawn in, for the Move to… popover.
+    @State private var shownLayout = Layout.column
     /// The call the Hold for me sheet is for, fixed when it is tapped.
     @State private var holdForMeCall: ActiveCall?
     @ObservedObject private var holdForMe = HoldForMeModel.shared
@@ -294,6 +301,7 @@ struct CallView: View {
             }
             .padding(.horizontal, Space.screenMargin)
             .frame(maxWidth: .infinity)
+            .onChange(of: layout, initial: true) { _, layout in shownLayout = layout }
     }
 
     @ViewBuilder
@@ -332,6 +340,7 @@ struct CallView: View {
             }
         }
         .frame(minHeight: ComponentSize.iconButton)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { topBarBottom = $0 }
     }
 
     /// The top row's glass, tinted with the mesh's primary so the chip and
@@ -434,11 +443,29 @@ struct CallView: View {
         }
         .accessibilityLabel(Text("More call actions"))
         .accessibilityIdentifier("call.more")
-        // A popover from the overflow at regular width, so it stays clear of
-        // the caller and the timer; a half-height sheet on an iPhone.
+        // A popover from the overflow at regular width, sized to stay clear
+        // of the caller and the timer upright on an iPad; a sheet below the
+        // caller on an iPhone.
         .popover(isPresented: $showMoveTo, arrowEdge: .top) {
-            MoveToView(sheetHeight: moveToSheetHeight)
+            MoveToView(sheetHeight: moveToSheetHeight,
+                       popoverHeight: Self.moveToPopoverHeight(layout: shownLayout, callerTop: callerTop,
+                                                               topBarBottom: topBarBottom))
         }
+    }
+
+    /// The room a popover's arrow and its gap take under the button.
+    static let popoverArrowAllowance: CGFloat = Space.l
+
+    /// The Move to… popover's height. Upright on an iPad the caller sits
+    /// under the top bar, so the popover (below the overflow) takes only the
+    /// room between the top bar and the caller, its list scrolling when that
+    /// is short, and never covers the avatar or a long name; never shorter
+    /// than the title and a row. The full height with the caller beside the
+    /// controls, or until both edges are measured.
+    static func moveToPopoverHeight(layout: Layout, callerTop: CGFloat, topBarBottom: CGFloat) -> CGFloat {
+        guard layout == .centred, topBarBottom > 0, callerTop > topBarBottom else { return MoveToView.popoverHeight }
+        let room = callerTop - topBarBottom - popoverArrowAllowance - Space.s
+        return min(MoveToView.popoverHeight, max(MoveToView.minimumPopoverHeight, room))
     }
 
     /// The height left under the caller block for the Move to… sheet, or nil
@@ -489,7 +516,14 @@ struct CallView: View {
                     .transition(.scale.combined(with: .opacity))
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { callerBottom = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            callerTop = frame.minY
+            callerBottom = frame.maxY
+        }
+        // A container, so its texts keep their own elements; the layout
+        // tests find the caller block by it.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("call.caller")
     }
 
     @ViewBuilder
@@ -674,7 +708,12 @@ struct CallView: View {
             let showsStillOnHold = holdReturnRing(shown).showsStillOnHold
             if phase(of: shown) == .incoming {
                 let lines = holdForMe.transcripts[id] ?? []
-                if !lines.isEmpty { HoldReturnTranscript(lines: lines) }
+                if !lines.isEmpty {
+                    // The call's column width on a big screen, not a band
+                    // across the whole window.
+                    HoldReturnTranscript(lines: lines)
+                        .frame(maxWidth: Self.columnMaxWidth + 2 * Space.screenMargin)
+                }
                 if showsStillOnHold { stillOnHoldButton(shown, waitId: id, endsCall: true) }
             } else if showsStillOnHold, let joinedAt = shown.joinedAt {
                 // Re-drawn at the boundary, so the button goes on time.

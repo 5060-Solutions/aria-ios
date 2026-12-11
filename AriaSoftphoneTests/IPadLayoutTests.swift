@@ -90,6 +90,41 @@ final class IPadLayoutTests: XCTestCase {
         XCTAssertEqual(CallView.Metrics.forSizeClass(nil), .compact)
     }
 
+    /// Upright on an iPad, Move to… keeps to the room between the top bar
+    /// and the caller, so it never covers the avatar or a long name;
+    /// elsewhere it keeps its full size.
+    func testMoveToPopoverKeepsAboveTheCallerOnAnUprightIPad() {
+        // Plenty of room above the caller: the full height.
+        XCTAssertEqual(CallView.moveToPopoverHeight(layout: .centred, callerTop: 600, topBarBottom: 74),
+                       MoveToView.popoverHeight)
+        // A busy call screen on an 11-inch iPad: the caller starts 267 pt down.
+        let busy = CallView.moveToPopoverHeight(layout: .centred, callerTop: 267, topBarBottom: 74)
+        XCTAssertLessThan(busy, MoveToView.popoverHeight)
+        XCTAssertLessThanOrEqual(74 + CallView.popoverArrowAllowance + busy, 267, "the popover ends above the caller")
+        // Never squeezed below a usable list.
+        XCTAssertEqual(CallView.moveToPopoverHeight(layout: .centred, callerTop: 120, topBarBottom: 74),
+                       MoveToView.minimumPopoverHeight)
+        // Not measured yet, or the caller is beside the controls: full height.
+        XCTAssertEqual(CallView.moveToPopoverHeight(layout: .centred, callerTop: 0, topBarBottom: 0),
+                       MoveToView.popoverHeight)
+        XCTAssertEqual(CallView.moveToPopoverHeight(layout: .sideBySide, callerTop: 150, topBarBottom: 74),
+                       MoveToView.popoverHeight)
+    }
+
+    // MARK: Readable width
+
+    /// Forms and lists keep to a column in a wide iPad pane and change
+    /// nothing on an iPhone, in Slide Over or in a narrow Split View.
+    func testReadableWidthOnlyNarrowsWidePanes() {
+        // Wider than every iPhone (440 pt), Slide Over and a half Split View,
+        // so those keep their full width.
+        XCTAssertGreaterThan(ReadableWidth.actions, 440)
+        XCTAssertGreaterThan(ReadableWidth.content, 507)
+        // Narrower than a wide iPad pane beside the sidebar (11-inch landscape).
+        XCTAssertLessThan(ReadableWidth.content, 874)
+        XCTAssertGreaterThan(ReadableWidth.content, ReadableWidth.actions)
+    }
+
     // MARK: History and Voicemail
 
     func testListAndDetailSplitOnlyOnAWideRegularPane() {

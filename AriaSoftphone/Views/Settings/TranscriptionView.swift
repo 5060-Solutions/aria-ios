@@ -46,6 +46,7 @@ struct TranscriptionView: View {
             }
             .padding(.horizontal, Space.screenMargin)
             .padding(.vertical, Space.m)
+            .readableWidth()
         }
         .background(AriaColor.background)
         .navigationTitle("Transcription")
@@ -287,6 +288,7 @@ struct TranscriptDetailView: View {
                 }
                 .padding(.horizontal, Space.screenMargin)
                 .padding(.vertical, Space.m)
+                .readableWidth()
             }
             .background(AriaColor.background)
             .navigationTitle(formatTimestamp(insight.createdAt))

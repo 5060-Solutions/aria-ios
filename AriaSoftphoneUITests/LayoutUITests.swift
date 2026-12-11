@@ -88,21 +88,89 @@ final class LayoutUITests: AriaUITestCase {
                        "Move to… (\(list.frame)) covers the call timer (\(timer.frame))")
     }
 
+    /// Move to… on the busiest call screen (a call on hold, a two-line name,
+    /// verification and the recording badge) never covers the caller: on an
+    /// upright iPad the popover keeps to the room above the avatar, on an
+    /// iPhone the sheet starts below the caller block.
+    func testMoveToClearsTheCallerOnABusyCallScreen() {
+        launch("move-to", extra: ["-FixtureBusyCallScreen"])
+        XCTAssertTrue(element("moveTo.device").waitForExistence(timeout: 5))
+        let list = element("moveTo.list")
+        let caller = element("call.caller")
+        XCTAssertTrue(caller.exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "move-to-busy"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertFalse(list.frame.intersects(caller.frame),
+                       "Move to… (\(list.frame)) covers the caller (\(caller.frame))")
+    }
+
+    /// The far party's words on a hold-return ring keep to the call's
+    /// column, not a band across a wide window.
+    func testHoldReturnTranscriptKeepsTheCallColumn() {
+        launch("incoming-hold-return")
+        let transcript = element("holdReturn.transcript")
+        XCTAssertTrue(transcript.waitForExistence(timeout: 5))
+        // The call column (560) and its margins, with a point to spare.
+        XCTAssertLessThanOrEqual(transcript.frame.width, 601, "the transcript is \(transcript.frame.width) pt wide")
+    }
+
+    /// Settings in a wide iPad pane keeps its rows to a readable column, so
+    /// a switch stays next to its label.
+    func testSettingsKeepToAReadableColumnInAWidePane() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        launch("settings")
+        let dnd = element("settings.dnd")
+        XCTAssertTrue(dnd.waitForExistence(timeout: 5))
+        try XCTSkipUnless(isSidebarLayout, "Settings is a sheet at compact width")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "settings-wide"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertLessThanOrEqual(dnd.frame.width, 680, "the Do Not Disturb row is \(dnd.frame.width) pt wide")
+        // Centered in the pane beside the sidebar, not pushed to one side.
+        let pane = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(dnd.frame.minX, pane.minX + 300)
+    }
+
+    /// Onboarding's buttons stay button-sized on a wide screen.
+    func testOnboardingButtonKeepsItsWidthInAWideWindow() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        launch("onboarding")
+        let start = element("onboarding.getStarted")
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(start.frame.width, 480, "Get Started is \(start.frame.width) pt wide")
+    }
+
     /// At regular width the voicemail beside the list starts at the top of
     /// its pane, not halfway down it.
     func testVoicemailDetailStartsAtTheTopOfItsPane() throws {
         launch("voicemail-playing")
-        XCTAssertTrue(tab(0).waitForExistence(timeout: 5))
-        try XCTSkipUnless(isSidebarLayout, "the detail pane is beside the list at regular width only")
+        // The list and its detail take a few seconds to come up on an iPad.
+        XCTAssertTrue(tab(0).waitForExistence(timeout: 15))
+        try skipUnlessSplitPane()
         assertDetailAtTop(element("voicemail.detail.title"))
     }
 
     /// The same for the call beside the History list.
     func testHistoryDetailStartsAtTheTopOfItsPane() throws {
         launch("history")
-        XCTAssertTrue(tab(0).waitForExistence(timeout: 5))
-        try XCTSkipUnless(isSidebarLayout, "the detail pane is beside the list at regular width only")
+        // The list and its detail take a few seconds to come up on an iPad.
+        XCTAssertTrue(tab(0).waitForExistence(timeout: 15))
+        try skipUnlessSplitPane()
         assertDetailAtTop(element("history.detail.title"))
+    }
+
+    /// The detail sits beside the list only at regular width in a pane at
+    /// least `ListDetailLayout.minSplitWidth` (700 pt) wide: not on an
+    /// iPhone, and not beside the sidebar on an 11-inch iPad upright.
+    private func skipUnlessSplitPane() throws {
+        try XCTSkipUnless(isSidebarLayout, "the detail pane is beside the list at regular width only")
+        let pane = app.windows.firstMatch.frame.maxX - element("sidebar.dialer").frame.maxX
+        try XCTSkipUnless(pane >= 700, "a \(pane) pt pane shows the list alone")
     }
 
     private func assertDetailAtTop(_ title: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {

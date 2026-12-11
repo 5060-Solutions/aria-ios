@@ -36,6 +36,7 @@ struct RecordingsView: View {
                     }
                 }
                 .ariaListStyle()
+                .readableWidth()
             }
         }
         .background(AriaColor.background)

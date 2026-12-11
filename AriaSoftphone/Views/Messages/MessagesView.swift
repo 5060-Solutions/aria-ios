@@ -93,6 +93,7 @@ struct MessagesView: View {
                     }
                 }
                 .ariaListStyle()
+                .readableWidth()
             }
         }
     }

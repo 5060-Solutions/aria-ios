@@ -82,6 +82,7 @@ struct DiagnosticsView: View {
             }
             .padding(.horizontal, Space.screenMargin)
             .padding(.vertical, Space.m)
+            .readableWidth()
         }
         .background(AriaColor.background)
         .navigationTitle("Diagnostics")
