@@ -55,6 +55,7 @@ enum AboutLinks {
 struct SettingsView: View {
     @EnvironmentObject var sipEngine: SipEngineManager
     @ObservedObject private var session = AccountSession.shared
+    @ObservedObject private var directory = CompanyDirectory.shared
 
     @AppStorage("sipUsername") private var sipUsername = ""
     @AppStorage("sipDomain") private var sipDomain = ""
@@ -145,7 +146,11 @@ struct SettingsView: View {
         SectionCard(title: Text("Account")) {
             if hasAccount {
                 HStack(spacing: Space.s) {
-                    Avatar(name: sipDisplayName.isEmpty ? sipUsername : sipDisplayName)
+                    if let own = directory.ownEntry {
+                        DirectoryAvatar(entry: own)
+                    } else {
+                        Avatar(name: sipDisplayName.isEmpty ? sipUsername : sipDisplayName)
+                    }
                     VStack(alignment: .leading, spacing: Space.hairline) {
                         Text(sipDisplayName.isEmpty ? String(localized: "Extension \(sipUsername)") : sipDisplayName)
                             .ariaFont(.title)
@@ -168,6 +173,7 @@ struct SettingsView: View {
                 .padding(.bottom, Space.s)
 
                 RowDivider()
+                YourPhotoRow()
                 DetailRow(label: "Server", value: dynamicTypeSize.isAccessibilitySize
                           ? (sipRegistrar.isEmpty ? sipDomain : sipRegistrar).breakingAtDots
                           : (sipRegistrar.isEmpty ? sipDomain : sipRegistrar))

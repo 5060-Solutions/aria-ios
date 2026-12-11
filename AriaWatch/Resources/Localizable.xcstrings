@@ -2487,6 +2487,28 @@
           }
         }
       }
+    },
+    "Uses this extension": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwendet diese Durchwahl"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa esta extensión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilise ce poste"
+          }
+        }
+      }
     }
   }
 }

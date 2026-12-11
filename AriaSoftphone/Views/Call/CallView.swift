@@ -481,7 +481,8 @@ struct CallView: View {
         VStack(spacing: Space.s) {
             // Left out at accessibility sizes, leaving room for the controls.
             if !isLargeText {
-                Avatar(name: headerName(shown), size: metrics.avatar, onGlass: true)
+                CallerAvatar(uri: callManager.isInConference ? "" : (shown?.remoteUri ?? ""),
+                             name: headerName(shown), size: metrics.avatar, onGlass: true)
                     .glassEffectID("avatar", in: glass)
                     .padding(.bottom, Space.xxs)
             }
@@ -602,14 +603,14 @@ struct CallView: View {
 
     private func headerName(_ shown: ActiveCall?) -> String {
         if callManager.isInConference { return String(localized: "Conference") }
-        return shown?.displayName ?? ""
+        return shown?.shownName ?? ""
     }
 
     private func headerSubtitle(_ shown: ActiveCall?) -> String? {
         if callManager.isInConference {
             return callManager.registry.conference.map(\.displayName).formatted(.list(type: .and))
         }
-        guard let shown, let name = shown.remoteName, !name.isEmpty, name != shown.remoteUri else { return nil }
+        guard let shown, shown.shownName != shown.remoteUri else { return nil }
         return DialFormatter.format(shown.remoteUri)
     }
 

@@ -148,6 +148,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             Task { await HoldForMeModel.shared.becameActive() }
             Task { await Proximity.shared.becameActive() }
             Task { await WatchConnectedReporter.shared.becameActive() }
+            // The company directory: a 304 when nothing changed.
+            Task { await CompanyDirectory.shared.refresh() }
             // A watch removal the PBX could not complete earlier.
             WatchPairingController.shared.removals.retryAll()
             // Set up a watch waiting for it (automatic setup).
