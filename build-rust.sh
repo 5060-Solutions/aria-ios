@@ -73,11 +73,16 @@ cp "$RUST_DIR/target/aarch64-apple-ios-sim/$TARGET_DIR/libaria_mobile_core.a" \
 
 # Generate UniFFI Swift bindings
 echo "Generating UniFFI Swift bindings..."
-cargo run --manifest-path "$RUST_DIR/Cargo.toml" \
-    --features uniffi/cli -- \
-    generate "$RUST_DIR/src/aria_mobile.udl" \
-    --language swift \
-    --out-dir "$OUT_DIR"
+# Run from the crate: UniFFI 0.33 locates the crate with `cargo metadata` in
+# the working directory, so the output path handed to it is absolute.
+APP_DIR="$(pwd)"
+(
+    cd "$RUST_DIR"
+    cargo run --features uniffi/cli -- \
+        generate src/aria_mobile.udl \
+        --language swift \
+        --out-dir "$APP_DIR/$OUT_DIR"
+)
 
 # Prepare headers directory for xcframework (C header + modulemap only)
 HEADERS_DIR="$RUST_DIR/target/xcframework-headers"

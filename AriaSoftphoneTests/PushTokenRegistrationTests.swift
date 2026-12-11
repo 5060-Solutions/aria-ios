@@ -13,10 +13,10 @@ private final class RecordingEngine: AriaMobileEngine {
 
     init(unregisteredExpectation: XCTestExpectation? = nil) {
         self.unregisteredExpectation = unregisteredExpectation
-        super.init(noPointer: NoPointer())
+        super.init(noHandle: NoHandle())
     }
 
-    required init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+    required init(unsafeFromHandle handle: UInt64) {
         fatalError("not used")
     }
 

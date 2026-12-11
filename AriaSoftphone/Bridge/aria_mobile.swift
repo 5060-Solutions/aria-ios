@@ -39,6 +39,74 @@ fileprivate extension ForeignBytes {
     init(bufferPointer: UnsafeBufferPointer<UInt8>) {
         self.init(len: Int32(bufferPointer.count), data: bufferPointer.baseAddress)
     }
+
+    init(rawBufferPointer: UnsafeRawBufferPointer) {
+        self.init(
+            len: Int32(rawBufferPointer.count),
+            data: rawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+        )
+    }
+
+    init(mutableRawBufferPointer: UnsafeMutableRawBufferPointer) {
+        self.init(
+            len: Int32(mutableRawBufferPointer.count),
+            data: mutableRawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+        )
+    }
+}
+
+// Converter for `&[u8]` / `[ByRef] bytes` arguments.
+//
+// Conforms to `FfiConverter` so the compiler enforces the full converter
+// method set. Only the scope-bound `lower(_:_body:)` overload is sound —
+// zero-copy byte buffers only flow foreign -> Rust, and only in argument
+// position. The four protocol-witness methods (`lift`, `lower`, `read`,
+// `write`) `fatalError` at runtime if anyone reaches them.
+//
+// The scope-bound `lower` takes a closure because the `ForeignBytes`
+// pointer is only guaranteed valid for the duration of
+// `Data.withUnsafeBytes`. Callers must run the full FFI call inside
+// the closure body.
+fileprivate enum FfiConverterByRefBytes: FfiConverter {
+    typealias SwiftType = Data
+    typealias FfiType = ForeignBytes
+
+    static func lower<R>(_ value: Data, _ body: (ForeignBytes) throws -> R) rethrows -> R {
+        return try value.withUnsafeBytes { rawBuf in
+            try body(ForeignBytes(rawBufferPointer: rawBuf))
+        }
+    }
+
+    static func lower(_ value: Data) -> ForeignBytes {
+        fatalError("ByRef bytes cannot use the plain lower: returning ForeignBytes escapes the Data.withUnsafeBytes scope. Use the scope-bound lower(_:_body:) overload instead.")
+    }
+
+    static func lift(_ value: ForeignBytes) throws -> Data {
+        fatalError("ByRef bytes cannot be lifted: zero-copy &[u8] only flows foreign->Rust")
+    }
+
+    static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        fatalError("ByRef bytes cannot be read from a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+    }
+
+    static func write(_ value: Data, into buf: inout [UInt8]) {
+        fatalError("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+    }
+}
+
+// Converter for `&mut [u8]` / `[ByMutRef] bytes` arguments.
+//
+// Zero-copy and foreign -> Rust only, like `FfiConverterByRefBytes`, but the
+// buffer is writable: Rust's writes through the pointer land directly in the
+// caller's `Data`. The scope-bound `lower(_:_body:)` takes the `Data` `inout`
+// and runs the full FFI call inside `withUnsafeMutableBytes`, whose pointer is
+// only valid for the closure's duration.
+fileprivate enum FfiConverterByMutRefBytes {
+    static func lower<R>(_ value: inout Data, _ body: (ForeignBytes) throws -> R) rethrows -> R {
+        return try value.withUnsafeMutableBytes { rawBuf in
+            try body(ForeignBytes(mutableRawBufferPointer: rawBuf))
+        }
+    }
 }
 
 // For every type used in the interface, we provide helper methods for conveniently
@@ -281,7 +349,7 @@ private func makeRustCall<T, E: Swift.Error>(
     _ callback: (UnsafeMutablePointer<RustCallStatus>) -> T,
     errorHandler: ((RustBuffer) throws -> E)?
 ) throws -> T {
-    uniffiEnsureInitialized()
+    uniffiEnsureAriaMobileCoreInitialized()
     var callStatus = RustCallStatus.init()
     let returnedVal = callback(&callStatus)
     try uniffiCheckCallStatus(callStatus: callStatus, errorHandler: errorHandler)
@@ -352,18 +420,29 @@ private func uniffiTraitInterfaceCallWithError<T, E>(
         callStatus.pointee.errorBuf = FfiConverterString.lower(String(describing: error))
     }
 }
-fileprivate class UniffiHandleMap<T> {
-    private var map: [UInt64: T] = [:]
+// Initial value and increment amount for handles. 
+// These ensure that SWIFT handles always have the lowest bit set
+fileprivate let UNIFFI_HANDLEMAP_INITIAL: UInt64 = 1
+fileprivate let UNIFFI_HANDLEMAP_DELTA: UInt64 = 2
+
+fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
+    // All mutation happens with this lock held, which is why we implement @unchecked Sendable.
     private let lock = NSLock()
-    private var currentHandle: UInt64 = 1
+    private var map: [UInt64: T] = [:]
+    private var currentHandle: UInt64 = UNIFFI_HANDLEMAP_INITIAL
 
     func insert(obj: T) -> UInt64 {
         lock.withLock {
-            let handle = currentHandle
-            currentHandle += 1
-            map[handle] = obj
-            return handle
+            return doInsert(obj)
         }
+    }
+
+    // Low-level insert function, this assumes `lock` is held.
+    private func doInsert(_ obj: T) -> UInt64 {
+        let handle = currentHandle
+        currentHandle += UNIFFI_HANDLEMAP_DELTA
+        map[handle] = obj
+        return handle
     }
 
      func get(handle: UInt64) throws -> T {
@@ -372,6 +451,15 @@ fileprivate class UniffiHandleMap<T> {
                 throw UniffiInternalError.unexpectedStaleHandle
             }
             return obj
+        }
+    }
+
+     func clone(handle: UInt64) throws -> UInt64 {
+        try lock.withLock {
+            guard let obj = map[handle] else {
+                throw UniffiInternalError.unexpectedStaleHandle
+            }
+            return doInsert(obj)
         }
     }
 
@@ -394,7 +482,13 @@ fileprivate class UniffiHandleMap<T> {
 
 
 // Public interface members begin here.
-
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -563,7 +657,11 @@ fileprivate struct FfiConverterString: FfiConverter {
             return String()
         }
         let bytes = UnsafeBufferPointer<UInt8>(start: value.data!, count: Int(value.len))
-        return String(bytes: bytes, encoding: String.Encoding.utf8)!
+        // Use Swift's native UTF-8 decoder; `String(bytes:encoding:.utf8)` goes
+        // through Foundation's NSString and silently strips a leading U+FEFF BOM.
+        // Invalid UTF-8 substitutes U+FFFD instead of trapping (unreachable
+        // given Rust's `String` invariant).
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     public static func lower(_ value: String) -> RustBuffer {
@@ -579,7 +677,8 @@ fileprivate struct FfiConverterString: FfiConverter {
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> String {
         let len: Int32 = try readInt(&buf)
-        return String(bytes: try readBytes(&buf, count: Int(len)), encoding: String.Encoding.utf8)!
+        // See `lift` above for why we avoid Foundation's NSString-backed decoder here.
+        return String(decoding: try readBytes(&buf, count: Int(len)), as: UTF8.self)
     }
 
     public static func write(_ value: String, into buf: inout [UInt8]) {
@@ -595,7 +694,7 @@ fileprivate struct FfiConverterString: FfiConverter {
 /**
  * The main mobile SIP engine interface.
  */
-public protocol AriaMobileEngineProtocol : AnyObject {
+public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
     
     /**
      * Accept an incoming call with local SDP answer. Reports `Connected`.
@@ -1025,66 +1124,69 @@ public protocol AriaMobileEngineProtocol : AnyObject {
     func updatePushToken(deviceId: String, newToken: String) throws 
     
 }
-
 /**
  * The main mobile SIP engine interface.
  */
-open class AriaMobileEngine:
-    AriaMobileEngineProtocol {
-    fileprivate let pointer: UnsafeMutableRawPointer!
+open class AriaMobileEngine: AriaMobileEngineProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
 
-    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public struct NoPointer {
+    public struct NoHandle {
         public init() {}
     }
 
     // TODO: We'd like this to be `private` but for Swifty reasons,
     // we can't implement `FfiConverter` without making this `required` and we can't
     // make it `required` without making it `public`.
-    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
-        self.pointer = pointer
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
     }
 
     // This constructor can be used to instantiate a fake object.
-    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
     //
     // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public init(noPointer: NoPointer) {
-        self.pointer = nil
+    public init(noHandle: NoHandle) {
+        self.handle = 0
     }
 
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
-        return try! rustCall { uniffi_aria_mobile_core_fn_clone_ariamobileengine(self.pointer, $0) }
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aria_mobile_core_fn_clone_ariamobileengine(self.handle, $0) }
     }
     /**
      * Create a new engine with the given gateway configuration.
      */
 public convenience init(gatewayConfig: GatewayConfig) {
-    let pointer =
+    let handle =
         try! rustCall() {
+        uniffiCallStatus in
     uniffi_aria_mobile_core_fn_constructor_ariamobileengine_new(
-        FfiConverterTypeGatewayConfig.lower(gatewayConfig),$0
+        FfiConverterTypeGatewayConfig_lower(gatewayConfig),uniffiCallStatus
     )
 }
-    self.init(unsafeFromRawPointer: pointer)
+    self.init(unsafeFromHandle: handle)
 }
 
     deinit {
-        guard let pointer = pointer else {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
             return
         }
 
-        try! rustCall { uniffi_aria_mobile_core_fn_free_ariamobileengine(pointer, $0) }
+        try! rustCall { uniffi_aria_mobile_core_fn_free_ariamobileengine(handle, $0) }
     }
 
     
@@ -1102,25 +1204,31 @@ public convenience init(gatewayConfig: GatewayConfig) {
      * Throws `InvalidState`, without contacting the gateway, when two calls
      * are already live (see `get_calls`); the call stays offered.
      */
-open func acceptIncomingCall(callToken: String, preferredCodecs: [AudioCodec])throws  -> CallInfo {
-    return try  FfiConverterTypeCallInfo.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_incoming_call(self.uniffiClonePointer(),
+open func acceptIncomingCall(callToken: String, preferredCodecs: [AudioCodec])throws  -> CallInfo  {
+    return try  FfiConverterTypeCallInfo_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_incoming_call(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(callToken),
-        FfiConverterSequenceTypeAudioCodec.lower(preferredCodecs),$0
+        FfiConverterSequenceTypeAudioCodec.lower(preferredCodecs),uniffiCallStatus
     )
 })
 }
     
-open func aiAvailable() -> Bool {
+open func aiAvailable() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_available(self.uniffiClonePointer(),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_available(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
-open func aiCancelDownload(modelId: String) {try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_cancel_download(self.uniffiClonePointer(),
-        FfiConverterString.lower(modelId),$0
+open func aiCancelDownload(modelId: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_cancel_download(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(modelId),uniffiCallStatus
     )
 }
 }
@@ -1128,24 +1236,30 @@ open func aiCancelDownload(modelId: String) {try! rustCall() {
     /**
      * Returns how many insights were deleted.
      */
-open func aiClearInsights() -> UInt64 {
+open func aiClearInsights() -> UInt64  {
     return try!  FfiConverterUInt64.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_clear_insights(self.uniffiClonePointer(),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_clear_insights(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
-open func aiDeleteInsight(callId: String) -> Bool {
+open func aiDeleteInsight(callId: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_insight(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_insight(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 })
 }
     
-open func aiDeleteModel(modelId: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_model(self.uniffiClonePointer(),
-        FfiConverterString.lower(modelId),$0
+open func aiDeleteModel(modelId: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_model(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(modelId),uniffiCallStatus
     )
 }
 }
@@ -1153,17 +1267,21 @@ open func aiDeleteModel(modelId: String)throws  {try rustCallWithError(FfiConver
     /**
      * Discard a captured call without transcribing it.
      */
-open func aiDiscardCapture(callId: String) {try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_discard_capture(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+open func aiDiscardCapture(callId: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_discard_capture(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 }
 }
     
-open func aiDownloadProgress(modelId: String) -> AiDownloadProgress? {
+open func aiDownloadProgress(modelId: String) -> AiDownloadProgress?  {
     return try!  FfiConverterOptionTypeAiDownloadProgress.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_download_progress(self.uniffiClonePointer(),
-        FfiConverterString.lower(modelId),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_download_progress(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(modelId),uniffiCallStatus
     )
 })
 }
@@ -1174,10 +1292,12 @@ open func aiDownloadProgress(modelId: String) -> AiDownloadProgress? {
      * The host owns the path — iOS Application Support, Android filesDir — so
      * nothing here hardcodes a platform location.
      */
-open func aiInit(storageDir: String, insightKey: [UInt8]?)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_init(self.uniffiClonePointer(),
+open func aiInit(storageDir: String, insightKey: [UInt8]?)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_init(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(storageDir),
-        FfiConverterOptionSequenceUInt8.lower(insightKey),$0
+        FfiConverterOptionSequenceUInt8.lower(insightKey),uniffiCallStatus
     )
 }
 }
@@ -1185,10 +1305,12 @@ open func aiInit(storageDir: String, insightKey: [UInt8]?)throws  {try rustCallW
     /**
      * One stored insight in full, including its transcript.
      */
-open func aiInsight(callId: String) -> AiCallInsight? {
+open func aiInsight(callId: String) -> AiCallInsight?  {
     return try!  FfiConverterOptionTypeAiCallInsight.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insight(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insight(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 })
 }
@@ -1196,11 +1318,13 @@ open func aiInsight(callId: String) -> AiCallInsight? {
     /**
      * Past insights, newest first. Empty when transcripts are not stored.
      */
-open func aiInsights(limit: UInt32, offset: UInt32) -> [AiInsightSummary] {
+open func aiInsights(limit: UInt32, offset: UInt32) -> [AiInsightSummary]  {
     return try!  FfiConverterSequenceTypeAiInsightSummary.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insights(self.uniffiClonePointer(),
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insights(
+            self.uniffiCloneHandle(),
         FfiConverterUInt32.lower(limit),
-        FfiConverterUInt32.lower(offset),$0
+        FfiConverterUInt32.lower(offset),uniffiCallStatus
     )
 })
 }
@@ -1208,9 +1332,11 @@ open func aiInsights(limit: UInt32, offset: UInt32) -> [AiInsightSummary] {
     /**
      * Models this device could install, annotated with whether it can run them.
      */
-open func aiModels() -> [AiModel] {
+open func aiModels() -> [AiModel]  {
     return try!  FfiConverterSequenceTypeAiModel.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_models(self.uniffiClonePointer(),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_models(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1221,9 +1347,11 @@ open func aiModels() -> [AiModel] {
      * Audio is tapped where it is decoded, so calling this does not move any
      * samples across this boundary. Safe to call mid-call.
      */
-open func aiStartCapture(callId: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_capture(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+open func aiStartCapture(callId: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_capture(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 }
 }
@@ -1231,9 +1359,11 @@ open func aiStartCapture(callId: String)throws  {try rustCallWithError(FfiConver
     /**
      * Start downloading a model. Poll `ai_download_progress` for state.
      */
-open func aiStartDownload(modelId: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_download(self.uniffiClonePointer(),
-        FfiConverterString.lower(modelId),$0
+open func aiStartDownload(modelId: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_download(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(modelId),uniffiCallStatus
     )
 }
 }
@@ -1241,9 +1371,11 @@ open func aiStartDownload(modelId: String)throws  {try rustCallWithError(FfiConv
     /**
      * Stop capturing without transcribing.
      */
-open func aiStopCapture(callId: String) {try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_stop_capture(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+open func aiStopCapture(callId: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_stop_capture(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 }
 }
@@ -1254,10 +1386,12 @@ open func aiStopCapture(callId: String) {try! rustCall() {
      * Runs the models, so it takes seconds to minutes depending on call length
      * and device. Call it off the UI thread.
      */
-open func aiTranscribe(callId: String)throws  -> AiCallInsight {
-    return try  FfiConverterTypeAiCallInsight.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_transcribe(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+open func aiTranscribe(callId: String)throws  -> AiCallInsight  {
+    return try  FfiConverterTypeAiCallInsight_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_transcribe(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 })
 }
@@ -1273,10 +1407,12 @@ open func aiTranscribe(callId: String)throws  -> AiCallInsight {
      * that derives a padlock from settings lies whenever the peer declines
      * the crypto line.
      */
-open func callIsEncrypted(callId: String) -> Bool {
+open func callIsEncrypted(callId: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 })
 }
@@ -1290,9 +1426,11 @@ open func callIsEncrypted(callId: String) -> Bool {
      * call_id appears here, so an app using the event handler does not need
      * to call this. Only the most recent 16 IDs are retained.
      */
-open func checkRemoteHangup() -> String? {
+open func checkRemoteHangup() -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_check_remote_hangup(self.uniffiClonePointer(),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_check_remote_hangup(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1306,10 +1444,12 @@ open func checkRemoteHangup() -> String? {
      * neither is in a conference. See "Conference" in the README for hold,
      * mute, hangup and transfer while conferenced.
      */
-open func conferenceMerge(callA: String, callB: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_merge(self.uniffiClonePointer(),
+open func conferenceMerge(callA: String, callB: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_merge(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(callA),
-        FfiConverterString.lower(callB),$0
+        FfiConverterString.lower(callB),uniffiCallStatus
     )
 }
 }
@@ -1320,8 +1460,10 @@ open func conferenceMerge(callA: String, callB: String)throws  {try rustCallWith
      * `in_conference` false, the held one first. Throws `InvalidState` when
      * there is no conference.
      */
-open func conferenceSplit()throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_split(self.uniffiClonePointer(),$0
+open func conferenceSplit()throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_split(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
 }
@@ -1332,9 +1474,11 @@ open func conferenceSplit()throws  {try rustCallWithError(FfiConverterTypeMobile
      * before `register_device`. For diagnostics: it changes on failover and
      * failback.
      */
-open func currentGateway() -> String? {
+open func currentGateway() -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_current_gateway(self.uniffiClonePointer(),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_current_gateway(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1349,10 +1493,12 @@ open func currentGateway() -> String? {
      * with no refer (stop polling). `AuthenticationError`, `NetworkError`
      * and `Timeout` are transient.
      */
-open func fetchOriginateRefer(callToken: String)throws  -> OriginateRefer? {
-    return try  FfiConverterOptionTypeOriginateRefer.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(self.uniffiClonePointer(),
-        FfiConverterString.lower(callToken),$0
+open func fetchOriginateRefer(callToken: String)throws  -> OriginateRefer?  {
+    return try  FfiConverterOptionTypeOriginateRefer.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callToken),uniffiCallStatus
     )
 })
 }
@@ -1361,9 +1507,11 @@ open func fetchOriginateRefer(callToken: String)throws  -> OriginateRefer? {
      * The connected call that is off hold, if any; otherwise the most
      * recently created live call (held, or outgoing and ringing).
      */
-open func getActiveCall() -> CallInfo? {
+open func getActiveCall() -> CallInfo?  {
     return try!  FfiConverterOptionTypeCallInfo.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_get_active_call(self.uniffiClonePointer(),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_get_active_call(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1375,9 +1523,11 @@ open func getActiveCall() -> CallInfo? {
      * without side effects. Incoming calls are still offered
      * (`handle_push_notification`), so the app can show and reject them.
      */
-open func getCalls() -> [CallInfo] {
+open func getCalls() -> [CallInfo]  {
     return try!  FfiConverterSequenceTypeCallInfo.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_get_calls(self.uniffiClonePointer(),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_get_calls(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1385,10 +1535,12 @@ open func getCalls() -> [CallInfo] {
     /**
      * Get media statistics for a call.
      */
-open func getMediaStats(callId: String) -> MediaStats? {
+open func getMediaStats(callId: String) -> MediaStats?  {
     return try!  FfiConverterOptionTypeMediaStats.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_get_media_stats(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_get_media_stats(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 })
 }
@@ -1396,10 +1548,12 @@ open func getMediaStats(callId: String) -> MediaStats? {
     /**
      * Get RX audio level for a call (0.0 = silence).
      */
-open func getRxAudioLevel(callId: String) -> Float {
+open func getRxAudioLevel(callId: String) -> Float  {
     return try!  FfiConverterFloat.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_get_rx_audio_level(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_get_rx_audio_level(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 })
 }
@@ -1407,10 +1561,12 @@ open func getRxAudioLevel(callId: String) -> Float {
     /**
      * Get TX audio level for a call (0.0 = silence).
      */
-open func getTxAudioLevel(callId: String) -> Float {
+open func getTxAudioLevel(callId: String) -> Float  {
     return try!  FfiConverterFloat.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_get_tx_audio_level(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_get_tx_audio_level(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 })
 }
@@ -1418,10 +1574,12 @@ open func getTxAudioLevel(callId: String) -> Float {
     /**
      * Process a push notification payload and retrieve the call offer.
      */
-open func handlePushNotification(payload: PushCallPayload)throws  -> CallOffer {
-    return try  FfiConverterTypeCallOffer.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_handle_push_notification(self.uniffiClonePointer(),
-        FfiConverterTypePushCallPayload.lower(payload),$0
+open func handlePushNotification(payload: PushCallPayload)throws  -> CallOffer  {
+    return try  FfiConverterTypeCallOffer_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_handle_push_notification(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePushCallPayload_lower(payload),uniffiCallStatus
     )
 })
 }
@@ -1439,9 +1597,11 @@ open func handlePushNotification(payload: PushCallPayload)throws  -> CallOffer {
      * a rejected token through `on_auth_required`, and a hangup the gateway
      * did not confirm (after one retry) through `on_error`.
      */
-open func hangup(callId: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_hangup(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+open func hangup(callId: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_hangup(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 }
 }
@@ -1449,10 +1609,12 @@ open func hangup(callId: String)throws  {try rustCallWithError(FfiConverterTypeM
     /**
      * Whether a call is being recorded.
      */
-open func isRecording(callId: String) -> Bool {
+open func isRecording(callId: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_is_recording(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_is_recording(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 })
 }
@@ -1462,12 +1624,14 @@ open func isRecording(callId: String) -> Bool {
      * only from the `Ringing` event, which is delivered asynchronously, so
      * it cannot reliably hang up before then. Prefer `make_call_with_id`.
      */
-open func makeCall(uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec])throws  -> CallInfo {
-    return try  FfiConverterTypeCallInfo.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call(self.uniffiClonePointer(),
+open func makeCall(uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec])throws  -> CallInfo  {
+    return try  FfiConverterTypeCallInfo_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(uri),
-        FfiConverterTypeSipCredentials.lower(credentials),
-        FfiConverterSequenceTypeAudioCodec.lower(preferredCodecs),$0
+        FfiConverterTypeSipCredentials_lower(credentials),
+        FfiConverterSequenceTypeAudioCodec.lower(preferredCodecs),uniffiCallStatus
     )
 })
 }
@@ -1493,13 +1657,15 @@ open func makeCall(uri: String, credentials: SipCredentials, preferredCodecs: [A
      * background. Any other failure reports `Ended` and throws
      * (`AuthenticationError` on a 401).
      */
-open func makeCallWithId(callId: String, uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec])throws  -> CallInfo {
-    return try  FfiConverterTypeCallInfo.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(self.uniffiClonePointer(),
+open func makeCallWithId(callId: String, uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec])throws  -> CallInfo  {
+    return try  FfiConverterTypeCallInfo_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(callId),
         FfiConverterString.lower(uri),
-        FfiConverterTypeSipCredentials.lower(credentials),
-        FfiConverterSequenceTypeAudioCodec.lower(preferredCodecs),$0
+        FfiConverterTypeSipCredentials_lower(credentials),
+        FfiConverterSequenceTypeAudioCodec.lower(preferredCodecs),uniffiCallStatus
     )
 })
 }
@@ -1516,8 +1682,10 @@ open func makeCallWithId(callId: String, uri: String, credentials: SipCredential
      * (`recovering`, then `registered`, `failed` or `auth_required`).
      * A burst of changes is coalesced.
      */
-open func notifyNetworkChange() {try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(self.uniffiClonePointer(),$0
+open func notifyNetworkChange()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
 }
@@ -1526,10 +1694,12 @@ open func notifyNetworkChange() {try! rustCall() {
      * Register this device with the push gateway, authenticating with the
      * current PBX-issued gateway token. Returns device_id and the token used.
      */
-open func registerDevice(registration: DeviceRegistration)throws  -> DeviceRegistrationResponse {
-    return try  FfiConverterTypeDeviceRegistrationResponse.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_register_device(self.uniffiClonePointer(),
-        FfiConverterTypeDeviceRegistration.lower(registration),$0
+open func registerDevice(registration: DeviceRegistration)throws  -> DeviceRegistrationResponse  {
+    return try  FfiConverterTypeDeviceRegistrationResponse_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_register_device(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeDeviceRegistration_lower(registration),uniffiCallStatus
     )
 })
 }
@@ -1540,9 +1710,11 @@ open func registerDevice(registration: DeviceRegistration)throws  -> DeviceRegis
      * if the call was offered through `handle_push_notification` and had
      * not already ended.
      */
-open func rejectIncomingCall(callToken: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_reject_incoming_call(self.uniffiClonePointer(),
-        FfiConverterString.lower(callToken),$0
+open func rejectIncomingCall(callToken: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_reject_incoming_call(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callToken),uniffiCallStatus
     )
 }
 }
@@ -1550,10 +1722,12 @@ open func rejectIncomingCall(callToken: String)throws  {try rustCallWithError(Ff
     /**
      * Send a DTMF digit.
      */
-open func sendDtmf(callId: String, digit: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_send_dtmf(self.uniffiClonePointer(),
+open func sendDtmf(callId: String, digit: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_send_dtmf(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(callId),
-        FfiConverterString.lower(digit),$0
+        FfiConverterString.lower(digit),uniffiCallStatus
     )
 }
 }
@@ -1561,9 +1735,11 @@ open func sendDtmf(callId: String, digit: String)throws  {try rustCallWithError(
     /**
      * Set the platform audio bridge for microphone/speaker I/O.
      */
-open func setAudioBridge(bridge: PlatformAudioBridge) {try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_audio_bridge(self.uniffiClonePointer(),
-        FfiConverterCallbackInterfacePlatformAudioBridge.lower(bridge),$0
+open func setAudioBridge(bridge: PlatformAudioBridge)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_audio_bridge(
+            self.uniffiCloneHandle(),
+        FfiConverterCallbackInterfacePlatformAudioBridge_lower(bridge),uniffiCallStatus
     )
 }
 }
@@ -1571,9 +1747,11 @@ open func setAudioBridge(bridge: PlatformAudioBridge) {try! rustCall() {
     /**
      * Set the preferred audio codec order.
      */
-open func setCodecPreferences(codecs: [AudioCodec]) {try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_codec_preferences(self.uniffiClonePointer(),
-        FfiConverterSequenceTypeAudioCodec.lower(codecs),$0
+open func setCodecPreferences(codecs: [AudioCodec])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_codec_preferences(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeAudioCodec.lower(codecs),uniffiCallStatus
     )
 }
 }
@@ -1585,9 +1763,11 @@ open func setCodecPreferences(codecs: [AudioCodec]) {try! rustCall() {
      * `notify_network_change` whenever the network changes. An empty list
      * falls back to the system configuration.
      */
-open func setDnsServers(servers: [String]) {try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_dns_servers(self.uniffiClonePointer(),
-        FfiConverterSequenceString.lower(servers),$0
+open func setDnsServers(servers: [String])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_dns_servers(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(servers),uniffiCallStatus
     )
 }
 }
@@ -1595,9 +1775,11 @@ open func setDnsServers(servers: [String]) {try! rustCall() {
     /**
      * Set the event handler for receiving callbacks.
      */
-open func setEventHandler(handler: MobileEventHandler) {try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_event_handler(self.uniffiClonePointer(),
-        FfiConverterCallbackInterfaceMobileEventHandler.lower(handler),$0
+open func setEventHandler(handler: MobileEventHandler)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_event_handler(
+            self.uniffiCloneHandle(),
+        FfiConverterCallbackInterfaceMobileEventHandler_lower(handler),uniffiCallStatus
     )
 }
 }
@@ -1609,9 +1791,11 @@ open func setEventHandler(handler: MobileEventHandler) {try! rustCall() {
      * except that a network-change recovery that stopped at a 401
      * (`auth_required`) resumes with the new token.
      */
-open func setGatewayToken(token: String) {try! rustCall() {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_gateway_token(self.uniffiClonePointer(),
-        FfiConverterString.lower(token),$0
+open func setGatewayToken(token: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_gateway_token(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(token),uniffiCallStatus
     )
 }
 }
@@ -1626,10 +1810,12 @@ open func setGatewayToken(token: String) {try! rustCall() {
      * On a conferenced call it holds or resumes the whole conference (both
      * calls, the named one reported first), which stays a conference.
      */
-open func setHold(callId: String, onHold: Bool)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_hold(self.uniffiClonePointer(),
+open func setHold(callId: String, onHold: Bool)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_hold(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(callId),
-        FfiConverterBool.lower(onHold),$0
+        FfiConverterBool.lower(onHold),uniffiCallStatus
     )
 }
 }
@@ -1638,10 +1824,12 @@ open func setHold(callId: String, onHold: Bool)throws  {try rustCallWithError(Ff
      * Set mute state. On a conferenced call the microphone is shared, so
      * both calls are muted and reported, the named one first.
      */
-open func setMute(callId: String, muted: Bool)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_mute(self.uniffiClonePointer(),
+open func setMute(callId: String, muted: Bool)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_set_mute(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(callId),
-        FfiConverterBool.lower(muted),$0
+        FfiConverterBool.lower(muted),uniffiCallStatus
     )
 }
 }
@@ -1657,10 +1845,12 @@ open func setMute(callId: String, muted: Bool)throws  {try rustCallWithError(Ffi
      * itself when the call ends; the file is complete by the time `Ended`
      * is delivered. Consent and disclosure are the app's responsibility.
      */
-open func startRecording(callId: String, path: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(self.uniffiClonePointer(),
+open func startRecording(callId: String, path: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(callId),
-        FfiConverterString.lower(path),$0
+        FfiConverterString.lower(path),uniffiCallStatus
     )
 }
 }
@@ -1674,11 +1864,13 @@ open func startRecording(callId: String, path: String)throws  {try rustCallWithE
      * until `stop_recording` or the call ends. Not played on the local
      * speaker. A tone only plays on a call that has media.
      */
-open func startRecordingWithConsentTone(callId: String, path: String, repeatSecs: UInt32)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(self.uniffiClonePointer(),
+open func startRecordingWithConsentTone(callId: String, path: String, repeatSecs: UInt32)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(callId),
         FfiConverterString.lower(path),
-        FfiConverterUInt32.lower(repeatSecs),$0
+        FfiConverterUInt32.lower(repeatSecs),uniffiCallStatus
     )
 }
 }
@@ -1689,10 +1881,12 @@ open func startRecordingWithConsentTone(callId: String, path: String, repeatSecs
      * the call is not being recorded, and `MediaError` when the file could
      * not be finished (it may be truncated).
      */
-open func stopRecording(callId: String)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_stop_recording(self.uniffiClonePointer(),
-        FfiConverterString.lower(callId),$0
+open func stopRecording(callId: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_stop_recording(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
     )
 })
 }
@@ -1703,10 +1897,12 @@ open func stopRecording(callId: String)throws  -> String {
      * first. Throws `InvalidState` unless both are distinct connected calls,
      * and while a conference is up (`conference_split` first).
      */
-open func swapCalls(activeCallId: String, heldCallId: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_swap_calls(self.uniffiClonePointer(),
+open func swapCalls(activeCallId: String, heldCallId: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_swap_calls(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(activeCallId),
-        FfiConverterString.lower(heldCallId),$0
+        FfiConverterString.lower(heldCallId),uniffiCallStatus
     )
 }
 }
@@ -1738,10 +1934,12 @@ open func swapCalls(activeCallId: String, heldCallId: String)throws  {try rustCa
      * `Ended` and the other stays up. Blocks for up to about 45 s; call it
      * off the UI thread.
      */
-open func transferAttended(callId: String, consultCallId: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_attended(self.uniffiClonePointer(),
+open func transferAttended(callId: String, consultCallId: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_attended(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(callId),
-        FfiConverterString.lower(consultCallId),$0
+        FfiConverterString.lower(consultCallId),uniffiCallStatus
     )
 }
 }
@@ -1771,10 +1969,12 @@ open func transferAttended(callId: String, consultCallId: String)throws  {try ru
      * does not report transfer outcomes ends the call on acceptance, as
      * before. Blocks for up to about 45 s; call it off the UI thread.
      */
-open func transferCall(callId: String, target: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_call(self.uniffiClonePointer(),
+open func transferCall(callId: String, target: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_call(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(callId),
-        FfiConverterString.lower(target),$0
+        FfiConverterString.lower(target),uniffiCallStatus
     )
 }
 }
@@ -1782,9 +1982,11 @@ open func transferCall(callId: String, target: String)throws  {try rustCallWithE
     /**
      * Unregister this device from the push gateway.
      */
-open func unregisterDevice(deviceId: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_unregister_device(self.uniffiClonePointer(),
-        FfiConverterString.lower(deviceId),$0
+open func unregisterDevice(deviceId: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_unregister_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(deviceId),uniffiCallStatus
     )
 }
 }
@@ -1793,10 +1995,12 @@ open func unregisterDevice(deviceId: String)throws  {try rustCallWithError(FfiCo
      * Re-register with a new (or no) APNs alert token, e.g. after iOS hands
      * out a different one.
      */
-open func updateAlertToken(deviceId: String, alertToken: String?)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_update_alert_token(self.uniffiClonePointer(),
+open func updateAlertToken(deviceId: String, alertToken: String?)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_update_alert_token(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(deviceId),
-        FfiConverterOptionString.lower(alertToken),$0
+        FfiConverterOptionString.lower(alertToken),uniffiCallStatus
     )
 }
 }
@@ -1804,70 +2008,65 @@ open func updateAlertToken(deviceId: String, alertToken: String?)throws  {try ru
     /**
      * Update the push token (e.g., after token refresh).
      */
-open func updatePushToken(deviceId: String, newToken: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(self.uniffiClonePointer(),
+open func updatePushToken(deviceId: String, newToken: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(deviceId),
-        FfiConverterString.lower(newToken),$0
+        FfiConverterString.lower(newToken),uniffiCallStatus
     )
 }
 }
     
 
+    
 }
+
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
 public struct FfiConverterTypeAriaMobileEngine: FfiConverter {
-
-    typealias FfiType = UnsafeMutableRawPointer
+    typealias FfiType = UInt64
     typealias SwiftType = AriaMobileEngine
 
-    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> AriaMobileEngine {
-        return AriaMobileEngine(unsafeFromRawPointer: pointer)
+    public static func lift(_ handle: UInt64) throws -> AriaMobileEngine {
+        return AriaMobileEngine(unsafeFromHandle: handle)
     }
 
-    public static func lower(_ value: AriaMobileEngine) -> UnsafeMutableRawPointer {
-        return value.uniffiClonePointer()
+    public static func lower(_ value: AriaMobileEngine) -> UInt64 {
+        return value.uniffiCloneHandle()
     }
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AriaMobileEngine {
-        let v: UInt64 = try readInt(&buf)
-        // The Rust code won't compile if a pointer won't fit in a UInt64.
-        // We have to go via `UInt` because that's the thing that's the size of a pointer.
-        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
-        if (ptr == nil) {
-            throw UniffiInternalError.unexpectedNullPointer
-        }
-        return try lift(ptr!)
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
     }
 
     public static func write(_ value: AriaMobileEngine, into buf: inout [UInt8]) {
-        // This fiddling is because `Int` is the thing that's the same size as a pointer.
-        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
-        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+        writeInt(&buf, lower(value))
     }
 }
 
 
-
-
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAriaMobileEngine_lift(_ pointer: UnsafeMutableRawPointer) throws -> AriaMobileEngine {
-    return try FfiConverterTypeAriaMobileEngine.lift(pointer)
+public func FfiConverterTypeAriaMobileEngine_lift(_ handle: UInt64) throws -> AriaMobileEngine {
+    return try FfiConverterTypeAriaMobileEngine.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAriaMobileEngine_lower(_ value: AriaMobileEngine) -> UnsafeMutableRawPointer {
+@Sendable public func FfiConverterTypeAriaMobileEngine_lower(_ value: AriaMobileEngine) -> UInt64 {
     return FfiConverterTypeAriaMobileEngine.lower(value)
 }
 
 
-public struct AiCallInsight {
+
+
+public struct AiCallInsight: Equatable, Hashable {
     public var callId: String
     public var createdAt: Int64
     public var durationSecs: UInt32
@@ -1901,51 +2100,15 @@ public struct AiCallInsight {
         self.summaryPoints = summaryPoints
         self.status = status
     }
+
+    
+
+    
 }
 
-
-
-extension AiCallInsight: Equatable, Hashable {
-    public static func ==(lhs: AiCallInsight, rhs: AiCallInsight) -> Bool {
-        if lhs.callId != rhs.callId {
-            return false
-        }
-        if lhs.createdAt != rhs.createdAt {
-            return false
-        }
-        if lhs.durationSecs != rhs.durationSecs {
-            return false
-        }
-        if lhs.segments != rhs.segments {
-            return false
-        }
-        if lhs.language != rhs.language {
-            return false
-        }
-        if lhs.summaryHeadline != rhs.summaryHeadline {
-            return false
-        }
-        if lhs.summaryPoints != rhs.summaryPoints {
-            return false
-        }
-        if lhs.status != rhs.status {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(callId)
-        hasher.combine(createdAt)
-        hasher.combine(durationSecs)
-        hasher.combine(segments)
-        hasher.combine(language)
-        hasher.combine(summaryHeadline)
-        hasher.combine(summaryPoints)
-        hasher.combine(status)
-    }
-}
-
+#if compiler(>=6)
+extension AiCallInsight: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1988,7 +2151,7 @@ public func FfiConverterTypeAiCallInsight_lift(_ buf: RustBuffer) throws -> AiCa
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAiCallInsight_lower(_ value: AiCallInsight) -> RustBuffer {
+@Sendable public func FfiConverterTypeAiCallInsight_lower(_ value: AiCallInsight) -> RustBuffer {
     return FfiConverterTypeAiCallInsight.lower(value)
 }
 
@@ -1996,7 +2159,7 @@ public func FfiConverterTypeAiCallInsight_lower(_ value: AiCallInsight) -> RustB
 /**
  * Progress of a model download, polled rather than pushed.
  */
-public struct AiDownloadProgress {
+public struct AiDownloadProgress: Equatable, Hashable {
     public var modelId: String
     public var downloadedBytes: UInt64
     public var totalBytes: UInt64
@@ -2018,39 +2181,15 @@ public struct AiDownloadProgress {
         self.state = state
         self.error = error
     }
+
+    
+
+    
 }
 
-
-
-extension AiDownloadProgress: Equatable, Hashable {
-    public static func ==(lhs: AiDownloadProgress, rhs: AiDownloadProgress) -> Bool {
-        if lhs.modelId != rhs.modelId {
-            return false
-        }
-        if lhs.downloadedBytes != rhs.downloadedBytes {
-            return false
-        }
-        if lhs.totalBytes != rhs.totalBytes {
-            return false
-        }
-        if lhs.state != rhs.state {
-            return false
-        }
-        if lhs.error != rhs.error {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(modelId)
-        hasher.combine(downloadedBytes)
-        hasher.combine(totalBytes)
-        hasher.combine(state)
-        hasher.combine(error)
-    }
-}
-
+#if compiler(>=6)
+extension AiDownloadProgress: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2087,7 +2226,7 @@ public func FfiConverterTypeAiDownloadProgress_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAiDownloadProgress_lower(_ value: AiDownloadProgress) -> RustBuffer {
+@Sendable public func FfiConverterTypeAiDownloadProgress_lower(_ value: AiDownloadProgress) -> RustBuffer {
     return FfiConverterTypeAiDownloadProgress.lower(value)
 }
 
@@ -2096,7 +2235,7 @@ public func FfiConverterTypeAiDownloadProgress_lower(_ value: AiDownloadProgress
  * The finished result for one call.
  * A stored insight in list form, without the transcript text.
  */
-public struct AiInsightSummary {
+public struct AiInsightSummary: Equatable, Hashable {
     public var callId: String
     public var createdAt: Int64
     public var durationSecs: UInt32
@@ -2110,35 +2249,15 @@ public struct AiInsightSummary {
         self.durationSecs = durationSecs
         self.status = status
     }
+
+    
+
+    
 }
 
-
-
-extension AiInsightSummary: Equatable, Hashable {
-    public static func ==(lhs: AiInsightSummary, rhs: AiInsightSummary) -> Bool {
-        if lhs.callId != rhs.callId {
-            return false
-        }
-        if lhs.createdAt != rhs.createdAt {
-            return false
-        }
-        if lhs.durationSecs != rhs.durationSecs {
-            return false
-        }
-        if lhs.status != rhs.status {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(callId)
-        hasher.combine(createdAt)
-        hasher.combine(durationSecs)
-        hasher.combine(status)
-    }
-}
-
+#if compiler(>=6)
+extension AiInsightSummary: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2173,7 +2292,7 @@ public func FfiConverterTypeAiInsightSummary_lift(_ buf: RustBuffer) throws -> A
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAiInsightSummary_lower(_ value: AiInsightSummary) -> RustBuffer {
+@Sendable public func FfiConverterTypeAiInsightSummary_lower(_ value: AiInsightSummary) -> RustBuffer {
     return FfiConverterTypeAiInsightSummary.lower(value)
 }
 
@@ -2181,7 +2300,7 @@ public func FfiConverterTypeAiInsightSummary_lower(_ value: AiInsightSummary) ->
 /**
  * One model the user can install.
  */
-public struct AiModel {
+public struct AiModel: Equatable, Hashable {
     public var id: String
     /**
      * Plain-language name for the picker. Never show a bare model id.
@@ -2225,47 +2344,15 @@ public struct AiModel {
         self.unavailableReason = unavailableReason
         self.installed = installed
     }
+
+    
+
+    
 }
 
-
-
-extension AiModel: Equatable, Hashable {
-    public static func ==(lhs: AiModel, rhs: AiModel) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.displayName != rhs.displayName {
-            return false
-        }
-        if lhs.kind != rhs.kind {
-            return false
-        }
-        if lhs.sizeBytes != rhs.sizeBytes {
-            return false
-        }
-        if lhs.available != rhs.available {
-            return false
-        }
-        if lhs.unavailableReason != rhs.unavailableReason {
-            return false
-        }
-        if lhs.installed != rhs.installed {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(displayName)
-        hasher.combine(kind)
-        hasher.combine(sizeBytes)
-        hasher.combine(available)
-        hasher.combine(unavailableReason)
-        hasher.combine(installed)
-    }
-}
-
+#if compiler(>=6)
+extension AiModel: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2306,7 +2393,7 @@ public func FfiConverterTypeAiModel_lift(_ buf: RustBuffer) throws -> AiModel {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAiModel_lower(_ value: AiModel) -> RustBuffer {
+@Sendable public func FfiConverterTypeAiModel_lower(_ value: AiModel) -> RustBuffer {
     return FfiConverterTypeAiModel.lower(value)
 }
 
@@ -2314,7 +2401,7 @@ public func FfiConverterTypeAiModel_lower(_ value: AiModel) -> RustBuffer {
 /**
  * One utterance in a transcript.
  */
-public struct AiTranscriptSegment {
+public struct AiTranscriptSegment: Equatable, Hashable {
     /**
      * "local" (this handset) or "remote" (the far end).
      */
@@ -2334,35 +2421,15 @@ public struct AiTranscriptSegment {
         self.endMs = endMs
         self.text = text
     }
+
+    
+
+    
 }
 
-
-
-extension AiTranscriptSegment: Equatable, Hashable {
-    public static func ==(lhs: AiTranscriptSegment, rhs: AiTranscriptSegment) -> Bool {
-        if lhs.speaker != rhs.speaker {
-            return false
-        }
-        if lhs.startMs != rhs.startMs {
-            return false
-        }
-        if lhs.endMs != rhs.endMs {
-            return false
-        }
-        if lhs.text != rhs.text {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(speaker)
-        hasher.combine(startMs)
-        hasher.combine(endMs)
-        hasher.combine(text)
-    }
-}
-
+#if compiler(>=6)
+extension AiTranscriptSegment: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2397,7 +2464,7 @@ public func FfiConverterTypeAiTranscriptSegment_lift(_ buf: RustBuffer) throws -
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAiTranscriptSegment_lower(_ value: AiTranscriptSegment) -> RustBuffer {
+@Sendable public func FfiConverterTypeAiTranscriptSegment_lower(_ value: AiTranscriptSegment) -> RustBuffer {
     return FfiConverterTypeAiTranscriptSegment.lower(value)
 }
 
@@ -2405,7 +2472,7 @@ public func FfiConverterTypeAiTranscriptSegment_lower(_ value: AiTranscriptSegme
 /**
  * Information about an active call.
  */
-public struct CallInfo {
+public struct CallInfo: Equatable, Hashable {
     public var callId: String
     public var remoteUri: String
     public var remoteName: String?
@@ -2483,71 +2550,15 @@ public struct CallInfo {
         self.codec = codec
         self.encrypted = encrypted
     }
+
+    
+
+    
 }
 
-
-
-extension CallInfo: Equatable, Hashable {
-    public static func ==(lhs: CallInfo, rhs: CallInfo) -> Bool {
-        if lhs.callId != rhs.callId {
-            return false
-        }
-        if lhs.remoteUri != rhs.remoteUri {
-            return false
-        }
-        if lhs.remoteName != rhs.remoteName {
-            return false
-        }
-        if lhs.state != rhs.state {
-            return false
-        }
-        if lhs.direction != rhs.direction {
-            return false
-        }
-        if lhs.muted != rhs.muted {
-            return false
-        }
-        if lhs.onHold != rhs.onHold {
-            return false
-        }
-        if lhs.durationSecs != rhs.durationSecs {
-            return false
-        }
-        if lhs.endReason != rhs.endReason {
-            return false
-        }
-        if lhs.inConference != rhs.inConference {
-            return false
-        }
-        if lhs.recording != rhs.recording {
-            return false
-        }
-        if lhs.codec != rhs.codec {
-            return false
-        }
-        if lhs.encrypted != rhs.encrypted {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(callId)
-        hasher.combine(remoteUri)
-        hasher.combine(remoteName)
-        hasher.combine(state)
-        hasher.combine(direction)
-        hasher.combine(muted)
-        hasher.combine(onHold)
-        hasher.combine(durationSecs)
-        hasher.combine(endReason)
-        hasher.combine(inConference)
-        hasher.combine(recording)
-        hasher.combine(codec)
-        hasher.combine(encrypted)
-    }
-}
-
+#if compiler(>=6)
+extension CallInfo: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2600,7 +2611,7 @@ public func FfiConverterTypeCallInfo_lift(_ buf: RustBuffer) throws -> CallInfo 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCallInfo_lower(_ value: CallInfo) -> RustBuffer {
+@Sendable public func FfiConverterTypeCallInfo_lower(_ value: CallInfo) -> RustBuffer {
     return FfiConverterTypeCallInfo.lower(value)
 }
 
@@ -2608,7 +2619,7 @@ public func FfiConverterTypeCallInfo_lower(_ value: CallInfo) -> RustBuffer {
 /**
  * Incoming call offer from the gateway.
  */
-public struct CallOffer {
+public struct CallOffer: Equatable, Hashable {
     public var callToken: String
     public var callerUri: String
     public var callerName: String?
@@ -2658,51 +2669,15 @@ public struct CallOffer {
         self.holdReturnName = holdReturnName
         self.originate = originate
     }
+
+    
+
+    
 }
 
-
-
-extension CallOffer: Equatable, Hashable {
-    public static func ==(lhs: CallOffer, rhs: CallOffer) -> Bool {
-        if lhs.callToken != rhs.callToken {
-            return false
-        }
-        if lhs.callerUri != rhs.callerUri {
-            return false
-        }
-        if lhs.callerName != rhs.callerName {
-            return false
-        }
-        if lhs.sdpOffer != rhs.sdpOffer {
-            return false
-        }
-        if lhs.moveId != rhs.moveId {
-            return false
-        }
-        if lhs.holdReturnId != rhs.holdReturnId {
-            return false
-        }
-        if lhs.holdReturnName != rhs.holdReturnName {
-            return false
-        }
-        if lhs.originate != rhs.originate {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(callToken)
-        hasher.combine(callerUri)
-        hasher.combine(callerName)
-        hasher.combine(sdpOffer)
-        hasher.combine(moveId)
-        hasher.combine(holdReturnId)
-        hasher.combine(holdReturnName)
-        hasher.combine(originate)
-    }
-}
-
+#if compiler(>=6)
+extension CallOffer: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2745,7 +2720,7 @@ public func FfiConverterTypeCallOffer_lift(_ buf: RustBuffer) throws -> CallOffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCallOffer_lower(_ value: CallOffer) -> RustBuffer {
+@Sendable public func FfiConverterTypeCallOffer_lower(_ value: CallOffer) -> RustBuffer {
     return FfiConverterTypeCallOffer.lower(value)
 }
 
@@ -2753,7 +2728,7 @@ public func FfiConverterTypeCallOffer_lower(_ value: CallOffer) -> RustBuffer {
 /**
  * Device registration request.
  */
-public struct DeviceRegistration {
+public struct DeviceRegistration: Equatable, Hashable {
     public var platform: String
     public var pushToken: String
     public var bundleId: String?
@@ -2791,43 +2766,15 @@ public struct DeviceRegistration {
         self.originate = originate
         self.sip = sip
     }
+
+    
+
+    
 }
 
-
-
-extension DeviceRegistration: Equatable, Hashable {
-    public static func ==(lhs: DeviceRegistration, rhs: DeviceRegistration) -> Bool {
-        if lhs.platform != rhs.platform {
-            return false
-        }
-        if lhs.pushToken != rhs.pushToken {
-            return false
-        }
-        if lhs.bundleId != rhs.bundleId {
-            return false
-        }
-        if lhs.alertToken != rhs.alertToken {
-            return false
-        }
-        if lhs.originate != rhs.originate {
-            return false
-        }
-        if lhs.sip != rhs.sip {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(platform)
-        hasher.combine(pushToken)
-        hasher.combine(bundleId)
-        hasher.combine(alertToken)
-        hasher.combine(originate)
-        hasher.combine(sip)
-    }
-}
-
+#if compiler(>=6)
+extension DeviceRegistration: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2866,7 +2813,7 @@ public func FfiConverterTypeDeviceRegistration_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeDeviceRegistration_lower(_ value: DeviceRegistration) -> RustBuffer {
+@Sendable public func FfiConverterTypeDeviceRegistration_lower(_ value: DeviceRegistration) -> RustBuffer {
     return FfiConverterTypeDeviceRegistration.lower(value)
 }
 
@@ -2874,7 +2821,7 @@ public func FfiConverterTypeDeviceRegistration_lower(_ value: DeviceRegistration
 /**
  * Response from device registration.
  */
-public struct DeviceRegistrationResponse {
+public struct DeviceRegistrationResponse: Equatable, Hashable {
     public var deviceId: String
     public var authToken: String
 
@@ -2884,27 +2831,15 @@ public struct DeviceRegistrationResponse {
         self.deviceId = deviceId
         self.authToken = authToken
     }
+
+    
+
+    
 }
 
-
-
-extension DeviceRegistrationResponse: Equatable, Hashable {
-    public static func ==(lhs: DeviceRegistrationResponse, rhs: DeviceRegistrationResponse) -> Bool {
-        if lhs.deviceId != rhs.deviceId {
-            return false
-        }
-        if lhs.authToken != rhs.authToken {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(deviceId)
-        hasher.combine(authToken)
-    }
-}
-
+#if compiler(>=6)
+extension DeviceRegistrationResponse: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2935,7 +2870,7 @@ public func FfiConverterTypeDeviceRegistrationResponse_lift(_ buf: RustBuffer) t
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeDeviceRegistrationResponse_lower(_ value: DeviceRegistrationResponse) -> RustBuffer {
+@Sendable public func FfiConverterTypeDeviceRegistrationResponse_lower(_ value: DeviceRegistrationResponse) -> RustBuffer {
     return FfiConverterTypeDeviceRegistrationResponse.lower(value)
 }
 
@@ -2943,7 +2878,7 @@ public func FfiConverterTypeDeviceRegistrationResponse_lower(_ value: DeviceRegi
 /**
  * Configuration for connecting to the push gateway.
  */
-public struct GatewayConfig {
+public struct GatewayConfig: Equatable, Hashable {
     public var baseUrl: String
     /**
      * The PBX-issued gateway token (`gateway_token` from the PBX device
@@ -2965,27 +2900,15 @@ public struct GatewayConfig {
         self.baseUrl = baseUrl
         self.apiKey = apiKey
     }
+
+    
+
+    
 }
 
-
-
-extension GatewayConfig: Equatable, Hashable {
-    public static func ==(lhs: GatewayConfig, rhs: GatewayConfig) -> Bool {
-        if lhs.baseUrl != rhs.baseUrl {
-            return false
-        }
-        if lhs.apiKey != rhs.apiKey {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(baseUrl)
-        hasher.combine(apiKey)
-    }
-}
-
+#if compiler(>=6)
+extension GatewayConfig: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3016,7 +2939,7 @@ public func FfiConverterTypeGatewayConfig_lift(_ buf: RustBuffer) throws -> Gate
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeGatewayConfig_lower(_ value: GatewayConfig) -> RustBuffer {
+@Sendable public func FfiConverterTypeGatewayConfig_lower(_ value: GatewayConfig) -> RustBuffer {
     return FfiConverterTypeGatewayConfig.lower(value)
 }
 
@@ -3024,7 +2947,7 @@ public func FfiConverterTypeGatewayConfig_lower(_ value: GatewayConfig) -> RustB
 /**
  * RTP media statistics.
  */
-public struct MediaStats {
+public struct MediaStats: Equatable, Hashable {
     public var packetsSent: UInt64
     public var packetsReceived: UInt64
     public var bytesSent: UInt64
@@ -3044,47 +2967,15 @@ public struct MediaStats {
         self.packetLoss = packetLoss
         self.rttMs = rttMs
     }
+
+    
+
+    
 }
 
-
-
-extension MediaStats: Equatable, Hashable {
-    public static func ==(lhs: MediaStats, rhs: MediaStats) -> Bool {
-        if lhs.packetsSent != rhs.packetsSent {
-            return false
-        }
-        if lhs.packetsReceived != rhs.packetsReceived {
-            return false
-        }
-        if lhs.bytesSent != rhs.bytesSent {
-            return false
-        }
-        if lhs.bytesReceived != rhs.bytesReceived {
-            return false
-        }
-        if lhs.jitterMs != rhs.jitterMs {
-            return false
-        }
-        if lhs.packetLoss != rhs.packetLoss {
-            return false
-        }
-        if lhs.rttMs != rhs.rttMs {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(packetsSent)
-        hasher.combine(packetsReceived)
-        hasher.combine(bytesSent)
-        hasher.combine(bytesReceived)
-        hasher.combine(jitterMs)
-        hasher.combine(packetLoss)
-        hasher.combine(rttMs)
-    }
-}
-
+#if compiler(>=6)
+extension MediaStats: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3125,7 +3016,7 @@ public func FfiConverterTypeMediaStats_lift(_ buf: RustBuffer) throws -> MediaSt
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMediaStats_lower(_ value: MediaStats) -> RustBuffer {
+@Sendable public func FfiConverterTypeMediaStats_lower(_ value: MediaStats) -> RustBuffer {
     return FfiConverterTypeMediaStats.lower(value)
 }
 
@@ -3133,7 +3024,7 @@ public func FfiConverterTypeMediaStats_lower(_ value: MediaStats) -> RustBuffer 
 /**
  * The request in a push or call offer: what the gateway will confirm.
  */
-public struct OriginateMarker {
+public struct OriginateMarker: Equatable, Hashable {
     /**
      * A UUID; place at most one call per id.
      */
@@ -3155,27 +3046,15 @@ public struct OriginateMarker {
         self.id = id
         self.to = to
     }
+
+    
+
+    
 }
 
-
-
-extension OriginateMarker: Equatable, Hashable {
-    public static func ==(lhs: OriginateMarker, rhs: OriginateMarker) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.to != rhs.to {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(to)
-    }
-}
-
+#if compiler(>=6)
+extension OriginateMarker: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3206,7 +3085,7 @@ public func FfiConverterTypeOriginateMarker_lift(_ buf: RustBuffer) throws -> Or
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeOriginateMarker_lower(_ value: OriginateMarker) -> RustBuffer {
+@Sendable public func FfiConverterTypeOriginateMarker_lower(_ value: OriginateMarker) -> RustBuffer {
     return FfiConverterTypeOriginateMarker.lower(value)
 }
 
@@ -3214,7 +3093,7 @@ public func FfiConverterTypeOriginateMarker_lower(_ value: OriginateMarker) -> R
 /**
  * The gateway's confirmation that the PBX asked for this call (`originate_refer`).
  */
-public struct OriginateRefer {
+public struct OriginateRefer: Equatable, Hashable {
     public var id: String
     public var to: String
 
@@ -3224,27 +3103,15 @@ public struct OriginateRefer {
         self.id = id
         self.to = to
     }
+
+    
+
+    
 }
 
-
-
-extension OriginateRefer: Equatable, Hashable {
-    public static func ==(lhs: OriginateRefer, rhs: OriginateRefer) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.to != rhs.to {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(to)
-    }
-}
-
+#if compiler(>=6)
+extension OriginateRefer: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3275,7 +3142,7 @@ public func FfiConverterTypeOriginateRefer_lift(_ buf: RustBuffer) throws -> Ori
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeOriginateRefer_lower(_ value: OriginateRefer) -> RustBuffer {
+@Sendable public func FfiConverterTypeOriginateRefer_lower(_ value: OriginateRefer) -> RustBuffer {
     return FfiConverterTypeOriginateRefer.lower(value)
 }
 
@@ -3283,7 +3150,7 @@ public func FfiConverterTypeOriginateRefer_lower(_ value: OriginateRefer) -> Rus
 /**
  * What a setup link would add, for the confirmation screen. Nothing secret.
  */
-public struct ProvisionPreview {
+public struct ProvisionPreview: Equatable, Hashable {
     public var tenantName: String
     public var `extension`: String
     public var displayName: String
@@ -3307,43 +3174,15 @@ public struct ProvisionPreview {
         self.expiresAt = expiresAt
         self.serverHost = serverHost
     }
+
+    
+
+    
 }
 
-
-
-extension ProvisionPreview: Equatable, Hashable {
-    public static func ==(lhs: ProvisionPreview, rhs: ProvisionPreview) -> Bool {
-        if lhs.tenantName != rhs.tenantName {
-            return false
-        }
-        if lhs.`extension` != rhs.`extension` {
-            return false
-        }
-        if lhs.displayName != rhs.displayName {
-            return false
-        }
-        if lhs.domain != rhs.domain {
-            return false
-        }
-        if lhs.expiresAt != rhs.expiresAt {
-            return false
-        }
-        if lhs.serverHost != rhs.serverHost {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(tenantName)
-        hasher.combine(`extension`)
-        hasher.combine(displayName)
-        hasher.combine(domain)
-        hasher.combine(expiresAt)
-        hasher.combine(serverHost)
-    }
-}
-
+#if compiler(>=6)
+extension ProvisionPreview: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3382,7 +3221,7 @@ public func FfiConverterTypeProvisionPreview_lift(_ buf: RustBuffer) throws -> P
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeProvisionPreview_lower(_ value: ProvisionPreview) -> RustBuffer {
+@Sendable public func FfiConverterTypeProvisionPreview_lower(_ value: ProvisionPreview) -> RustBuffer {
     return FfiConverterTypeProvisionPreview.lower(value)
 }
 
@@ -3391,7 +3230,7 @@ public func FfiConverterTypeProvisionPreview_lower(_ value: ProvisionPreview) ->
  * The credentials a redeemed setup link returned. Store `password` in the
  * Keychain / Keystore; never log it.
  */
-public struct ProvisionedAccount {
+public struct ProvisionedAccount: Equatable, Hashable {
     public var username: String
     public var authUsername: String?
     public var password: String
@@ -3469,67 +3308,15 @@ public struct ProvisionedAccount {
         self.displayName = displayName
         self.serverHost = serverHost
     }
+
+    
+
+    
 }
 
-
-
-extension ProvisionedAccount: Equatable, Hashable {
-    public static func ==(lhs: ProvisionedAccount, rhs: ProvisionedAccount) -> Bool {
-        if lhs.username != rhs.username {
-            return false
-        }
-        if lhs.authUsername != rhs.authUsername {
-            return false
-        }
-        if lhs.password != rhs.password {
-            return false
-        }
-        if lhs.domain != rhs.domain {
-            return false
-        }
-        if lhs.transport != rhs.transport {
-            return false
-        }
-        if lhs.port != rhs.port {
-            return false
-        }
-        if lhs.outboundProxy != rhs.outboundProxy {
-            return false
-        }
-        if lhs.voicemail != rhs.voicemail {
-            return false
-        }
-        if lhs.srtp != rhs.srtp {
-            return false
-        }
-        if lhs.tenantName != rhs.tenantName {
-            return false
-        }
-        if lhs.displayName != rhs.displayName {
-            return false
-        }
-        if lhs.serverHost != rhs.serverHost {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(username)
-        hasher.combine(authUsername)
-        hasher.combine(password)
-        hasher.combine(domain)
-        hasher.combine(transport)
-        hasher.combine(port)
-        hasher.combine(outboundProxy)
-        hasher.combine(voicemail)
-        hasher.combine(srtp)
-        hasher.combine(tenantName)
-        hasher.combine(displayName)
-        hasher.combine(serverHost)
-    }
-}
-
+#if compiler(>=6)
+extension ProvisionedAccount: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3580,7 +3367,7 @@ public func FfiConverterTypeProvisionedAccount_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeProvisionedAccount_lower(_ value: ProvisionedAccount) -> RustBuffer {
+@Sendable public func FfiConverterTypeProvisionedAccount_lower(_ value: ProvisionedAccount) -> RustBuffer {
     return FfiConverterTypeProvisionedAccount.lower(value)
 }
 
@@ -3588,7 +3375,7 @@ public func FfiConverterTypeProvisionedAccount_lower(_ value: ProvisionedAccount
 /**
  * Push notification payload (parsed from APNs/FCM data).
  */
-public struct PushCallPayload {
+public struct PushCallPayload: Equatable, Hashable {
     public var callToken: String
     public var callerUri: String
     public var callerName: String?
@@ -3602,35 +3389,15 @@ public struct PushCallPayload {
         self.callerName = callerName
         self.gatewayUrl = gatewayUrl
     }
+
+    
+
+    
 }
 
-
-
-extension PushCallPayload: Equatable, Hashable {
-    public static func ==(lhs: PushCallPayload, rhs: PushCallPayload) -> Bool {
-        if lhs.callToken != rhs.callToken {
-            return false
-        }
-        if lhs.callerUri != rhs.callerUri {
-            return false
-        }
-        if lhs.callerName != rhs.callerName {
-            return false
-        }
-        if lhs.gatewayUrl != rhs.gatewayUrl {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(callToken)
-        hasher.combine(callerUri)
-        hasher.combine(callerName)
-        hasher.combine(gatewayUrl)
-    }
-}
-
+#if compiler(>=6)
+extension PushCallPayload: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3665,7 +3432,7 @@ public func FfiConverterTypePushCallPayload_lift(_ buf: RustBuffer) throws -> Pu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePushCallPayload_lower(_ value: PushCallPayload) -> RustBuffer {
+@Sendable public func FfiConverterTypePushCallPayload_lower(_ value: PushCallPayload) -> RustBuffer {
     return FfiConverterTypePushCallPayload.lower(value)
 }
 
@@ -3673,7 +3440,7 @@ public func FfiConverterTypePushCallPayload_lower(_ value: PushCallPayload) -> R
 /**
  * SIP account credentials for device registration.
  */
-public struct SipCredentials {
+public struct SipCredentials: Equatable, Hashable {
     public var username: String
     public var password: String
     public var domain: String
@@ -3695,51 +3462,15 @@ public struct SipCredentials {
         self.authUsername = authUsername
         self.displayName = displayName
     }
+
+    
+
+    
 }
 
-
-
-extension SipCredentials: Equatable, Hashable {
-    public static func ==(lhs: SipCredentials, rhs: SipCredentials) -> Bool {
-        if lhs.username != rhs.username {
-            return false
-        }
-        if lhs.password != rhs.password {
-            return false
-        }
-        if lhs.domain != rhs.domain {
-            return false
-        }
-        if lhs.registrar != rhs.registrar {
-            return false
-        }
-        if lhs.transport != rhs.transport {
-            return false
-        }
-        if lhs.port != rhs.port {
-            return false
-        }
-        if lhs.authUsername != rhs.authUsername {
-            return false
-        }
-        if lhs.displayName != rhs.displayName {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(username)
-        hasher.combine(password)
-        hasher.combine(domain)
-        hasher.combine(registrar)
-        hasher.combine(transport)
-        hasher.combine(port)
-        hasher.combine(authUsername)
-        hasher.combine(displayName)
-    }
-}
-
+#if compiler(>=6)
+extension SipCredentials: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3782,24 +3513,31 @@ public func FfiConverterTypeSipCredentials_lift(_ buf: RustBuffer) throws -> Sip
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSipCredentials_lower(_ value: SipCredentials) -> RustBuffer {
+@Sendable public func FfiConverterTypeSipCredentials_lower(_ value: SipCredentials) -> RustBuffer {
     return FfiConverterTypeSipCredentials.lower(value)
 }
 
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
 /**
  * Audio codec selection.
  */
 
-public enum AudioCodec {
+public enum AudioCodec: Equatable, Hashable {
     
     case pcmu
     case pcma
     case opus
     case g729
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension AudioCodec: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3857,28 +3595,30 @@ public func FfiConverterTypeAudioCodec_lift(_ buf: RustBuffer) throws -> AudioCo
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAudioCodec_lower(_ value: AudioCodec) -> RustBuffer {
+@Sendable public func FfiConverterTypeAudioCodec_lower(_ value: AudioCodec) -> RustBuffer {
     return FfiConverterTypeAudioCodec.lower(value)
 }
 
 
 
-extension AudioCodec: Equatable, Hashable {}
-
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Call direction.
  */
 
-public enum CallDirection {
+public enum CallDirection: Equatable, Hashable {
     
     case inbound
     case outbound
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension CallDirection: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3924,23 +3664,17 @@ public func FfiConverterTypeCallDirection_lift(_ buf: RustBuffer) throws -> Call
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCallDirection_lower(_ value: CallDirection) -> RustBuffer {
+@Sendable public func FfiConverterTypeCallDirection_lower(_ value: CallDirection) -> RustBuffer {
     return FfiConverterTypeCallDirection.lower(value)
 }
 
 
 
-extension CallDirection: Equatable, Hashable {}
-
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Current call state.
  */
 
-public enum CallState {
+public enum CallState: Equatable, Hashable {
     
     case idle
     case incoming
@@ -3949,8 +3683,16 @@ public enum CallState {
     case connected
     case onHold
     case ended
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension CallState: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4026,23 +3768,17 @@ public func FfiConverterTypeCallState_lift(_ buf: RustBuffer) throws -> CallStat
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCallState_lower(_ value: CallState) -> RustBuffer {
+@Sendable public func FfiConverterTypeCallState_lower(_ value: CallState) -> RustBuffer {
     return FfiConverterTypeCallState.lower(value)
 }
 
 
 
-extension CallState: Equatable, Hashable {}
-
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Why a call ended. Set only on the `Ended` event.
  */
 
-public enum EndReason {
+public enum EndReason: Equatable, Hashable {
     
     /**
      * This handset hung up.
@@ -4082,8 +3818,16 @@ public enum EndReason {
      * The PBX released this handset into a Hold for me wait; the far party is still on the line.
      */
     case heldForYou
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension EndReason: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4171,21 +3915,17 @@ public func FfiConverterTypeEndReason_lift(_ buf: RustBuffer) throws -> EndReaso
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEndReason_lower(_ value: EndReason) -> RustBuffer {
+@Sendable public func FfiConverterTypeEndReason_lower(_ value: EndReason) -> RustBuffer {
     return FfiConverterTypeEndReason.lower(value)
 }
-
-
-
-extension EndReason: Equatable, Hashable {}
-
 
 
 
 /**
  * Errors that can occur in the mobile engine.
  */
-public enum MobileError {
+public 
+enum MobileError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
     
@@ -4233,8 +3973,21 @@ public enum MobileError {
      */
     case TransferUnsupported(message: String)
     
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
 }
 
+#if compiler(>=6)
+extension MobileError: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4333,12 +4086,18 @@ public struct FfiConverterTypeMobileError: FfiConverterRustBuffer {
 }
 
 
-extension MobileError: Equatable, Hashable {}
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileError_lift(_ buf: RustBuffer) throws -> MobileError {
+    return try FfiConverterTypeMobileError.lift(buf)
+}
 
-extension MobileError: Foundation.LocalizedError {
-    public var errorDescription: String? {
-        String(reflecting: self)
-    }
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMobileError_lower(_ value: MobileError) -> RustBuffer {
+    return FfiConverterTypeMobileError.lower(value)
 }
 
 
@@ -4346,7 +4105,8 @@ extension MobileError: Foundation.LocalizedError {
  * Why a setup link could not be used. The message is written for the user
  * and never contains the link or its token.
  */
-public enum ProvisionError {
+public 
+enum ProvisionError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
     
@@ -4377,8 +4137,21 @@ public enum ProvisionError {
      */
     case Server(message: String)
     
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
 }
 
+#if compiler(>=6)
+extension ProvisionError: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4441,12 +4214,18 @@ public struct FfiConverterTypeProvisionError: FfiConverterRustBuffer {
 }
 
 
-extension ProvisionError: Equatable, Hashable {}
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProvisionError_lift(_ buf: RustBuffer) throws -> ProvisionError {
+    return try FfiConverterTypeProvisionError.lift(buf)
+}
 
-extension ProvisionError: Foundation.LocalizedError {
-    public var errorDescription: String? {
-        String(reflecting: self)
-    }
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeProvisionError_lower(_ value: ProvisionError) -> RustBuffer {
+    return FfiConverterTypeProvisionError.lower(value)
 }
 
 
@@ -4461,7 +4240,7 @@ extension ProvisionError: Foundation.LocalizedError {
  * blocking ones, but should not block for long themselves. See the
  * "Event contract" section of the README for the guaranteed sequence.
  */
-public protocol MobileEventHandler : AnyObject {
+public protocol MobileEventHandler: AnyObject, Sendable {
     
     /**
      * Called when registration state changes. `status` is one of:
@@ -4519,20 +4298,29 @@ public protocol MobileEventHandler : AnyObject {
     
 }
 
-// Magic number for the Rust proxy to call using the same mechanism as every other method,
-// to free the callback once it's dropped by Rust.
-private let IDX_CALLBACK_FREE: Int32 = 0
-// Callback return codes
-private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
-private let UNIFFI_CALLBACK_ERROR: Int32 = 1
-private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 // Put the implementation in a struct so we don't pollute the top-level namespace
 fileprivate struct UniffiCallbackInterfaceMobileEventHandler {
 
     // Create the VTable using a series of closures.
     // Swift automatically converts these into C callback functions.
-    static var vtable: UniffiVTableCallbackInterfaceMobileEventHandler = UniffiVTableCallbackInterfaceMobileEventHandler(
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceMobileEventHandler = UniffiVTableCallbackInterfaceMobileEventHandler(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceMobileEventHandler.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface MobileEventHandler: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceMobileEventHandler.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface MobileEventHandler: handle missing in uniffiClone")
+            }
+        },
         onRegistrationChanged: { (
             uniffiHandle: UInt64,
             deviceId: RustBuffer,
@@ -4541,7 +4329,11 @@ fileprivate struct UniffiCallbackInterfaceMobileEventHandler {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let deviceId = deviceId
+            nonisolated(unsafe) let status = status
+            nonisolated(unsafe) let error = error
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceMobileEventHandler.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -4567,13 +4359,15 @@ fileprivate struct UniffiCallbackInterfaceMobileEventHandler {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let offer = offer
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceMobileEventHandler.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return uniffiObj.onIncomingCall(
-                     offer: try FfiConverterTypeCallOffer.lift(offer)
+                     offer: try FfiConverterTypeCallOffer_lift(offer)
                 )
             }
 
@@ -4591,13 +4385,15 @@ fileprivate struct UniffiCallbackInterfaceMobileEventHandler {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let info = info
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceMobileEventHandler.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return uniffiObj.onCallStateChanged(
-                     info: try FfiConverterTypeCallInfo.lift(info)
+                     info: try FfiConverterTypeCallInfo_lift(info)
                 )
             }
 
@@ -4616,14 +4412,17 @@ fileprivate struct UniffiCallbackInterfaceMobileEventHandler {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let callId = callId
+            nonisolated(unsafe) let stats = stats
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceMobileEventHandler.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return uniffiObj.onMediaStats(
                      callId: try FfiConverterString.lift(callId),
-                     stats: try FfiConverterTypeMediaStats.lift(stats)
+                     stats: try FfiConverterTypeMediaStats_lift(stats)
                 )
             }
 
@@ -4642,7 +4441,10 @@ fileprivate struct UniffiCallbackInterfaceMobileEventHandler {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let context = context
+            nonisolated(unsafe) let message = message
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceMobileEventHandler.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -4666,7 +4468,8 @@ fileprivate struct UniffiCallbackInterfaceMobileEventHandler {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceMobileEventHandler.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -4682,18 +4485,24 @@ fileprivate struct UniffiCallbackInterfaceMobileEventHandler {
                 makeCall: makeCall,
                 writeReturn: writeReturn
             )
-        },
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            let result = try? FfiConverterCallbackInterfaceMobileEventHandler.handleMap.remove(handle: uniffiHandle)
-            if result == nil {
-                print("Uniffi callback interface MobileEventHandler: handle missing in uniffiFree")
-            }
         }
     )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceMobileEventHandler> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceMobileEventHandler>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
 }
 
 private func uniffiCallbackInitMobileEventHandler() {
-    uniffi_aria_mobile_core_fn_init_callback_vtable_mobileeventhandler(&UniffiCallbackInterfaceMobileEventHandler.vtable)
+    uniffi_aria_mobile_core_fn_init_callback_vtable_mobileeventhandler(UniffiCallbackInterfaceMobileEventHandler.vtablePtr)
 }
 
 // FfiConverter protocol for callback interfaces
@@ -4701,7 +4510,7 @@ private func uniffiCallbackInitMobileEventHandler() {
 @_documentation(visibility: private)
 #endif
 fileprivate struct FfiConverterCallbackInterfaceMobileEventHandler {
-    fileprivate static var handleMap = UniffiHandleMap<MobileEventHandler>()
+    fileprivate static let handleMap = UniffiHandleMap<MobileEventHandler>()
 }
 
 #if swift(>=5.8)
@@ -4742,13 +4551,28 @@ extension FfiConverterCallbackInterfaceMobileEventHandler : FfiConverter {
 }
 
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceMobileEventHandler_lift(_ handle: UInt64) throws -> MobileEventHandler {
+    return try FfiConverterCallbackInterfaceMobileEventHandler.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterCallbackInterfaceMobileEventHandler_lower(_ v: MobileEventHandler) -> UInt64 {
+    return FfiConverterCallbackInterfaceMobileEventHandler.lower(v)
+}
+
+
 
 
 /**
  * Callback interface for platform audio I/O (microphone + speaker).
  * Implemented by the Android (Oboe/AudioTrack) or iOS (AudioUnit) layer.
  */
-public protocol PlatformAudioBridge : AnyObject {
+public protocol PlatformAudioBridge: AnyObject, Sendable {
     
     /**
      * Called when decoded PCM audio is ready for playback (speaker).
@@ -4765,13 +4589,28 @@ public protocol PlatformAudioBridge : AnyObject {
 }
 
 
-
 // Put the implementation in a struct so we don't pollute the top-level namespace
 fileprivate struct UniffiCallbackInterfacePlatformAudioBridge {
 
     // Create the VTable using a series of closures.
     // Swift automatically converts these into C callback functions.
-    static var vtable: UniffiVTableCallbackInterfacePlatformAudioBridge = UniffiVTableCallbackInterfacePlatformAudioBridge(
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfacePlatformAudioBridge = UniffiVTableCallbackInterfacePlatformAudioBridge(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfacePlatformAudioBridge.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface PlatformAudioBridge: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfacePlatformAudioBridge.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface PlatformAudioBridge: handle missing in uniffiClone")
+            }
+        },
         onPlaybackAudio: { (
             uniffiHandle: UInt64,
             samples: RustBuffer,
@@ -4779,7 +4618,9 @@ fileprivate struct UniffiCallbackInterfacePlatformAudioBridge {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let samples = samples
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterCallbackInterfacePlatformAudioBridge.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -4805,7 +4646,8 @@ fileprivate struct UniffiCallbackInterfacePlatformAudioBridge {
             uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+
+            let makeCall: @Sendable () throws -> [Int16] = {
                 () throws -> [Int16] in
                 guard let uniffiObj = try? FfiConverterCallbackInterfacePlatformAudioBridge.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -4823,18 +4665,24 @@ fileprivate struct UniffiCallbackInterfacePlatformAudioBridge {
                 makeCall: makeCall,
                 writeReturn: writeReturn
             )
-        },
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            let result = try? FfiConverterCallbackInterfacePlatformAudioBridge.handleMap.remove(handle: uniffiHandle)
-            if result == nil {
-                print("Uniffi callback interface PlatformAudioBridge: handle missing in uniffiFree")
-            }
         }
     )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePlatformAudioBridge> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePlatformAudioBridge>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
 }
 
 private func uniffiCallbackInitPlatformAudioBridge() {
-    uniffi_aria_mobile_core_fn_init_callback_vtable_platformaudiobridge(&UniffiCallbackInterfacePlatformAudioBridge.vtable)
+    uniffi_aria_mobile_core_fn_init_callback_vtable_platformaudiobridge(UniffiCallbackInterfacePlatformAudioBridge.vtablePtr)
 }
 
 // FfiConverter protocol for callback interfaces
@@ -4842,7 +4690,7 @@ private func uniffiCallbackInitPlatformAudioBridge() {
 @_documentation(visibility: private)
 #endif
 fileprivate struct FfiConverterCallbackInterfacePlatformAudioBridge {
-    fileprivate static var handleMap = UniffiHandleMap<PlatformAudioBridge>()
+    fileprivate static let handleMap = UniffiHandleMap<PlatformAudioBridge>()
 }
 
 #if swift(>=5.8)
@@ -4880,6 +4728,21 @@ extension FfiConverterCallbackInterfacePlatformAudioBridge : FfiConverter {
     public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
         writeInt(&buf, lower(v))
     }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfacePlatformAudioBridge_lift(_ handle: UInt64) throws -> PlatformAudioBridge {
+    return try FfiConverterCallbackInterfacePlatformAudioBridge.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterCallbackInterfacePlatformAudioBridge_lower(_ v: PlatformAudioBridge) -> UInt64 {
+    return FfiConverterCallbackInterfacePlatformAudioBridge.lower(v)
 }
 
 #if swift(>=5.8)
@@ -5300,8 +5163,9 @@ fileprivate struct FfiConverterSequenceTypeAudioCodec: FfiConverterRustBuffer {
 /**
  * Initialize the Rust runtime. Must be called once at app startup.
  */
-public func initRuntime() {try! rustCall() {
-    uniffi_aria_mobile_core_fn_func_init_runtime($0
+public func initRuntime()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_func_init_runtime(uniffiCallStatus
     )
 }
 }
@@ -5312,19 +5176,21 @@ public func initRuntime() {try! rustCall() {
  * must NEVER place these through VoIP: hand them to the native dialer
  * (`tel:`).
  */
-public func isEmergencyNumber(dial: String) -> Bool {
+public func isEmergencyNumber(dial: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
     uniffi_aria_mobile_core_fn_func_is_emergency_number(
-        FfiConverterString.lower(dial),$0
+        FfiConverterString.lower(dial),uniffiCallStatus
     )
 })
 }
 /**
  * A fresh `outgoing-<uuid>` call_id for `make_call_with_id`.
  */
-public func newOutgoingCallId() -> String {
+public func newOutgoingCallId() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_aria_mobile_core_fn_func_new_outgoing_call_id($0
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_func_new_outgoing_call_id(uniffiCallStatus
     )
 })
 }
@@ -5336,10 +5202,11 @@ public func newOutgoingCallId() -> String {
  * off the UI thread. A legacy QR link (no `v=1`) throws `InvalidLink`:
  * parse those as before.
  */
-public func provisionPreview(link: String)throws  -> ProvisionPreview {
-    return try  FfiConverterTypeProvisionPreview.lift(try rustCallWithError(FfiConverterTypeProvisionError.lift) {
+public func provisionPreview(link: String)throws  -> ProvisionPreview  {
+    return try  FfiConverterTypeProvisionPreview_lift(try rustCallWithError(FfiConverterTypeProvisionError_lift) {
+        uniffiCallStatus in
     uniffi_aria_mobile_core_fn_func_provision_preview(
-        FfiConverterString.lower(link),$0
+        FfiConverterString.lower(link),uniffiCallStatus
     )
 })
 }
@@ -5351,18 +5218,20 @@ public func provisionPreview(link: String)throws  -> ProvisionPreview {
  * with `extension-login` using `username`, `password` and `domain`.
  * Blocks for up to about 20 s; call it off the UI thread.
  */
-public func provisionRedeem(link: String)throws  -> ProvisionedAccount {
-    return try  FfiConverterTypeProvisionedAccount.lift(try rustCallWithError(FfiConverterTypeProvisionError.lift) {
+public func provisionRedeem(link: String)throws  -> ProvisionedAccount  {
+    return try  FfiConverterTypeProvisionedAccount_lift(try rustCallWithError(FfiConverterTypeProvisionError_lift) {
+        uniffiCallStatus in
     uniffi_aria_mobile_core_fn_func_provision_redeem(
-        FfiConverterString.lower(link),$0
+        FfiConverterString.lower(link),uniffiCallStatus
     )
 })
 }
 /**
  * Shut down the Rust runtime. Call on app termination.
  */
-public func shutdownRuntime() {try! rustCall() {
-    uniffi_aria_mobile_core_fn_func_shutdown_runtime($0
+public func shutdownRuntime()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_func_shutdown_runtime(uniffiCallStatus
     )
 }
 }
@@ -5374,9 +5243,9 @@ private enum InitializationResult {
 }
 // Use a global variable to perform the versioning checks. Swift ensures that
 // the code inside is only computed once.
-private var initializationResult: InitializationResult = {
+private let initializationResult: InitializationResult = {
     // Get the bindings contract version from our ComponentInterface
-    let bindings_contract_version = 26
+    let bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     let scaffolding_contract_version = ffi_aria_mobile_core_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
@@ -5385,202 +5254,202 @@ private var initializationResult: InitializationResult = {
     if (uniffi_aria_mobile_core_checksum_func_init_runtime() != 32843) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_func_is_emergency_number() != 33955) {
+    if (uniffi_aria_mobile_core_checksum_func_is_emergency_number() != 62300) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_func_new_outgoing_call_id() != 37587) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_func_provision_preview() != 43833) {
+    if (uniffi_aria_mobile_core_checksum_func_provision_preview() != 37414) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_func_provision_redeem() != 51727) {
+    if (uniffi_aria_mobile_core_checksum_func_provision_redeem() != 55837) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_func_shutdown_runtime() != 2017) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_incoming_call() != 41420) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_incoming_call() != 47765) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_available() != 61142) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_available() != 24487) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_cancel_download() != 31065) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_cancel_download() != 39321) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_clear_insights() != 22485) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_clear_insights() != 37898) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_insight() != 11113) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_insight() != 14108) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_model() != 63945) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_model() != 33882) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_discard_capture() != 53187) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_discard_capture() != 23738) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_download_progress() != 32712) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_download_progress() != 31193) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_init() != 26795) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_init() != 44494) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insight() != 35675) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insight() != 23523) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insights() != 27091) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insights() != 59090) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_models() != 23891) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_models() != 7150) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_capture() != 46631) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_capture() != 23642) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_download() != 2761) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_download() != 31554) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_stop_capture() != 47303) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_stop_capture() != 5569) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_transcribe() != 4868) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_transcribe() != 18707) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_is_encrypted() != 12431) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_is_encrypted() != 33374) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_check_remote_hangup() != 44253) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_check_remote_hangup() != 57264) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_merge() != 25690) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_merge() != 57438) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_split() != 4102) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_split() != 37501) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_current_gateway() != 15205) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_current_gateway() != 36709) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_fetch_originate_refer() != 10681) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_fetch_originate_refer() != 62847) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_active_call() != 15775) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_active_call() != 51785) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_calls() != 38930) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_calls() != 40510) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_media_stats() != 33992) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_media_stats() != 39279) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_rx_audio_level() != 38138) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_rx_audio_level() != 38222) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_tx_audio_level() != 52151) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_tx_audio_level() != 35757) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_handle_push_notification() != 22000) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_handle_push_notification() != 46857) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_hangup() != 12235) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_hangup() != 59865) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_is_recording() != 22113) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_is_recording() != 8558) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call() != 192) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call() != 30316) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call_with_id() != 48628) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call_with_id() != 34753) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change() != 62643) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change() != 35585) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_register_device() != 16233) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_register_device() != 13308) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_reject_incoming_call() != 21073) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_reject_incoming_call() != 26865) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_send_dtmf() != 53101) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_send_dtmf() != 41518) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_audio_bridge() != 31926) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_audio_bridge() != 22336) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_codec_preferences() != 17660) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_codec_preferences() != 61782) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_dns_servers() != 24936) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_dns_servers() != 46506) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_event_handler() != 11057) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_event_handler() != 5791) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_gateway_token() != 1521) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_gateway_token() != 30855) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_hold() != 58318) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_hold() != 55303) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_mute() != 20691) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_mute() != 32463) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording() != 4927) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording() != 8903) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording_with_consent_tone() != 6819) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording_with_consent_tone() != 33647) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_stop_recording() != 37421) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_stop_recording() != 48731) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_swap_calls() != 26608) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_swap_calls() != 10489) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_attended() != 39777) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_attended() != 51364) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_call() != 38156) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_call() != 32059) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_unregister_device() != 61754) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_unregister_device() != 54828) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_alert_token() != 60687) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_alert_token() != 60213) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_push_token() != 2578) {
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_push_token() != 64747) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_constructor_ariamobileengine_new() != 64244) {
+    if (uniffi_aria_mobile_core_checksum_constructor_ariamobileengine_new() != 48090) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_registration_changed() != 55161) {
+    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_registration_changed() != 17822) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_incoming_call() != 25317) {
+    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_incoming_call() != 3604) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_call_state_changed() != 2628) {
+    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_call_state_changed() != 3341) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_media_stats() != 931) {
+    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_media_stats() != 17419) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_error() != 53165) {
+    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_error() != 52249) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_auth_required() != 40744) {
+    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_auth_required() != 358) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_playback_audio() != 63626) {
+    if (uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_playback_audio() != 50652) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_capture_audio() != 19347) {
+    if (uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_capture_audio() != 5322) {
         return InitializationResult.apiChecksumMismatch
     }
 
@@ -5589,7 +5458,9 @@ private var initializationResult: InitializationResult = {
     return InitializationResult.ok
 }()
 
-private func uniffiEnsureInitialized() {
+// Make the ensure init function public so that other modules which have external type references to
+// our types can call it.
+public func uniffiEnsureAriaMobileCoreInitialized() {
     switch initializationResult {
     case .ok:
         break
