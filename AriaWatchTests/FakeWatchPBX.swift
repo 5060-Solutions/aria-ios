@@ -196,4 +196,20 @@ final class FakeWatchPBX: WatchPBX {
         if let chatReadError { throw chatReadError }
         if chatReadFailures.contains(id) { throw URLError(.timedOut) }
     }
+
+    var directoryResults: [Result<DirectoryFetch, Error>] = []
+    private(set) var directoryAsks: [String?] = []
+    var photoResult: Result<DirectoryPhotoFetch, Error> = .success(.missing)
+    private(set) var photoAsks: [(path: String, size: DirectoryPhotoSize)] = []
+
+    func directory(ifNoneMatch: String?) async throws -> DirectoryFetch {
+        directoryAsks.append(ifNoneMatch)
+        guard !directoryResults.isEmpty else { return .notModified }
+        return try directoryResults.removeFirst().get()
+    }
+
+    func directoryPhoto(path: String, size: DirectoryPhotoSize, ifNoneMatch: String?) async throws -> DirectoryPhotoFetch {
+        photoAsks.append((path, size))
+        return try photoResult.get()
+    }
 }

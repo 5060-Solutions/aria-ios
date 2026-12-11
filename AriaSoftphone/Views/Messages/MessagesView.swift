@@ -103,6 +103,11 @@ private struct ConversationRow: View {
     let conversation: PbxApiClient.MessagingConversation
     let isUnread: Bool
     @ObservedObject private var defaultCountry = DefaultCountry.shared
+    @ObservedObject private var directory = CompanyDirectory.shared
+
+    /// A personal contact's name for the number, else a colleague's from the
+    /// company directory.
+    private var name: String? { CallerNames.shared.name(for: conversation.remoteNumber) }
 
     private var preview: String {
         if conversation.lastBody.isEmpty, conversation.lastHasMedia { return String(localized: "Photo") }
@@ -112,11 +117,11 @@ private struct ConversationRow: View {
 
     var body: some View {
         AriaListRow(
-            title: Text(DialFormatter.format(conversation.remoteNumber, country: defaultCountry.country)).fontWeight(isUnread ? .semibold : .regular),
+            title: Text(name ?? DialFormatter.format(conversation.remoteNumber, country: defaultCountry.country)).fontWeight(isUnread ? .semibold : .regular),
             subtitle: Text(preview)
         ) {
             ZStack(alignment: .topLeading) {
-                Avatar(name: "")
+                CallerAvatar(uri: conversation.remoteNumber, name: name ?? "")
                 if isUnread {
                     Circle()
                         .fill(AriaColor.primary)

@@ -160,6 +160,19 @@ final class FixtureWatchPBX: WatchPBX {
 
     func markChatRead(id: String) async throws {}
 
+    func directory(ifNoneMatch: String?) async throws -> DirectoryFetch {
+        .updated(DirectoryListing(version: "fixture", people: [
+            DirectoryEntry(extensionId: "fx-1", number: "1001", displayName: "Front Desk", kind: .person),
+            DirectoryEntry(extensionId: "fx-2", number: "1002", displayName: "Jordan Lee", title: "Support",
+                           kind: .person),
+            DirectoryEntry(extensionId: "fx-9", number: "2000", displayName: "Sales", kind: .ringGroup),
+        ]), etag: nil)
+    }
+
+    func directoryPhoto(path: String, size: DirectoryPhotoSize, ifNoneMatch: String?) async throws -> DirectoryPhotoFetch {
+        .missing
+    }
+
     func recentCalls(limit: Int) async throws -> [PbxApiClient.ServerCall] {
         let now = Date()
         func call(_ id: String, _ direction: String, _ number: String, _ name: String?,

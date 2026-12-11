@@ -196,6 +196,7 @@ final class AccountSession: ObservableObject {
         SelfService.shared.reset()
         VoicemailService.shared.reset()
         MessagingService.shared.reset()
+        CompanyDirectory.shared.reset()
         CallMoveModel.shared.reset()
         OriginateModel.shared.reset()
         HoldForMeModel.shared.reset()

@@ -1,10 +1,12 @@
 import AriaKit
 import SwiftUI
+import UIKit
 
 struct RecentsView: View {
     let pbx: WatchPBX
     let model: RecentsModel
     var messages: MessagesModel?
+    var directory: WatchDirectory?
 
     var body: some View {
         Group {
@@ -20,13 +22,14 @@ struct RecentsView: View {
             case .loaded(let calls) where calls.isEmpty:
                 Text("No recent calls").foregroundStyle(.secondary)
             case .loaded(let calls):
-                List(calls) { call in
+                List(calls) { listed in
+                    let call = listed.named(by: directory)
                     NavigationLink {
                         TalkOnHost(pbx: pbx) { onCall, onQuickCall in
                             NumberView(recent: call, onCall: onCall, onQuickCall: onQuickCall, messages: messages)
                         }
                     } label: {
-                        RecentRow(call: call)
+                        RecentRow(call: call, entry: directory?.entry(for: call.number), directory: directory)
                     }
                 }
             }
@@ -37,6 +40,15 @@ struct RecentsView: View {
 }
 
 extension RecentCall {
+    /// The call with the company directory's name when the PBX's record has
+    /// none.
+    @MainActor
+    func named(by directory: WatchDirectory?) -> RecentCall {
+        guard name == nil, let found = directory?.name(for: number) else { return self }
+        return RecentCall(id: id, name: found, number: number, dialable: dialable, outbound: outbound,
+                          missed: missed, startedAt: startedAt)
+    }
+
     /// What VoiceOver says for the call's icon.
     var directionLabel: String {
         if missed { return String(localized: "Missed") }
@@ -46,12 +58,27 @@ extension RecentCall {
 
 private struct RecentRow: View {
     let call: RecentCall
+    var entry: DirectoryEntry?
+    var directory: WatchDirectory?
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: call.outbound ? "phone.arrow.up.right" : "phone.arrow.down.left")
-                .foregroundStyle(call.missed ? .red : .secondary)
-                .accessibilityLabel(call.directionLabel)
+            ZStack(alignment: .bottomTrailing) {
+                if let entry, let directory, entry.photo != nil {
+                    DirectoryPhotoView(entry: entry, directory: directory)
+                        .frame(width: 28, height: 28)
+                    Image(systemName: call.outbound ? "arrow.up.right" : "arrow.down.left")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(call.missed ? .red : .white)
+                        .padding(2)
+                        .background(.black, in: Circle())
+                        .accessibilityLabel(call.directionLabel)
+                } else {
+                    Image(systemName: call.outbound ? "phone.arrow.up.right" : "phone.arrow.down.left")
+                        .foregroundStyle(call.missed ? .red : .secondary)
+                        .accessibilityLabel(call.directionLabel)
+                }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(call.name ?? (call.number.isEmpty ? String(localized: "Unknown") : call.number))
                     .foregroundStyle(call.missed ? .red : .primary)
@@ -61,5 +88,25 @@ private struct RecentRow: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// A directory entry's 96 px photo in a circle, blank until it loads.
+struct DirectoryPhotoView: View {
+    let entry: DirectoryEntry
+    let directory: WatchDirectory
+    @State private var data: Data?
+
+    var body: some View {
+        Group {
+            if let image = (data ?? directory.cachedPhoto(for: entry)).flatMap(UIImage.init(data:)) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Circle().fill(.gray.opacity(0.3))
+            }
+        }
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+        .task(id: entry.photo?.etag) { data = await directory.photo(for: entry) }
     }
 }

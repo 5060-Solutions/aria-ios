@@ -143,6 +143,8 @@ final class WatchAccountStore {
         }
         pendingRemovals.prune { _ in false }
         glance.clear()
+        // The company directory belongs to the account.
+        FileDirectoryPersistence(folder: WatchDirectory.folder).removeAll()
         let files = FileManager.default
         for url in (try? files.contentsOfDirectory(at: temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
         where url.lastPathComponent.hasPrefix("voicemail-") {

@@ -10,6 +10,8 @@ struct KeypadView: View {
     var confirmImage = "phone.fill"
     var onCall: ((String) -> Void)?
     var onQuickCall: ((String) -> Void)?
+    /// Names the digits typed when they are a colleague's.
+    var directory: WatchDirectory?
 
     @State private var digits = ""
 
@@ -31,6 +33,20 @@ struct KeypadView: View {
                 .buttonStyle(.plain)
                 .disabled(digits.isEmpty)
                 .accessibilityLabel("Delete")
+            }
+            if let match = directory?.suggestions(forDigits: digits).first {
+                // Tap to take the colleague's extension.
+                Button {
+                    digits = match.number
+                } label: {
+                    Text(verbatim: match.number == digits ? match.displayName : "\(match.displayName) · \(match.number)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Uses this extension"))
             }
             ForEach(Self.rows, id: \.self) { row in
                 HStack(spacing: 2) {

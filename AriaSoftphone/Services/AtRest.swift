@@ -480,6 +480,8 @@ enum AtRestRecovery {
         guard vault.status == .keyLost else { return }
         CallHistoryStore.shared.setAsideUnreadable()
         RecordingsStore.shared.setAsideUnreadable()
+        // A cache the PBX can give again: dropped rather than set aside.
+        CompanyDirectory.shared.reset()
         vault.replaceLostKey()
     }
 }
