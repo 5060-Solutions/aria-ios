@@ -1,40 +1,46 @@
+import AriaKit
 import SwiftUI
 
 /// The address book (DESIGN.md §5 Contacts): search at the top, favorites
-/// as a carousel, then A–Z with an index.
+/// as a carousel, then A–Z with an index. With a company directory, a
+/// Personal | Company control switches to the company's people and groups.
 struct ContactsView: View {
     @EnvironmentObject var callManager: CallManager
     @ObservedObject private var favorites = FavoriteContacts.shared
+    @ObservedObject private var directory = CompanyDirectory.shared
     @State private var contacts: [ContactEntry] = []
     @State private var searchText = ""
     @State private var access = Access.unknown
     @State private var banner: BannerMessage?
-    @State private var path: [String] = []
+    @State private var path = NavigationPath()
+    @State private var scope = Scope.personal
     @Namespace private var zoom
 
     enum Access { case unknown, granted, denied }
+    enum Scope: Hashable { case personal, company }
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                switch access {
-                case .unknown:
-                    ProgressView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .denied:
-                    EmptyState(systemImage: "person.2.slash",
-                               title: Text("Contacts Are Off"),
-                               message: Text("Allow access to search and call the people in your address book."),
-                               actionTitle: "Allow Access") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(url)
-                        }
+                if directory.hasDirectory, scope == .company {
+                    CompanyDirectoryList(searchText: $searchText, onCall: call) { entry in
+                        path.append(entry)
                     }
-                case .granted where contacts.isEmpty:
-                    EmptyState(systemImage: "person.2", title: Text("No Contacts"),
-                               message: Text("People in your address book with a phone number appear here."))
-                case .granted:
-                    list
+                } else {
+                    personal
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if directory.hasDirectory {
+                    Picker("Show", selection: $scope) {
+                        Text("Personal").tag(Scope.personal)
+                        Text("Company").tag(Scope.company)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, Space.screenMargin)
+                    .padding(.vertical, Space.xs)
+                    .readableWidth()
+                    .accessibilityIdentifier("contacts.scope")
                 }
             }
             .background(AriaColor.background)
@@ -46,8 +52,34 @@ struct ContactsView: View {
                         .navigationTransition(.zoom(sourceID: name, in: zoom))
                 }
             }
+            .navigationDestination(for: DirectoryEntry.self) { entry in
+                DirectoryDetailView(entry: entry, onCall: call)
+            }
             .banner($banner)
             .task { await loadContacts() }
+        }
+    }
+
+    @ViewBuilder
+    private var personal: some View {
+        switch access {
+        case .unknown:
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .denied:
+            EmptyState(systemImage: "person.2.slash",
+                       title: Text("Contacts Are Off"),
+                       message: Text("Allow access to search and call the people in your address book."),
+                       actionTitle: "Allow Access") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+        case .granted where contacts.isEmpty:
+            EmptyState(systemImage: "person.2", title: Text("No Contacts"),
+                       message: Text("People in your address book with a phone number appear here."))
+        case .granted:
+            list
         }
     }
 

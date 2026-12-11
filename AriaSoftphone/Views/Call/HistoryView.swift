@@ -248,6 +248,7 @@ enum HistoryGrouping {
 
 struct CallHistoryRow: View {
     @ObservedObject private var defaultCountry = DefaultCountry.shared
+    @ObservedObject private var directory = CompanyDirectory.shared
     @AppStorage(CallerVerificationSetting.key) private var showVerification = false
     let record: CallRecord
     let onCall: () -> Void
@@ -255,11 +256,11 @@ struct CallHistoryRow: View {
 
     var body: some View {
         AriaListRow(
-            title: Text(record.remoteName.flatMap { $0.isEmpty ? nil : $0 } ?? DialFormatter.format(record.remoteUri, country: defaultCountry.country)),
+            title: Text(record.shownName ?? DialFormatter.format(record.remoteUri, country: defaultCountry.country)),
             subtitle: subtitle,
             titleColor: record.isMissed ? AriaColor.error : AriaColor.onSurface
         ) {
-            Avatar(name: record.remoteName ?? "")
+            CallerAvatar(uri: record.remoteUri, name: record.shownName ?? "")
         } trailing: {
             HStack(spacing: Space.xxs) {
                 Text(record.startedAt, format: .dateTime.hour().minute())
@@ -334,6 +335,7 @@ extension CallRecord {
 /// One call: who, when, how it went, and Call back.
 struct CallDetailView: View {
     @ObservedObject private var defaultCountry = DefaultCountry.shared
+    @ObservedObject private var directory = CompanyDirectory.shared
     @AppStorage(CallerVerificationSetting.key) private var showVerification = false
     let record: CallRecord
     /// In the pane beside the list: centred in it, at a readable width.
@@ -344,14 +346,14 @@ struct CallDetailView: View {
         ScrollView {
             VStack(spacing: Space.sectionGap) {
                 VStack(spacing: Space.s) {
-                    Avatar(name: record.remoteName ?? "", size: ComponentSize.avatarCall)
-                    Text(record.displayName)
+                    CallerAvatar(uri: record.remoteUri, name: record.shownName ?? "", size: ComponentSize.avatarCall)
+                    Text(record.shownName ?? record.remoteUri)
                         .ariaFont(.headline)
                         .foregroundStyle(AriaColor.onSurface)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("history.detail.title")
-                    if record.remoteName != nil {
+                    if record.shownName != nil {
                         Text(DialFormatter.format(record.remoteUri, country: defaultCountry.country))
                             .ariaFont(.bodySmall)
                             .foregroundStyle(AriaColor.onSurfaceVariant)

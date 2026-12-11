@@ -92,7 +92,8 @@ final class PbxMessagingBackend: MessagingBackend {
 /// every 15 s underneath it, so a dropped socket costs seconds, not messages.
 @MainActor
 final class MessagingService: ObservableObject {
-    static let shared = MessagingService(backend: MessagingBackends.current)
+    static let shared = MessagingService(backend: MessagingBackends.current,
+                                         directoryEvents: CompanyDirectory.shared)
     static let pollInterval: TimeInterval = 15
 
     typealias Inbox = PbxApiClient.MessagingInbox
@@ -126,10 +127,15 @@ final class MessagingService: ObservableObject {
     private var attachmentCache: [String: Data] = [:]
     private var refreshQueued = false
     private var pendingSends: [ThreadKey: PendingSend] = [:]
+    /// The event stream also carries `directory_changed`, and its connecting
+    /// is the company directory's cue to check for changes missed meanwhile.
+    private let directoryEvents: DirectoryEventHandling?
 
-    init(backend: MessagingBackend, readMarks: MessageReadMarks = MessageReadMarks()) {
+    init(backend: MessagingBackend, readMarks: MessageReadMarks = MessageReadMarks(),
+         directoryEvents: DirectoryEventHandling? = nil) {
         self.backend = backend
         self.readMarks = readMarks
+        self.directoryEvents = directoryEvents
     }
 
     /// The seat has somewhere to text from.
@@ -353,9 +359,14 @@ final class MessagingService: ObservableObject {
         while !Task.isCancelled {
             do {
                 let frame = try await task.receive()
+                // Connected: catch up on changes missed while it was down.
+                if !heard { directoryEvents?.streamConnected() }
                 heard = true
-                if case .string(let text) = frame, SmsReceivedEvent.parse(text) != nil {
+                guard case .string(let text) = frame else { continue }
+                if SmsReceivedEvent.parse(text) != nil {
                     await refresh()
+                } else if let changed = DirectoryChangedEvent.parse(text) {
+                    directoryEvents?.directoryChanged(version: changed.version)
                 }
             } catch {
                 break
@@ -391,6 +402,15 @@ final class MessagingService: ObservableObject {
         readMarks.reset()
     }
 }
+
+/// What the event stream tells the company directory.
+@MainActor
+protocol DirectoryEventHandling: AnyObject {
+    func streamConnected()
+    func directoryChanged(version: String?)
+}
+
+extension CompanyDirectory: DirectoryEventHandling {}
 
 // MARK: - Images
 
