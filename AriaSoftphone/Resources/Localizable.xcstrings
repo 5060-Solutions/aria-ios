@@ -120,6 +120,28 @@
         }
       }
     },
+    "A new version of Aria is available" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine neue Version von Aria ist verfügbar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay una nueva versión de Aria disponible"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une nouvelle version d’Aria est disponible"
+          }
+        }
+      }
+    },
     "About" : {
       "localizations" : {
         "es" : {
@@ -934,6 +956,28 @@
         }
       }
     },
+    "Emergency Call" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notruf"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamada de emergencia"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appel d’urgence"
+          }
+        }
+      }
+    },
     "Ext %@" : {
       "localizations" : {
         "de" : {
@@ -1418,6 +1462,28 @@
         }
       }
     },
+    "This version of Aria is no longer supported. Update it from the App Store to keep using Aria." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Version von Aria wird nicht mehr unterstützt. Aktualisiere sie im App Store, um Aria weiter zu nutzen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versión de Aria ya no es compatible. Actualízala desde el App Store para seguir usando Aria."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette version d’Aria n’est plus prise en charge. Mettez-la à jour depuis l’App Store pour continuer à utiliser Aria."
+          }
+        }
+      }
+    },
     "Too many attempts. Wait a few minutes, then try again." : {
       "localizations" : {
         "es" : {
@@ -1436,6 +1502,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trop de tentatives. Patientez quelques minutes, puis réessayez."
+          }
+        }
+      }
+    },
+    "Update" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualisieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre à jour"
+          }
+        }
+      }
+    },
+    "Update Required" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update erforderlich"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualización necesaria"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise à jour requise"
           }
         }
       }

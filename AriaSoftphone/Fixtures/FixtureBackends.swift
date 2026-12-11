@@ -22,6 +22,9 @@ enum FixtureBootstrap {
         installMessaging(scene: scene)
         AccountSession.shared.applyFixture(signedIn: scene.isSignedIn)
         CallManager.shared.loadFixture(calls: FixtureData.calls(for: scene))
+        // Never leaves the app for the App Store.
+        StoreUpdates.shared.openURL = { _ in }
+        StoreUpdates.shared.applyFixture(FixtureMode.updateState(arguments: ProcessInfo.processInfo.arguments))
     }
 
     /// Hold for me answers from memory, and is offered unless the launch
