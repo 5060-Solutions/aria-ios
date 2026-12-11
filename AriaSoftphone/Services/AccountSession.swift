@@ -53,6 +53,8 @@ final class AccountSession: ObservableObject {
                 previous: previous, previousPassword: previousPassword, jwt: previousJwt,
                 current: account, password: credentials.password)
         }
+        // A watch with Aria can be set up with the new account.
+        WatchPairingController.shared.accountAdded()
     }
 
     // MARK: - PBX Login + Device Registration

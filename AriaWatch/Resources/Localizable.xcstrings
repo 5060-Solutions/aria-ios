@@ -2,24 +2,24 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
-    "In the Aria app on your iPhone, open Settings and turn on Apple Watch.": {
+    "In the Aria app on your iPhone, open Settings and tap Set Up under Apple Watch.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne in der Aria-App auf deinem iPhone die Einstellungen und aktiviere Apple Watch."
+            "value": "Öffne in der Aria-App auf deinem iPhone die Einstellungen und tippe unter „Apple Watch“ auf „Einrichten“."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En la app Aria de tu iPhone, abre Ajustes y activa Apple Watch."
+            "value": "En la app Aria de tu iPhone, abre Ajustes y toca Configurar en la sección Apple Watch."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dans l’app Aria sur votre iPhone, ouvrez Réglages et activez Apple Watch."
+            "value": "Dans l’app Aria sur votre iPhone, ouvrez Paramètres et touchez Configurer sous Apple Watch."
           }
         }
       }
@@ -2466,24 +2466,24 @@
         }
       }
     },
-    "Open Aria on your iPhone and tap Set Up.": {
+    "Open Aria on your iPhone to finish setting up.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne Aria auf deinem iPhone und tippe auf „Einrichten“."
+            "value": "Öffne Aria auf deinem iPhone, um die Einrichtung abzuschließen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre Aria en tu iPhone y toca Configurar."
+            "value": "Abre Aria en tu iPhone para terminar la configuración."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrez Aria sur votre iPhone et touchez Configurer."
+            "value": "Ouvrez Aria sur votre iPhone pour terminer la configuration."
           }
         }
       }

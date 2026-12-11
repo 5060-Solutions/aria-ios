@@ -140,7 +140,7 @@ The app requires:
 
 `AriaWatch` is a watchOS 26 app embedded in the iPhone app (it lands at
 `Aria.app/Watch/AriaWatch.app`). It links `AriaKit` only: no engine, no
-CallKit, no push. Paired from the iPhone's Settings, it shows voicemail, recent
+CallKit, no push. Set up from the iPhone (on its own by default, or from Settings), it shows voicemail, recent
 calls, texts, internal chat and forwarding, and places calls on another of
 your devices.
 Its strings live in `AriaWatch/Resources/Localizable.xcstrings`; the watch

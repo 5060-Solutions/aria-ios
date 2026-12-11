@@ -39,6 +39,10 @@ final class WatchSetupCardTests: XCTestCase {
         var paired = false
         var pending = false
         var notNowWatchId: String?
+        var autoSetUp = true
+        var installNotNow = false
+        var failedWatchId: String?
+        var announcesSetup = false
     }
 
     private var session: FakeSession!
@@ -51,6 +55,8 @@ final class WatchSetupCardTests: XCTestCase {
         session = FakeSession()
         signedIn = true
         store = MemoryStore()
+        // These cover the card with automatic setup off; WatchAutoSetupTests covers it on.
+        store.autoSetUp = false
         suite = "WatchSetupCardTests-\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
     }
@@ -97,15 +103,15 @@ final class WatchSetupCardTests: XCTestCase {
         XCTAssertNil(makeController().setupCard)
     }
 
-    func testNoCardWhenAriaIsNotInstalledOnTheWatch() {
+    func testInstallCardWhenAriaIsNotInstalledOnTheWatch() {
         session.isWatchAppInstalled = false
-        XCTAssertNil(makeController().setupCard)
+        XCTAssertEqual(makeController().setupCard, .install)
     }
 
     func testCardAppearsWhenTheWatchAppIsInstalled() {
         session.isWatchAppInstalled = false
         let controller = makeController()
-        XCTAssertNil(controller.setupCard)
+        XCTAssertEqual(controller.setupCard, .install)
         session.isWatchAppInstalled = true
         session.change()
         XCTAssertEqual(controller.setupCard, .offer)
@@ -119,7 +125,9 @@ final class WatchSetupCardTests: XCTestCase {
         XCTAssertEqual(controller.setupCard, .waiting)
         try pairResult(controller)
         XCTAssertEqual(controller.status, .paired)
-        XCTAssertNil(controller.setupCard, "No card once the watch is paired")
+        XCTAssertEqual(controller.setupCard, .done, "The card confirms the setup it started")
+        controller.dismissConfirmation()
+        XCTAssertNil(controller.setupCard)
     }
 
     func testNoCardWhenAlreadyPaired() {
@@ -179,7 +187,7 @@ final class WatchSetupCardTests: XCTestCase {
         let controller = makeController()
         controller.pair()
         try pairResult(controller)
-        await controller.turnOff()
+        await controller.remove()
         XCTAssertEqual(controller.status, .off)
         XCTAssertNil(controller.setupCard, "The person just turned it off: don't offer it on the home screen")
     }
@@ -221,30 +229,30 @@ final class WatchSetupCardTests: XCTestCase {
 
     // MARK: Settings section
 
-    func testSettingsSectionHiddenWithoutAWatch() {
+    func testSettingsSectionSaysNoWatchWithoutOne() {
         session.isPaired = false
-        XCTAssertFalse(makeController().showsSettingsSection)
+        XCTAssertEqual(makeController().section, .noWatch)
     }
 
-    func testSettingsSectionHiddenWhenTheWatchHasNoAria() {
+    func testSettingsSectionSaysAriaIsNotInstalled() {
         session.isWatchAppInstalled = false
-        XCTAssertFalse(makeController().showsSettingsSection)
+        XCTAssertEqual(makeController().section, .notInstalled)
     }
 
-    func testSettingsSectionShownForAWatchWithAria() {
-        XCTAssertTrue(makeController().showsSettingsSection)
+    func testSettingsSectionReadyForAWatchWithAria() {
+        XCTAssertEqual(makeController().section, .ready)
     }
 
-    func testSettingsSectionShownAfterNotNow() {
+    func testSettingsSectionReadyAfterNotNow() {
         let controller = makeController()
         controller.notNow()
-        XCTAssertTrue(controller.showsSettingsSection, "Not Now hides the card, not the setting")
+        XCTAssertEqual(controller.section, .ready, "Not Now hides the card, not the setting")
     }
 
-    func testSettingsSectionShownWhenPairedEvenWithTheWatchAway() {
+    func testSettingsSectionSetUpWhenPairedEvenWithTheWatchAway() {
         store.paired = true
         store.deviceId = "dev-w"
         session.isPaired = false
-        XCTAssertTrue(makeController().showsSettingsSection)
+        XCTAssertEqual(makeController().section, .setUp)
     }
 }
