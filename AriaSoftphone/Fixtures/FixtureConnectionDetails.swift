@@ -45,7 +45,8 @@ extension CallStats {
             packetsExpected: packets, packetsLost: 7, lossPercent: 0.1, recentLossPercent: 0,
             jitterMs: 3.4, sentPerSecond: 50, receivedPerSecond: 50,
             micGaps: 2, msSinceLastPacket: 12, rttMs: nil,
-            remoteAddress: "203.0.113.20:31044", localPort: 40_002, mos: 4.4, quality: .good
+            remoteAddress: "203.0.113.20:31044", localPort: 40_002, mos: 4.4, quality: .good,
+            lateSends: 0, cpuPercent: 9.5, heavyLoad: false
         )
     }
 

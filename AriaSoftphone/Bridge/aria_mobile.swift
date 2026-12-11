@@ -2830,6 +2830,30 @@ public struct CallStats: Equatable, Hashable {
      */
     public var mos: Double?
     public var quality: CallQuality
+    /**
+     * Device load. These three come last and have defaults so that adding
+     * them does not break apps that build a `CallStats` themselves.
+     *
+     * 20 ms send slots the phone woke up for 10 ms or more late: the send
+     * thread slept until its slot and the system ran it late because the
+     * device was busy or throttled (heavy load, thermal or power limits),
+     * not because of the network. A slot the loop reaches already late
+     * because a blocking microphone read set its pace is not counted. Zero
+     * on a healthy call.
+     */
+    public var lateSends: UInt64
+    /**
+     * CPU time this app used over the last few seconds, as a percentage of
+     * one core (can pass 100 on several cores); null until two reads a
+     * second apart, or where the platform does not report it.
+     */
+    public var cpuPercent: Double?
+    /**
+     * The phone is too busy for clean audio: over the last few seconds, at
+     * least one send slot a second was late (`late_sends`). Audio may break
+     * up whatever the network does.
+     */
+    public var heavyLoad: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2885,7 +2909,28 @@ public struct CallStats: Equatable, Hashable {
          * codec, recent loss and jitter; network delay counts as zero while
          * `rtt_ms` is unknown). Null when `quality` is `Unknown`, or `Poor`
          * because no audio has arrived at all.
-         */mos: Double?, quality: CallQuality) {
+         */mos: Double?, quality: CallQuality, 
+        /**
+         * Device load. These three come last and have defaults so that adding
+         * them does not break apps that build a `CallStats` themselves.
+         *
+         * 20 ms send slots the phone woke up for 10 ms or more late: the send
+         * thread slept until its slot and the system ran it late because the
+         * device was busy or throttled (heavy load, thermal or power limits),
+         * not because of the network. A slot the loop reaches already late
+         * because a blocking microphone read set its pace is not counted. Zero
+         * on a healthy call.
+         */lateSends: UInt64 = UInt64(0), 
+        /**
+         * CPU time this app used over the last few seconds, as a percentage of
+         * one core (can pass 100 on several cores); null until two reads a
+         * second apart, or where the platform does not report it.
+         */cpuPercent: Double? = nil, 
+        /**
+         * The phone is too busy for clean audio: over the last few seconds, at
+         * least one send slot a second was late (`late_sends`). Audio may break
+         * up whatever the network does.
+         */heavyLoad: Bool = false) {
         self.callId = callId
         self.codec = codec
         self.clockRate = clockRate
@@ -2909,6 +2954,9 @@ public struct CallStats: Equatable, Hashable {
         self.localPort = localPort
         self.mos = mos
         self.quality = quality
+        self.lateSends = lateSends
+        self.cpuPercent = cpuPercent
+        self.heavyLoad = heavyLoad
     }
 
     
@@ -2949,7 +2997,10 @@ public struct FfiConverterTypeCallStats: FfiConverterRustBuffer {
                 remoteAddress: FfiConverterString.read(from: &buf), 
                 localPort: FfiConverterUInt16.read(from: &buf), 
                 mos: FfiConverterOptionDouble.read(from: &buf), 
-                quality: FfiConverterTypeCallQuality.read(from: &buf)
+                quality: FfiConverterTypeCallQuality.read(from: &buf), 
+                lateSends: FfiConverterUInt64.read(from: &buf), 
+                cpuPercent: FfiConverterOptionDouble.read(from: &buf), 
+                heavyLoad: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -2977,6 +3028,9 @@ public struct FfiConverterTypeCallStats: FfiConverterRustBuffer {
         FfiConverterUInt16.write(value.localPort, into: &buf)
         FfiConverterOptionDouble.write(value.mos, into: &buf)
         FfiConverterTypeCallQuality.write(value.quality, into: &buf)
+        FfiConverterUInt64.write(value.lateSends, into: &buf)
+        FfiConverterOptionDouble.write(value.cpuPercent, into: &buf)
+        FfiConverterBool.write(value.heavyLoad, into: &buf)
     }
 }
 
