@@ -2771,6 +2771,9 @@ public struct CallStats: Equatable, Hashable {
     public var onHold: Bool
     /**
      * RTP packets sent and received, and their bytes, since media started.
+     * `packets_received` counts every packet from the far end's address,
+     * including those skipped on hold and any that failed SRTP
+     * authentication, so it is not comparable with `packets_expected`.
      */
     public var packetsSent: UInt64
     public var packetsReceived: UInt64
@@ -2823,7 +2826,7 @@ public struct CallStats: Equatable, Hashable {
      * Estimated MOS, 1.0 to 4.5 (simplified ITU-T G.107 E-model from the
      * codec, recent loss and jitter; network delay counts as zero while
      * `rtt_ms` is unknown). Null when `quality` is `Unknown`, or `Poor`
-     * because audio stopped arriving.
+     * because no audio has arrived at all.
      */
     public var mos: Double?
     public var quality: CallQuality
@@ -2842,6 +2845,9 @@ public struct CallStats: Equatable, Hashable {
          */encrypted: Bool, onHold: Bool, 
         /**
          * RTP packets sent and received, and their bytes, since media started.
+         * `packets_received` counts every packet from the far end's address,
+         * including those skipped on hold and any that failed SRTP
+         * authentication, so it is not comparable with `packets_expected`.
          */packetsSent: UInt64, packetsReceived: UInt64, bytesSent: UInt64, bytesReceived: UInt64, 
         /**
          * Incoming packets expected from the far end's sequence numbers, and
@@ -2878,7 +2884,7 @@ public struct CallStats: Equatable, Hashable {
          * Estimated MOS, 1.0 to 4.5 (simplified ITU-T G.107 E-model from the
          * codec, recent loss and jitter; network delay counts as zero while
          * `rtt_ms` is unknown). Null when `quality` is `Unknown`, or `Poor`
-         * because audio stopped arriving.
+         * because no audio has arrived at all.
          */mos: Double?, quality: CallQuality) {
         self.callId = callId
         self.codec = codec
@@ -3943,13 +3949,15 @@ public func FfiConverterTypeCallDirection_lift(_ buf: RustBuffer) throws -> Call
 public enum CallQuality: Equatable, Hashable {
     
     /**
-     * On hold, or less than a second of audio so far: nothing to judge.
+     * On hold, less than a second of audio so far, or the far end has
+     * paused sending for 3 s or more (its hold, silence suppression):
+     * nothing to judge.
      */
     case unknown
     case good
     case fair
     /**
-     * Also when no audio has arrived for 3 s on a live, unheld call.
+     * Also when no audio at all has arrived 3 s into a live, unheld call.
      */
     case poor
 
