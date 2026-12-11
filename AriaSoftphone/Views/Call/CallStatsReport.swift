@@ -76,6 +76,12 @@ struct CallStatsReport: Equatable {
     var thermalState: ProcessInfo.ThermalState = .nominal
     /// Whether Low Power Mode is on, which slows the CPU down.
     var lowPowerMode = false
+    /// The core reported heavy load within the last `HeavyLoadHold.holdOn`
+    /// seconds, so the busy hint does not flicker on and off between reads.
+    var recentHeavyLoad = false
+
+    /// Busy now, or busy moments ago.
+    private var isBusy: Bool { stats.heavyLoad || recentHeavyLoad }
 
     // MARK: Thresholds
 
@@ -178,7 +184,7 @@ struct CallStatsReport: Equatable {
         }
         // The core's own measure: send slots woken late, so frames go out
         // bunched. Nothing is sent on hold.
-        if !stats.onHold, stats.heavyLoad { hints.append(.busy) }
+        if !stats.onHold, isBusy { hints.append(.busy) }
         if isHot { hints.append(.hot) }
         if lowPowerMode { hints.append(.lowPower) }
         if !stats.encrypted { hints.append(.notEncrypted) }
@@ -269,7 +275,9 @@ struct CallStatsReport: Equatable {
     }
 
     private var deviceLoadValue: String {
-        let load = stats.heavyLoad ? String(localized: "Busy") : String(localized: "Normal")
+        let load = isBusy
+            ? String(localized: "Device load: Busy", defaultValue: "Busy")
+            : String(localized: "Device load: Normal", defaultValue: "Normal")
         let late = stats.lateSends.formatted()
         guard let cpu = stats.cpuPercent else {
             return String(localized: "\(load), \(late) late sends, app CPU not measured")
@@ -352,6 +360,27 @@ struct CallStatsReport: Equatable {
         case .critical: return "critical"
         @unknown default: return "unknown"
         }
+    }
+}
+
+/// Keeps the busy hint up for a few seconds after the core last reported
+/// heavy load: `heavy_load` comes from a rate over a few seconds and can
+/// cross its threshold back and forth from one read to the next.
+struct HeavyLoadHold {
+    /// How long the hint stays after the last busy read.
+    static let holdOn: TimeInterval = 5
+
+    private var lastBusy: Date?
+
+    /// Record one read; returns whether the phone counts as busy now.
+    mutating func record(_ heavyLoad: Bool, at date: Date) -> Bool {
+        if heavyLoad { lastBusy = date }
+        guard let lastBusy else { return false }
+        return date.timeIntervalSince(lastBusy) < Self.holdOn
+    }
+
+    mutating func reset() {
+        lastBusy = nil
     }
 }
 

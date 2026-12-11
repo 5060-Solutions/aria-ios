@@ -17,8 +17,11 @@ final class CallStatsMonitor: ObservableObject {
     /// Mode both slow the CPU that encodes and sends the audio.
     @Published private(set) var thermalState: ProcessInfo.ThermalState = .nominal
     @Published private(set) var lowPowerMode = false
+    /// Heavy load reported within the last few seconds, for the busy hint.
+    @Published private(set) var recentHeavyLoad = false
 
     private var micGaps = MicGapHistory()
+    private var heavyLoad = HeavyLoadHold()
 
     /// Poll `callId` until the task is cancelled (the call ends, another
     /// call takes the screen, or the call screen goes away). Nil clears the
@@ -29,6 +32,8 @@ final class CallStatsMonitor: ObservableObject {
         network = nil
         micGaps.reset()
         recentMicGaps = nil
+        heavyLoad.reset()
+        recentHeavyLoad = false
         guard let callId else { return }
         // This run's own monitor: when calls swap, the old run's cleanup
         // cancels only its own.
@@ -45,6 +50,8 @@ final class CallStatsMonitor: ObservableObject {
             if let next {
                 micGaps.record(next.micGaps, at: Date())
                 if micGaps.recent != recentMicGaps { recentMicGaps = micGaps.recent }
+                let busy = heavyLoad.record(next.heavyLoad, at: Date())
+                if busy != recentHeavyLoad { recentHeavyLoad = busy }
             }
             // Published every read, changed or not: the sheet's duration
             // ticks with it.
@@ -185,7 +192,8 @@ struct CallStatsSheet: View {
             CallStatsReport(stats: $0, network: monitor.network,
                             duration: call?.isConnected == true ? call?.duration : nil,
                             recentMicGaps: monitor.recentMicGaps,
-                            thermalState: monitor.thermalState, lowPowerMode: monitor.lowPowerMode)
+                            thermalState: monitor.thermalState, lowPowerMode: monitor.lowPowerMode,
+                            recentHeavyLoad: monitor.recentHeavyLoad)
         }
     }
 

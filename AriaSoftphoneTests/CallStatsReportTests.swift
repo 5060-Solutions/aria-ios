@@ -27,10 +27,10 @@ final class CallStatsReportTests: XCTestCase {
             packetsExpected: 3_002, packetsLost: 12, lossPercent: lossPercent,
             recentLossPercent: recentLossPercent, jitterMs: jitterMs,
             sentPerSecond: sentPerSecond, receivedPerSecond: receivedPerSecond,
-            micGaps: 4, lateSends: lateSends, cpuPercent: cpuPercent, heavyLoad: heavyLoad,
-            msSinceLastPacket: msSinceLastPacket,
+            micGaps: 4, msSinceLastPacket: msSinceLastPacket,
             rttMs: rttMs, remoteAddress: "203.0.113.20:31044", localPort: 40_002,
-            mos: mos, quality: quality
+            mos: mos, quality: quality,
+            lateSends: lateSends, cpuPercent: cpuPercent, heavyLoad: heavyLoad
         )
     }
 
@@ -175,17 +175,42 @@ final class CallStatsReportTests: XCTestCase {
     func testDeviceLoadRow() {
         let busy = CallStatsReport(stats: stats(lateSends: 1_234, cpuPercent: 37.6, heavyLoad: true)).rows
             .first { $0.id == .deviceLoad }
-        let busyLabel = String(localized: "Busy")
+        let busyLabel = String(localized: "Device load: Busy", defaultValue: "Busy")
         let percent = CallStatsReport.percent(37.6, digits: 0)
         XCTAssertEqual(busy?.value,
                        String(localized: "\(busyLabel), \(UInt64(1_234).formatted()) late sends, app CPU \(percent)"))
         XCTAssertTrue(busy?.isWarning ?? false)
 
         let normal = CallStatsReport(stats: stats(lateSends: 0, cpuPercent: nil)).rows.first { $0.id == .deviceLoad }
-        let normalLabel = String(localized: "Normal")
+        let normalLabel = String(localized: "Device load: Normal", defaultValue: "Normal")
         XCTAssertEqual(normal?.value,
                        String(localized: "\(normalLabel), \(UInt64(0).formatted()) late sends, app CPU not measured"))
         XCTAssertFalse(normal?.isWarning ?? true)
+    }
+
+    func testBusyHintHoldsOnForFiveSecondsAfterTheLastHeavyRead() {
+        var hold = HeavyLoadHold()
+        let start = Date(timeIntervalSince1970: 0)
+        XCTAssertFalse(hold.record(false, at: start))
+        XCTAssertTrue(hold.record(true, at: start.addingTimeInterval(1)))
+        // The core's flag drops between reads: the hint stays up.
+        XCTAssertTrue(hold.record(false, at: start.addingTimeInterval(2)))
+        XCTAssertTrue(hold.record(false, at: start.addingTimeInterval(5.9)))
+        XCTAssertFalse(hold.record(false, at: start.addingTimeInterval(6)))
+        // Busy again restarts the hold; reset clears it.
+        XCTAssertTrue(hold.record(true, at: start.addingTimeInterval(7)))
+        hold.reset()
+        XCTAssertFalse(hold.record(false, at: start.addingTimeInterval(8)))
+    }
+
+    func testRecentHeavyLoadKeepsTheBusyHintAndRow() {
+        var report = CallStatsReport(stats: stats(lateSends: 40, heavyLoad: false))
+        XCTAssertEqual(report.hints, [])
+        report.recentHeavyLoad = true
+        XCTAssertEqual(report.hints, [.busy])
+        XCTAssertTrue(report.rows.first { $0.id == .deviceLoad }?.isWarning ?? false)
+        let held = CallStatsReport(stats: stats(onHold: true), recentHeavyLoad: true)
+        XCTAssertEqual(held.hints, [], "nothing sent on hold")
     }
 
     func testMicGapHistoryCountsOnlyTheLastFiveSeconds() {

@@ -12431,12 +12431,19 @@
         }
       }
     },
-    "Busy" : {
+    "Device load: Busy" : {
+      "extractionState" : "manual",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busy"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ocupado"
+            "value" : "Sobrecargado"
           }
         },
         "de" : {
@@ -12453,8 +12460,15 @@
         }
       }
     },
-    "Normal" : {
+    "Device load: Normal" : {
+      "extractionState" : "manual",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
