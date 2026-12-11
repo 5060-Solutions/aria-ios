@@ -13,6 +13,10 @@ final class CallStatsMonitor: ObservableObject {
     @Published private(set) var network: CallNetworkKind?
     /// Mic gaps added over the last few seconds, for the drop-out hint.
     @Published private(set) var recentMicGaps: UInt64?
+    /// The phone's own conditions, read with each poll: heat and Low Power
+    /// Mode both slow the CPU that encodes and sends the audio.
+    @Published private(set) var thermalState: ProcessInfo.ThermalState = .nominal
+    @Published private(set) var lowPowerMode = false
 
     private var micGaps = MicGapHistory()
 
@@ -37,6 +41,7 @@ final class CallStatsMonitor: ObservableObject {
                 Self.read(callId: callId)
             }.value
             guard !Task.isCancelled else { break }
+            readDevice()
             if let next {
                 micGaps.record(next.micGaps, at: Date())
                 if micGaps.recent != recentMicGaps { recentMicGaps = micGaps.recent }
@@ -46,6 +51,12 @@ final class CallStatsMonitor: ObservableObject {
             stats = next
             try? await Task.sleep(for: .seconds(1))
         }
+    }
+
+    private func readDevice() {
+        let info = ProcessInfo.processInfo
+        if info.thermalState != thermalState { thermalState = info.thermalState }
+        if info.isLowPowerModeEnabled != lowPowerMode { lowPowerMode = info.isLowPowerModeEnabled }
     }
 
     nonisolated private static func read(callId: String) -> CallStats? {
@@ -173,7 +184,8 @@ struct CallStatsSheet: View {
         monitor.stats.map {
             CallStatsReport(stats: $0, network: monitor.network,
                             duration: call?.isConnected == true ? call?.duration : nil,
-                            recentMicGaps: monitor.recentMicGaps)
+                            recentMicGaps: monitor.recentMicGaps,
+                            thermalState: monitor.thermalState, lowPowerMode: monitor.lowPowerMode)
         }
     }
 

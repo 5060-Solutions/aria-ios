@@ -15,6 +15,9 @@ final class CallStatsReportTests: XCTestCase {
         receivedPerSecond: Double? = 49.6,
         msSinceLastPacket: UInt64? = 20,
         rttMs: Double? = nil,
+        lateSends: UInt64 = 0,
+        cpuPercent: Double? = 12.4,
+        heavyLoad: Bool = false,
         mos: Double? = 4.32,
         quality: CallQuality = .good
     ) -> CallStats {
@@ -24,7 +27,8 @@ final class CallStatsReportTests: XCTestCase {
             packetsExpected: 3_002, packetsLost: 12, lossPercent: lossPercent,
             recentLossPercent: recentLossPercent, jitterMs: jitterMs,
             sentPerSecond: sentPerSecond, receivedPerSecond: receivedPerSecond,
-            micGaps: 4, msSinceLastPacket: msSinceLastPacket,
+            micGaps: 4, lateSends: lateSends, cpuPercent: cpuPercent, heavyLoad: heavyLoad,
+            msSinceLastPacket: msSinceLastPacket,
             rttMs: rttMs, remoteAddress: "203.0.113.20:31044", localPort: 40_002,
             mos: mos, quality: quality
         )
@@ -87,7 +91,8 @@ final class CallStatsReportTests: XCTestCase {
 
     func testHintsHaveStableDistinctNames() {
         let names = CallStatsReport.Hint.allCases.map(\.rawValue)
-        XCTAssertEqual(names, ["high-loss", "unsteady", "no-audio", "slow-send", "mic-dropouts", "not-encrypted"])
+        XCTAssertEqual(names, ["high-loss", "unsteady", "no-audio", "slow-send", "mic-dropouts", "busy", "hot",
+                               "low-power", "not-encrypted"])
     }
 
     func testSendingSlowerThanRealTime() {
@@ -104,9 +109,13 @@ final class CallStatsReportTests: XCTestCase {
     func testHintsComeMostSeriousFirst() {
         let report = CallStatsReport(stats: stats(encrypted: false, recentLossPercent: 5, jitterMs: 40,
                                                   sentPerSecond: 40, msSinceLastPacket: 5_000))
-        var all = report
+        var all = CallStatsReport(stats: stats(encrypted: false, recentLossPercent: 5, jitterMs: 40,
+                                               sentPerSecond: 40, msSinceLastPacket: 5_000, heavyLoad: true))
         all.recentMicGaps = 10
-        XCTAssertEqual(all.hints, [.noAudio, .highLoss, .unsteady, .slowSend, .micDropouts, .notEncrypted])
+        all.thermalState = .critical
+        all.lowPowerMode = true
+        XCTAssertEqual(all.hints, [.noAudio, .highLoss, .unsteady, .slowSend, .micDropouts, .busy, .hot, .lowPower,
+                                   .notEncrypted])
         XCTAssertEqual(report.hints, [.noAudio, .highLoss, .unsteady, .slowSend, .notEncrypted])
         for hint in CallStatsReport.Hint.allCases {
             XCTAssertFalse(hint.message.isEmpty)
@@ -124,6 +133,59 @@ final class CallStatsReportTests: XCTestCase {
         var held = CallStatsReport(stats: stats(onHold: true))
         held.recentMicGaps = 50
         XCTAssertEqual(held.hints, [], "nothing to send on hold")
+    }
+
+    // MARK: Device load
+
+    func testBusyPhoneUnlessOnHold() {
+        XCTAssertEqual(CallStatsReport(stats: stats(lateSends: 40)).hints, [], "late slots earlier in the call")
+        XCTAssertEqual(CallStatsReport(stats: stats(lateSends: 40, heavyLoad: true)).hints, [.busy])
+        XCTAssertEqual(CallStatsReport(stats: stats(onHold: true, heavyLoad: true)).hints, [], "nothing sent on hold")
+    }
+
+    func testHotPhone() {
+        var report = CallStatsReport(stats: stats())
+        for state in [ProcessInfo.ThermalState.nominal, .fair] {
+            report.thermalState = state
+            XCTAssertEqual(report.hints, [], "\(state.rawValue)")
+        }
+        for state in [ProcessInfo.ThermalState.serious, .critical] {
+            report.thermalState = state
+            XCTAssertEqual(report.hints, [.hot], "\(state.rawValue)")
+        }
+    }
+
+    func testLowPowerMode() {
+        var report = CallStatsReport(stats: stats())
+        report.lowPowerMode = true
+        XCTAssertEqual(report.hints, [.lowPower])
+    }
+
+    /// Heat and Low Power Mode are the phone's own state, not the core's
+    /// rating: they never change the quality the indicator shows.
+    func testDeviceConditionsLeaveTheQualityAlone() {
+        var report = CallStatsReport(stats: stats(heavyLoad: true, quality: .good))
+        report.thermalState = .critical
+        report.lowPowerMode = true
+        XCTAssertEqual(report.quality, .good)
+        XCTAssertEqual(report.rows.first { $0.id == .quality }?.value,
+                       CallStatsReport(stats: stats()).rows.first { $0.id == .quality }?.value)
+    }
+
+    func testDeviceLoadRow() {
+        let busy = CallStatsReport(stats: stats(lateSends: 1_234, cpuPercent: 37.6, heavyLoad: true)).rows
+            .first { $0.id == .deviceLoad }
+        let busyLabel = String(localized: "Busy")
+        let percent = CallStatsReport.percent(37.6, digits: 0)
+        XCTAssertEqual(busy?.value,
+                       String(localized: "\(busyLabel), \(UInt64(1_234).formatted()) late sends, app CPU \(percent)"))
+        XCTAssertTrue(busy?.isWarning ?? false)
+
+        let normal = CallStatsReport(stats: stats(lateSends: 0, cpuPercent: nil)).rows.first { $0.id == .deviceLoad }
+        let normalLabel = String(localized: "Normal")
+        XCTAssertEqual(normal?.value,
+                       String(localized: "\(normalLabel), \(UInt64(0).formatted()) late sends, app CPU not measured"))
+        XCTAssertFalse(normal?.isWarning ?? true)
     }
 
     func testMicGapHistoryCountsOnlyTheLastFiveSeconds() {
@@ -228,20 +290,36 @@ final class CallStatsReportTests: XCTestCase {
             "Network: wifi",
             "Media server: 203.0.113.20:31044 (local port 40002)",
             "Call duration: 125 s",
+            "Device load: normal (late sends 0, app CPU 12.4% of one core)",
+            "Thermal state: nominal",
+            "Low Power Mode: off",
             "Hints: high-loss",
         ] {
             XCTAssertTrue(text.contains(expected), "missing \(expected) in:\n\(text)")
         }
     }
 
+    func testCopyTextHasTheDeviceConditions() {
+        var report = CallStatsReport(stats: stats(lateSends: 87, cpuPercent: 64.3, heavyLoad: true))
+        report.thermalState = .serious
+        report.lowPowerMode = true
+        let text = report.copyText(at: Date(), appVersion: "1.0")
+        XCTAssertTrue(text.contains("Device load: busy (late sends 87, app CPU 64.3% of one core)"), text)
+        XCTAssertTrue(text.contains("Thermal state: serious"), text)
+        XCTAssertTrue(text.contains("Low Power Mode: on"), text)
+        XCTAssertTrue(text.contains("Hints: busy, hot, low-power"), text)
+    }
+
     func testCopyTextWithNothingMeasuredYet() {
         let report = CallStatsReport(stats: stats(sentPerSecond: nil, receivedPerSecond: nil,
-                                                  msSinceLastPacket: nil, mos: nil, quality: .unknown))
+                                                  msSinceLastPacket: nil, cpuPercent: nil, mos: nil,
+                                                  quality: .unknown))
         let text = report.copyText(at: Date(), appVersion: "1.0")
         XCTAssertTrue(text.contains("Quality: unknown (MOS n/a)"), text)
         XCTAssertTrue(text.contains("Packets per second: sent n/a, received n/a"), text)
         XCTAssertTrue(text.contains("Network: unknown"), text)
         XCTAssertTrue(text.contains("Call duration: n/a"), text)
+        XCTAssertTrue(text.contains("Device load: normal (late sends 0, app CPU n/a)"), text)
         XCTAssertFalse(text.contains("Hints:"), text)
     }
 

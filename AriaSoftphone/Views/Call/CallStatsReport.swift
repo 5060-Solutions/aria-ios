@@ -72,6 +72,10 @@ struct CallStatsReport: Equatable {
     /// How many mic gaps the last `MicGapHistory.window` seconds added; nil
     /// until there are two reads that far apart.
     var recentMicGaps: UInt64?
+    /// How hot the phone is, read by the app itself.
+    var thermalState: ProcessInfo.ThermalState = .nominal
+    /// Whether Low Power Mode is on, which slows the CPU down.
+    var lowPowerMode = false
 
     // MARK: Thresholds
 
@@ -125,6 +129,9 @@ struct CallStatsReport: Equatable {
         case noAudio = "no-audio"
         case slowSend = "slow-send"
         case micDropouts = "mic-dropouts"
+        case busy = "busy"
+        case hot = "hot"
+        case lowPower = "low-power"
         case notEncrypted = "not-encrypted"
 
         var message: String {
@@ -134,6 +141,9 @@ struct CallStatsReport: Equatable {
             case .noAudio: return String(localized: "No audio arriving from the other side")
             case .slowSend: return String(localized: "Sending audio slower than real time")
             case .micDropouts: return String(localized: "Microphone audio is dropping out")
+            case .busy: return String(localized: "Your phone is busy: audio may break up")
+            case .hot: return String(localized: "Your phone is hot and may be slowing down: audio may suffer")
+            case .lowPower: return String(localized: "Low Power Mode is on: it can affect call audio")
             case .notEncrypted: return String(localized: "Call is not encrypted")
             }
         }
@@ -145,6 +155,9 @@ struct CallStatsReport: Equatable {
             case .noAudio: return "speaker.slash"
             case .slowSend: return "speedometer"
             case .micDropouts: return "mic.badge.xmark"
+            case .busy: return "cpu"
+            case .hot: return "thermometer.high"
+            case .lowPower: return "battery.25percent"
             case .notEncrypted: return "lock.open.fill"
             }
         }
@@ -163,8 +176,18 @@ struct CallStatsReport: Equatable {
         if !stats.onHold, let recent = recentMicGaps, recent >= Self.micGapsDropping {
             hints.append(.micDropouts)
         }
+        // The core's own measure: send slots woken late, so frames go out
+        // bunched. Nothing is sent on hold.
+        if !stats.onHold, stats.heavyLoad { hints.append(.busy) }
+        if isHot { hints.append(.hot) }
+        if lowPowerMode { hints.append(.lowPower) }
         if !stats.encrypted { hints.append(.notEncrypted) }
         return hints
+    }
+
+    /// Serious or critical: iOS is throttling the phone to cool it down.
+    private var isHot: Bool {
+        thermalState == .serious || thermalState == .critical
     }
 
     /// Nothing from the far end for `noAudioMs`. Also when no packet has
@@ -178,8 +201,8 @@ struct CallStatsReport: Equatable {
     // MARK: Rows
 
     enum RowID: String, CaseIterable {
-        case quality, codec, encrypted, lossIn, lossOut, jitter, packetsPerSecond, micGaps, roundTrip,
-             network, mediaServer, duration
+        case quality, codec, encrypted, lossIn, lossOut, jitter, packetsPerSecond, micGaps, deviceLoad,
+             roundTrip, network, mediaServer, duration
     }
 
     struct Row: Identifiable, Equatable {
@@ -213,6 +236,8 @@ struct CallStatsReport: Equatable {
             Row(id: .micGaps, title: String(localized: "Mic gaps"),
                 value: String(localized: "\(stats.micGaps.formatted()) of \(stats.packetsSent.formatted()) frames"),
                 systemImage: "mic", isWarning: hints.contains(.micDropouts)),
+            Row(id: .deviceLoad, title: String(localized: "Device load"), value: deviceLoadValue,
+                systemImage: "cpu", isWarning: hints.contains(.busy)),
             Row(id: .roundTrip, title: String(localized: "Round trip"),
                 value: stats.rttMs.map(Self.milliseconds) ?? Self.notMeasured, systemImage: "arrow.triangle.2.circlepath"),
             Row(id: .network, title: String(localized: "Network"),
@@ -243,10 +268,19 @@ struct CallStatsReport: Equatable {
         return String(localized: "\(Self.whole(sent)) sent, \(Self.whole(received)) received")
     }
 
+    private var deviceLoadValue: String {
+        let load = stats.heavyLoad ? String(localized: "Busy") : String(localized: "Normal")
+        let late = stats.lateSends.formatted()
+        guard let cpu = stats.cpuPercent else {
+            return String(localized: "\(load), \(late) late sends, app CPU not measured")
+        }
+        return String(localized: "\(load), \(late) late sends, app CPU \(Self.percent(cpu, digits: 0))")
+    }
+
     static var notMeasured: String { String(localized: "Not measured") }
 
-    static func percent(_ value: Double) -> String {
-        (value / 100).formatted(.percent.precision(.fractionLength(1)))
+    static func percent(_ value: Double, digits: Int = 1) -> String {
+        (value / 100).formatted(.percent.precision(.fractionLength(digits)))
     }
 
     static func milliseconds(_ value: Double) -> String {
@@ -293,6 +327,10 @@ struct CallStatsReport: Equatable {
             "Mic gaps: \(s.micGaps) of \(s.packetsSent) frames"
                 + " (\(recentMicGaps.map(String.init) ?? "n/a") in the last \(Int(MicGapHistory.window)) s)",
             "Since last packet: \(s.msSinceLastPacket.map { "\($0) ms" } ?? "n/a")",
+            "Device load: \(s.heavyLoad ? "busy" : "normal") (late sends \(s.lateSends),"
+                + " app CPU \(s.cpuPercent.map { "\(number($0))% of one core" } ?? "n/a"))",
+            "Thermal state: \(Self.rawName(thermalState))",
+            "Low Power Mode: \(lowPowerMode ? "on" : "off")",
             "Round trip: \(s.rttMs.map { "\(number($0)) ms" } ?? "not measured (no RTCP)")",
             "Network: \(network?.rawName ?? "unknown")",
             "Media server: \(s.remoteAddress) (local port \(s.localPort))",
@@ -303,6 +341,17 @@ struct CallStatsReport: Equatable {
             lines.append("Hints: " + hints.map(\.rawValue).joined(separator: ", "))
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// For the copied snapshot, which stays in English.
+    static func rawName(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
     }
 }
 

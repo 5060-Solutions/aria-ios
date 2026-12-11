@@ -2809,6 +2809,25 @@ public struct CallStats: Equatable, Hashable {
      */
     public var micGaps: UInt64
     /**
+     * 20 ms send slots the phone woke up for 10 ms or more late: the send
+     * thread could not run on time because the device was busy or
+     * throttled (heavy load, thermal or power limits), not because of the
+     * network. Zero on a healthy call.
+     */
+    public var lateSends: UInt64
+    /**
+     * CPU time this app used over the last few seconds, as a percentage of
+     * one core (can pass 100 on several cores); null until two reads a
+     * second apart, or where the platform does not report it.
+     */
+    public var cpuPercent: Double?
+    /**
+     * The phone is too busy for clean audio: over the last few seconds, at
+     * least one send slot a second was late (`late_sends`). Audio may break
+     * up whatever the network does.
+     */
+    public var heavyLoad: Bool
+    /**
      * Milliseconds since the last incoming packet; null before the first.
      */
     public var msSinceLastPacket: UInt64?
@@ -2871,6 +2890,22 @@ public struct CallStats: Equatable, Hashable {
          * call; compare with `packets_sent`.
          */micGaps: UInt64, 
         /**
+         * 20 ms send slots the phone woke up for 10 ms or more late: the send
+         * thread could not run on time because the device was busy or
+         * throttled (heavy load, thermal or power limits), not because of the
+         * network. Zero on a healthy call.
+         */lateSends: UInt64, 
+        /**
+         * CPU time this app used over the last few seconds, as a percentage of
+         * one core (can pass 100 on several cores); null until two reads a
+         * second apart, or where the platform does not report it.
+         */cpuPercent: Double?, 
+        /**
+         * The phone is too busy for clean audio: over the last few seconds, at
+         * least one send slot a second was late (`late_sends`). Audio may break
+         * up whatever the network does.
+         */heavyLoad: Bool, 
+        /**
          * Milliseconds since the last incoming packet; null before the first.
          */msSinceLastPacket: UInt64?, 
         /**
@@ -2903,6 +2938,9 @@ public struct CallStats: Equatable, Hashable {
         self.sentPerSecond = sentPerSecond
         self.receivedPerSecond = receivedPerSecond
         self.micGaps = micGaps
+        self.lateSends = lateSends
+        self.cpuPercent = cpuPercent
+        self.heavyLoad = heavyLoad
         self.msSinceLastPacket = msSinceLastPacket
         self.rttMs = rttMs
         self.remoteAddress = remoteAddress
@@ -2944,6 +2982,9 @@ public struct FfiConverterTypeCallStats: FfiConverterRustBuffer {
                 sentPerSecond: FfiConverterOptionDouble.read(from: &buf), 
                 receivedPerSecond: FfiConverterOptionDouble.read(from: &buf), 
                 micGaps: FfiConverterUInt64.read(from: &buf), 
+                lateSends: FfiConverterUInt64.read(from: &buf), 
+                cpuPercent: FfiConverterOptionDouble.read(from: &buf), 
+                heavyLoad: FfiConverterBool.read(from: &buf), 
                 msSinceLastPacket: FfiConverterOptionUInt64.read(from: &buf), 
                 rttMs: FfiConverterOptionDouble.read(from: &buf), 
                 remoteAddress: FfiConverterString.read(from: &buf), 
@@ -2971,6 +3012,9 @@ public struct FfiConverterTypeCallStats: FfiConverterRustBuffer {
         FfiConverterOptionDouble.write(value.sentPerSecond, into: &buf)
         FfiConverterOptionDouble.write(value.receivedPerSecond, into: &buf)
         FfiConverterUInt64.write(value.micGaps, into: &buf)
+        FfiConverterUInt64.write(value.lateSends, into: &buf)
+        FfiConverterOptionDouble.write(value.cpuPercent, into: &buf)
+        FfiConverterBool.write(value.heavyLoad, into: &buf)
         FfiConverterOptionUInt64.write(value.msSinceLastPacket, into: &buf)
         FfiConverterOptionDouble.write(value.rttMs, into: &buf)
         FfiConverterString.write(value.remoteAddress, into: &buf)
