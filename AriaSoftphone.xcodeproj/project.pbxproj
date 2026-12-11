@@ -188,6 +188,7 @@
 		A8D95318D679C5C1FD337504 /* GlanceRefresherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3F62CFC03DBD92BFBB2BF7 /* GlanceRefresherTests.swift */; };
 		A9D8FBD0AB58846F54E43F24 /* EncryptionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5939D6F213F32E4C1CB9A3F9 /* EncryptionPolicyTests.swift */; };
 		AA1805ED78D868A9559124DA /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 94DAE79E42586BD42D8DEDAB /* SwiftUI.framework */; };
+		ACEF0EE6418AD1ABEB006662 /* ReadableWidth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96B7EEE8ACEB97A2B6584193 /* ReadableWidth.swift */; };
 		AD294B76D2C8420FF343DEB7 /* AudioBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0491015FDD77DD4568E4C0 /* AudioBridge.swift */; };
 		AE268F808CEB42F3C9091766 /* WatchStringsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5EA6EE2B51AB6C20DDC6300 /* WatchStringsTests.swift */; };
 		AED57697090AB346ED54E54C /* AriaWatchWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A4081851D6784A9AFA24BEC /* AriaWatchWidgets.swift */; };
@@ -497,6 +498,7 @@
 		94967915FF9E08A8B38AD9A4 /* OriginateCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginateCall.swift; sourceTree = "<group>"; };
 		94DAE79E42586BD42D8DEDAB /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		954166C5AE82844719D6C3E3 /* VoicemailPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicemailPlayer.swift; sourceTree = "<group>"; };
+		96B7EEE8ACEB97A2B6584193 /* ReadableWidth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadableWidth.swift; sourceTree = "<group>"; };
 		96EE5B4497BF73AFAB012F0C /* CallTranscription.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallTranscription.swift; sourceTree = "<group>"; };
 		977335B2802A80180636380B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		98BF94E5927B841D7D6A1A95 /* LaunchIntroTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchIntroTests.swift; sourceTree = "<group>"; };
@@ -793,6 +795,7 @@
 			children = (
 				7D5964705C3AAA855E92E512 /* DialPadMetrics.swift */,
 				BB18EE9A25EA3BFF1DC7B444 /* ListDetailLayout.swift */,
+				96B7EEE8ACEB97A2B6584193 /* ReadableWidth.swift */,
 				52D600DB1B22F44048B170F3 /* Theme.swift */,
 				457D816EAA63A2636B9661BD /* Typography.swift */,
 				B80353E59F2A7B20E36D33FE /* Components */,
@@ -1784,6 +1787,7 @@
 				52A18BEC94142B24C45ADA99 /* Proximity.swift in Sources */,
 				BDF6DCE8A5DBABD3726D886B /* PushHandler.swift in Sources */,
 				34936821AD741DA8EF4AC5B5 /* QRScannerView.swift in Sources */,
+				ACEF0EE6418AD1ABEB006662 /* ReadableWidth.swift in Sources */,
 				A37926D19A4949F9EC8D3801 /* RecordingTone.swift in Sources */,
 				A1D13B0B40B4723A786AA67D /* RecordingsStore.swift in Sources */,
 				89B14486BF48BCF41F66E55D /* RecordingsView.swift in Sources */,
@@ -1935,7 +1939,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -2272,7 +2276,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

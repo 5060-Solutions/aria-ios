@@ -18,6 +18,7 @@ struct ForwardingView: View {
             }
             .padding(.horizontal, Space.screenMargin)
             .padding(.vertical, Space.m)
+            .readableWidth()
         }
         .background(AriaColor.background)
         .scrollDismissesKeyboard(.interactively)

@@ -98,6 +98,7 @@ struct ContactsView: View {
             }
         }
         .ariaListStyle()
+        .readableWidth()
         .listSectionIndexVisibility(.visible)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: Text("Name or number"))
@@ -334,6 +335,7 @@ struct ContactDetailView: View {
             }
             .padding(.horizontal, Space.screenMargin)
             .padding(.bottom, Space.xl)
+            .readableWidth()
         }
         .background(AriaColor.background)
         .navigationBarTitleDisplayMode(.inline)

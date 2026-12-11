@@ -74,6 +74,7 @@ struct OnboardingView: View {
             .padding(.bottom, Space.xxxl + Space.xl)
         }
         .padding(.horizontal, Space.xxl)
+        .readableWidth(ReadableWidth.actions)
     }
 
     // MARK: Setup method
@@ -98,6 +99,7 @@ struct OnboardingView: View {
             .padding(.bottom, Space.xxxl + Space.xl)
         }
         .padding(.horizontal, Space.xxl)
+        .readableWidth(ReadableWidth.actions)
     }
 
     // MARK: Permissions
@@ -132,6 +134,7 @@ struct OnboardingView: View {
             .padding(.bottom, Space.xxxl)
         }
         .padding(.horizontal, Space.xxl)
+        .readableWidth(ReadableWidth.actions)
     }
 
     private func pageHeader(systemImage: String, title: LocalizedStringKey, message: LocalizedStringKey) -> some View {

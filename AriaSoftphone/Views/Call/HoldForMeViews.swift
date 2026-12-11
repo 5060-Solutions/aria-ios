@@ -275,17 +275,36 @@ struct HoldForMeSection: View {
     var body: some View {
         if model.available {
             SectionCard(title: Text("Hold for me"), footer: model.settingsError.map { Text($0) }) {
-                Picker("Hold for me greeting", selection: selection) {
-                    ForEach(HoldGreeting.allCases, id: \.self) { greeting in
-                        Text(HoldForMeSheet.title(greeting))
-                            .tag(greeting)
-                            .disabled(greeting == .assistant && !assistantAvailable)
+                // A row like the other cards' rows, the full width of the
+                // card. The bare picker left the card as narrow as its
+                // label, centered under a centered title.
+                HStack(spacing: Space.s) {
+                    Image(systemName: "hourglass")
+                        .font(.body)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .foregroundStyle(AriaColor.primary)
+                        .frame(width: ComponentSize.rowIcon)
+                        .accessibilityHidden(true)
+                    Text("When they pick up")
+                        .ariaFont(.body)
+                        .foregroundStyle(AriaColor.onSurface)
+                        .accessibilityHidden(true)
+                    Spacer(minLength: Space.xs)
+                    // Titled with the visible label, so Voice Control finds it
+                    // by what is on screen.
+                    Picker("When they pick up", selection: selection) {
+                        ForEach(HoldGreeting.allCases, id: \.self) { greeting in
+                            Text(HoldForMeSheet.title(greeting))
+                                .tag(greeting)
+                                .disabled(greeting == .assistant && !assistantAvailable)
+                        }
                     }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .tint(AriaColor.primary)
+                    .accessibilityIdentifier("settings.holdForMeGreeting")
                 }
-                .pickerStyle(.menu)
-                .tint(AriaColor.primary)
-                .frame(minHeight: ComponentSize.iconButton)
-                .accessibilityIdentifier("settings.holdForMeGreeting")
+                .frame(maxWidth: .infinity, minHeight: ComponentSize.row, alignment: .leading)
             }
             .disabled(model.settings == nil)
             .task { await model.loadSettings() }
