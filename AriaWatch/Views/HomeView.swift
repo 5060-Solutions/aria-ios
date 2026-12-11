@@ -9,6 +9,8 @@ struct HomeView: View {
     @State private var chat: ChatModel
     @State private var recents: RecentsModel
     @State private var forwarding: ForwardingModel
+    @State private var directory: WatchDirectory
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Every screen's model is made here, never in `body`: `@State` keeps the
     /// first ones for as long as this HomeView lives, which is one account
@@ -24,6 +26,17 @@ struct HomeView: View {
             pbx: pbx, ownExtension: state.store.account?.extensionNumber ?? "",
             seen: { glance.seen($0) }, glance: glance))
         _forwarding = State(initialValue: ForwardingModel(pbx: pbx))
+        // One per account, like the models above; the scope keeps another
+        // account's copy on disk from ever being shown.
+        let store = state.store
+        let scope: @Sendable () -> String? = {
+            #if DEBUG
+            if WatchFixtures.enabled { return "fixture" }
+            #endif
+            guard let generation = store.heldGeneration else { return nil }
+            return "\(generation)|\(store.tenantId ?? "")"
+        }
+        _directory = State(initialValue: WatchDirectory(pbx: pbx, scope: scope))
     }
 
     /// Chat is the extension's: with no extension id held there is nothing to ask for.
@@ -39,13 +52,13 @@ struct HomeView: View {
             List {
                 NavigationLink {
                     TalkOnHost(pbx: pbx) { onCall, onQuickCall in
-                        KeypadView(onCall: onCall, onQuickCall: onQuickCall)
+                        KeypadView(onCall: onCall, onQuickCall: onQuickCall, directory: directory)
                     }
                 } label: {
                     Label("Keypad", systemImage: "circle.grid.3x3.fill")
                 }
                 NavigationLink {
-                    RecentsView(pbx: pbx, model: recents, messages: messages)
+                    RecentsView(pbx: pbx, model: recents, messages: messages, directory: directory)
                 } label: {
                     Label("Recents", systemImage: "clock")
                 }
@@ -98,9 +111,13 @@ struct HomeView: View {
             }
             .navigationTitle("Aria")
             .task {
+                await directory.refresh()
                 await voicemail.refresh()
                 await messages.refresh()
                 if hasExtension { await chat.refresh() }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await directory.refresh() } }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
