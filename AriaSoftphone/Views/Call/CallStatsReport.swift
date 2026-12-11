@@ -34,6 +34,16 @@ enum CallNetworkKind: Equatable {
         }
     }
 
+    var systemImage: String {
+        switch self {
+        case .wifi: return "wifi"
+        case .cellular: return "antenna.radiowaves.left.and.right"
+        case .wired: return "cable.connector"
+        case .other: return "network"
+        case .offline: return "wifi.slash"
+        }
+    }
+
     /// For the copied snapshot, which stays in English.
     var rawName: String {
         switch self {
@@ -108,8 +118,14 @@ struct CallStatsReport: Equatable {
 
     // MARK: Hints
 
-    enum Hint: Equatable, CaseIterable {
-        case highLoss, unsteady, noAudio, slowSend, micDropouts, notEncrypted
+    /// The raw values are the stable names "Copy stats" writes.
+    enum Hint: String, Equatable, CaseIterable {
+        case highLoss = "high-loss"
+        case unsteady = "unsteady"
+        case noAudio = "no-audio"
+        case slowSend = "slow-send"
+        case micDropouts = "mic-dropouts"
+        case notEncrypted = "not-encrypted"
 
         var message: String {
             switch self {
@@ -137,11 +153,10 @@ struct CallStatsReport: Equatable {
     /// The hints whose thresholds the call has crossed, most serious first.
     var hints: [Hint] {
         var hints: [Hint] = []
-        if !stats.onHold, let silent = stats.msSinceLastPacket, silent >= Self.noAudioMs {
-            hints.append(.noAudio)
-        }
-        if stats.recentLossPercent >= Self.highLossPercent { hints.append(.highLoss) }
-        if stats.jitterMs >= Self.highJitterMs { hints.append(.unsteady) }
+        if !stats.onHold, noAudioArriving { hints.append(.noAudio) }
+        // On hold the core freezes loss and jitter: nothing to judge.
+        if !stats.onHold, stats.recentLossPercent >= Self.highLossPercent { hints.append(.highLoss) }
+        if !stats.onHold, stats.jitterMs >= Self.highJitterMs { hints.append(.unsteady) }
         if !stats.onHold, let sent = stats.sentPerSecond, sent < Self.slowSendPerSecond {
             hints.append(.slowSend)
         }
@@ -150,6 +165,14 @@ struct CallStatsReport: Equatable {
         }
         if !stats.encrypted { hints.append(.notEncrypted) }
         return hints
+    }
+
+    /// Nothing from the far end for `noAudioMs`. Also when no packet has
+    /// arrived at all: the core then rates the call Poor with no MOS (timed
+    /// from the start of media) while `msSinceLastPacket` is still null.
+    private var noAudioArriving: Bool {
+        if let silent = stats.msSinceLastPacket, silent >= Self.noAudioMs { return true }
+        return stats.quality == .poor && stats.mos == nil
     }
 
     // MARK: Rows
@@ -193,7 +216,8 @@ struct CallStatsReport: Equatable {
             Row(id: .roundTrip, title: String(localized: "Round trip"),
                 value: stats.rttMs.map(Self.milliseconds) ?? Self.notMeasured, systemImage: "arrow.triangle.2.circlepath"),
             Row(id: .network, title: String(localized: "Network"),
-                value: network?.label ?? String(localized: "Unknown"), systemImage: "wifi"),
+                value: network?.label ?? String(localized: "Unknown"),
+                systemImage: network?.systemImage ?? "network"),
             Row(id: .mediaServer, title: String(localized: "Media server"),
                 value: stats.remoteAddress.isEmpty ? "–" : stats.remoteAddress, systemImage: "server.rack"),
             Row(id: .duration, title: String(localized: "Call duration"),
@@ -276,7 +300,7 @@ struct CallStatsReport: Equatable {
         ]
         let hints = hints
         if !hints.isEmpty {
-            lines.append("Hints: " + hints.map { "\($0)" }.joined(separator: ", "))
+            lines.append("Hints: " + hints.map(\.rawValue).joined(separator: ", "))
         }
         return lines.joined(separator: "\n")
     }

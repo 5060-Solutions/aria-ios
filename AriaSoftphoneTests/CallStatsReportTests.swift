@@ -68,6 +68,28 @@ final class CallStatsReportTests: XCTestCase {
         XCTAssertEqual(CallStatsReport(stats: stats(msSinceLastPacket: nil)).hints, [])
     }
 
+    /// No packet has ever arrived: the core says Poor with no MOS while
+    /// msSinceLastPacket is still null.
+    func testNoAudioWhenNothingEverArrived() {
+        let silent = stats(msSinceLastPacket: nil, mos: nil, quality: .poor)
+        XCTAssertEqual(CallStatsReport(stats: silent).hints, [.noAudio])
+        // Poor from loss has a MOS: not "no audio".
+        XCTAssertEqual(CallStatsReport(stats: stats(msSinceLastPacket: nil, mos: 2.1, quality: .poor)).hints, [])
+        XCTAssertEqual(CallStatsReport(stats: stats(onHold: true, msSinceLastPacket: nil, mos: nil, quality: .poor)).hints, [])
+    }
+
+    /// The core freezes loss and jitter on hold: no loss or jitter hints.
+    func testHoldRaisesNoLossOrJitterHints() {
+        let held = stats(onHold: true, recentLossPercent: 8, jitterMs: 90, sentPerSecond: 0, msSinceLastPacket: 30_000)
+        XCTAssertEqual(CallStatsReport(stats: held).hints, [])
+        XCTAssertEqual(CallStatsReport(stats: stats(encrypted: false, onHold: true)).hints, [.notEncrypted])
+    }
+
+    func testHintsHaveStableDistinctNames() {
+        let names = CallStatsReport.Hint.allCases.map(\.rawValue)
+        XCTAssertEqual(names, ["high-loss", "unsteady", "no-audio", "slow-send", "mic-dropouts", "not-encrypted"])
+    }
+
     func testSendingSlowerThanRealTime() {
         XCTAssertEqual(CallStatsReport(stats: stats(sentPerSecond: 45)).hints, [])
         XCTAssertEqual(CallStatsReport(stats: stats(sentPerSecond: 44.9)).hints, [.slowSend])
@@ -177,6 +199,10 @@ final class CallStatsReportTests: XCTestCase {
         XCTAssertEqual(CallNetworkKind(isSatisfied: true, wifi: false, cellular: false, wired: false), .other)
         XCTAssertEqual(CallNetworkKind(isSatisfied: false, wifi: true, cellular: false, wired: false), .offline)
         XCTAssertEqual(CallNetworkKind.wifi.label, "Wi-Fi")
+        let kinds: [CallNetworkKind] = [.wifi, .cellular, .wired, .other, .offline]
+        XCTAssertEqual(Set(kinds.map(\.systemImage)).count, kinds.count, "each kind has its own symbol")
+        let rows = CallStatsReport(stats: stats(), network: .cellular).rows
+        XCTAssertEqual(rows.first { $0.id == .network }?.systemImage, "antenna.radiowaves.left.and.right")
     }
 
     // MARK: Copy
@@ -202,7 +228,7 @@ final class CallStatsReportTests: XCTestCase {
             "Network: wifi",
             "Media server: 203.0.113.20:31044 (local port 40002)",
             "Call duration: 125 s",
-            "Hints: highLoss",
+            "Hints: high-loss",
         ] {
             XCTAssertTrue(text.contains(expected), "missing \(expected) in:\n\(text)")
         }

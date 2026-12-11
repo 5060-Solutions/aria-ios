@@ -11771,24 +11771,24 @@
         }
       }
     },
-    "Measured on this iPhone. How your audio reaches the other side is not measured." : {
+    "Measured on this device. How your audio reaches the other side is not measured." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Medido en este iPhone. No se mide cómo llega tu audio al otro lado."
+            "value" : "Medido en este dispositivo. No se mide cómo llega tu audio al otro lado."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auf diesem iPhone gemessen. Wie dein Ton beim Gegenüber ankommt, wird nicht gemessen."
+            "value" : "Auf diesem Gerät gemessen. Wie dein Ton beim Gegenüber ankommt, wird nicht gemessen."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mesuré sur cet iPhone. La façon dont votre son parvient à l’autre personne n’est pas mesurée."
+            "value" : "Mesuré sur cet appareil. La façon dont votre son parvient à l’autre personne n’est pas mesurée."
           }
         }
       }

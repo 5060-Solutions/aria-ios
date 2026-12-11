@@ -16,21 +16,20 @@ final class CallStatsMonitor: ObservableObject {
 
     private var micGaps = MicGapHistory()
 
-    private var pathMonitor: NWPathMonitor?
-
     /// Poll `callId` until the task is cancelled (the call ends, another
     /// call takes the screen, or the call screen goes away). Nil clears the
     /// stats and polls nothing.
     func run(callId: String?) async {
+        // Nothing from the previous call carries over.
+        stats = nil
+        network = nil
         micGaps.reset()
         recentMicGaps = nil
-        guard let callId else {
-            stats = nil
-            stopNetwork()
-            return
-        }
-        startNetwork()
-        defer { stopNetwork() }
+        guard let callId else { return }
+        // This run's own monitor: when calls swap, the old run's cleanup
+        // cancels only its own.
+        let pathMonitor = startNetwork()
+        defer { pathMonitor.cancel() }
         while !Task.isCancelled {
             // Off the main actor: the read takes the engine's call lock,
             // which signaling can hold for a moment.
@@ -56,8 +55,7 @@ final class CallStatsMonitor: ObservableObject {
         return SipEngineManager.shared.callStats(callId: callId)
     }
 
-    private func startNetwork() {
-        guard pathMonitor == nil else { return }
+    private func startNetwork() -> NWPathMonitor {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             let kind = CallNetworkKind(
@@ -71,12 +69,7 @@ final class CallStatsMonitor: ObservableObject {
             }
         }
         monitor.start(queue: DispatchQueue(label: "com.5060.aria.call-stats-network"))
-        pathMonitor = monitor
-    }
-
-    private func stopNetwork() {
-        pathMonitor?.cancel()
-        pathMonitor = nil
+        return monitor
     }
 }
 
@@ -192,7 +185,7 @@ struct CallStatsSheet: View {
                     if !report.hints.isEmpty {
                         hints(report.hints)
                     }
-                    SectionCard(footer: Text("Measured on this iPhone. How your audio reaches the other side is not measured.")) {
+                    SectionCard(footer: Text("Measured on this device. How your audio reaches the other side is not measured.")) {
                         ForEach(Array(report.rows.enumerated()), id: \.element.id) { index, row in
                             SectionRow(title: Text(row.title), systemImage: row.systemImage,
                                        showsDivider: index < report.rows.count - 1) {
