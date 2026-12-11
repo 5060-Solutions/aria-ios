@@ -50,9 +50,9 @@ typedef void (*UniffiRustFutureContinuationCallback)(uint64_t, int8_t
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_FREE
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_FREE
-typedef void (*UniffiForeignFutureFree)(uint64_t
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_DROPPED_CALLBACK
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_DROPPED_CALLBACK
+typedef void (*UniffiForeignFutureDroppedCallback)(uint64_t
     );
 
 #endif
@@ -62,192 +62,184 @@ typedef void (*UniffiCallbackInterfaceFree)(uint64_t
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE
-typedef struct UniffiForeignFuture {
-    uint64_t handle;
-    UniffiForeignFutureFree _Nonnull free;
-} UniffiForeignFuture;
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CLONE
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CLONE
+typedef uint64_t (*UniffiCallbackInterfaceClone)(uint64_t
+    );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U8
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U8
-typedef struct UniffiForeignFutureStructU8 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_DROPPED_CALLBACK_STRUCT
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_DROPPED_CALLBACK_STRUCT
+typedef struct UniffiForeignFutureDroppedCallbackStruct {
+    uint64_t handle;
+    UniffiForeignFutureDroppedCallback _Nonnull free;
+} UniffiForeignFutureDroppedCallbackStruct;
+
+#endif
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U8
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U8
+typedef struct UniffiForeignFutureResultU8 {
     uint8_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructU8;
+} UniffiForeignFutureResultU8;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U8
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U8
-typedef void (*UniffiForeignFutureCompleteU8)(uint64_t, UniffiForeignFutureStructU8
+typedef void (*UniffiForeignFutureCompleteU8)(uint64_t, UniffiForeignFutureResultU8
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I8
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I8
-typedef struct UniffiForeignFutureStructI8 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I8
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I8
+typedef struct UniffiForeignFutureResultI8 {
     int8_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructI8;
+} UniffiForeignFutureResultI8;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I8
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I8
-typedef void (*UniffiForeignFutureCompleteI8)(uint64_t, UniffiForeignFutureStructI8
+typedef void (*UniffiForeignFutureCompleteI8)(uint64_t, UniffiForeignFutureResultI8
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U16
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U16
-typedef struct UniffiForeignFutureStructU16 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U16
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U16
+typedef struct UniffiForeignFutureResultU16 {
     uint16_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructU16;
+} UniffiForeignFutureResultU16;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U16
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U16
-typedef void (*UniffiForeignFutureCompleteU16)(uint64_t, UniffiForeignFutureStructU16
+typedef void (*UniffiForeignFutureCompleteU16)(uint64_t, UniffiForeignFutureResultU16
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I16
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I16
-typedef struct UniffiForeignFutureStructI16 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I16
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I16
+typedef struct UniffiForeignFutureResultI16 {
     int16_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructI16;
+} UniffiForeignFutureResultI16;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I16
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I16
-typedef void (*UniffiForeignFutureCompleteI16)(uint64_t, UniffiForeignFutureStructI16
+typedef void (*UniffiForeignFutureCompleteI16)(uint64_t, UniffiForeignFutureResultI16
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U32
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U32
-typedef struct UniffiForeignFutureStructU32 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U32
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U32
+typedef struct UniffiForeignFutureResultU32 {
     uint32_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructU32;
+} UniffiForeignFutureResultU32;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U32
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U32
-typedef void (*UniffiForeignFutureCompleteU32)(uint64_t, UniffiForeignFutureStructU32
+typedef void (*UniffiForeignFutureCompleteU32)(uint64_t, UniffiForeignFutureResultU32
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I32
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I32
-typedef struct UniffiForeignFutureStructI32 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I32
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I32
+typedef struct UniffiForeignFutureResultI32 {
     int32_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructI32;
+} UniffiForeignFutureResultI32;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I32
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I32
-typedef void (*UniffiForeignFutureCompleteI32)(uint64_t, UniffiForeignFutureStructI32
+typedef void (*UniffiForeignFutureCompleteI32)(uint64_t, UniffiForeignFutureResultI32
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U64
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U64
-typedef struct UniffiForeignFutureStructU64 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U64
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U64
+typedef struct UniffiForeignFutureResultU64 {
     uint64_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructU64;
+} UniffiForeignFutureResultU64;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U64
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U64
-typedef void (*UniffiForeignFutureCompleteU64)(uint64_t, UniffiForeignFutureStructU64
+typedef void (*UniffiForeignFutureCompleteU64)(uint64_t, UniffiForeignFutureResultU64
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I64
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I64
-typedef struct UniffiForeignFutureStructI64 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I64
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I64
+typedef struct UniffiForeignFutureResultI64 {
     int64_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructI64;
+} UniffiForeignFutureResultI64;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I64
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I64
-typedef void (*UniffiForeignFutureCompleteI64)(uint64_t, UniffiForeignFutureStructI64
+typedef void (*UniffiForeignFutureCompleteI64)(uint64_t, UniffiForeignFutureResultI64
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_F32
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_F32
-typedef struct UniffiForeignFutureStructF32 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_F32
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_F32
+typedef struct UniffiForeignFutureResultF32 {
     float returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructF32;
+} UniffiForeignFutureResultF32;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_F32
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_F32
-typedef void (*UniffiForeignFutureCompleteF32)(uint64_t, UniffiForeignFutureStructF32
+typedef void (*UniffiForeignFutureCompleteF32)(uint64_t, UniffiForeignFutureResultF32
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_F64
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_F64
-typedef struct UniffiForeignFutureStructF64 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_F64
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_F64
+typedef struct UniffiForeignFutureResultF64 {
     double returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructF64;
+} UniffiForeignFutureResultF64;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_F64
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_F64
-typedef void (*UniffiForeignFutureCompleteF64)(uint64_t, UniffiForeignFutureStructF64
+typedef void (*UniffiForeignFutureCompleteF64)(uint64_t, UniffiForeignFutureResultF64
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_POINTER
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_POINTER
-typedef struct UniffiForeignFutureStructPointer {
-    void*_Nonnull returnValue;
-    RustCallStatus callStatus;
-} UniffiForeignFutureStructPointer;
-
-#endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_POINTER
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_POINTER
-typedef void (*UniffiForeignFutureCompletePointer)(uint64_t, UniffiForeignFutureStructPointer
-    );
-
-#endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_RUST_BUFFER
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_RUST_BUFFER
-typedef struct UniffiForeignFutureStructRustBuffer {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_RUST_BUFFER
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_RUST_BUFFER
+typedef struct UniffiForeignFutureResultRustBuffer {
     RustBuffer returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructRustBuffer;
+} UniffiForeignFutureResultRustBuffer;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_RUST_BUFFER
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_RUST_BUFFER
-typedef void (*UniffiForeignFutureCompleteRustBuffer)(uint64_t, UniffiForeignFutureStructRustBuffer
+typedef void (*UniffiForeignFutureCompleteRustBuffer)(uint64_t, UniffiForeignFutureResultRustBuffer
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_VOID
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_VOID
-typedef struct UniffiForeignFutureStructVoid {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_VOID
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_VOID
+typedef struct UniffiForeignFutureResultVoid {
     RustCallStatus callStatus;
-} UniffiForeignFutureStructVoid;
+} UniffiForeignFutureResultVoid;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_VOID
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_VOID
-typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureStructVoid
+typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureResultVoid
     );
 
 #endif
@@ -310,308 +302,310 @@ typedef void (*UniffiCallbackInterfacePlatformAudioBridgeMethod1)(uint64_t, uint
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_MOBILE_EVENT_HANDLER
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_MOBILE_EVENT_HANDLER
 typedef struct UniffiVTableCallbackInterfaceMobileEventHandler {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfaceMobileEventHandlerMethod0 _Nonnull onRegistrationChanged;
     UniffiCallbackInterfaceMobileEventHandlerMethod1 _Nonnull onIncomingCall;
     UniffiCallbackInterfaceMobileEventHandlerMethod2 _Nonnull onCallStateChanged;
     UniffiCallbackInterfaceMobileEventHandlerMethod3 _Nonnull onMediaStats;
     UniffiCallbackInterfaceMobileEventHandlerMethod4 _Nonnull onError;
     UniffiCallbackInterfaceMobileEventHandlerMethod5 _Nonnull onAuthRequired;
-    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
 } UniffiVTableCallbackInterfaceMobileEventHandler;
 
 #endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_AUDIO_BRIDGE
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PLATFORM_AUDIO_BRIDGE
 typedef struct UniffiVTableCallbackInterfacePlatformAudioBridge {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfacePlatformAudioBridgeMethod0 _Nonnull onPlaybackAudio;
     UniffiCallbackInterfacePlatformAudioBridgeMethod1 _Nonnull onCaptureAudio;
-    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
 } UniffiVTableCallbackInterfacePlatformAudioBridge;
 
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_CLONE_ARIAMOBILEENGINE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_CLONE_ARIAMOBILEENGINE
-void*_Nonnull uniffi_aria_mobile_core_fn_clone_ariamobileengine(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_aria_mobile_core_fn_clone_ariamobileengine(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_FREE_ARIAMOBILEENGINE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_FREE_ARIAMOBILEENGINE
-void uniffi_aria_mobile_core_fn_free_ariamobileengine(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_free_ariamobileengine(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_CONSTRUCTOR_ARIAMOBILEENGINE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_CONSTRUCTOR_ARIAMOBILEENGINE_NEW
-void*_Nonnull uniffi_aria_mobile_core_fn_constructor_ariamobileengine_new(RustBuffer gateway_config, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_aria_mobile_core_fn_constructor_ariamobileengine_new(RustBuffer gateway_config, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_ACCEPT_INCOMING_CALL
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_ACCEPT_INCOMING_CALL
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_incoming_call(void*_Nonnull ptr, RustBuffer call_token, RustBuffer preferred_codecs, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_incoming_call(uint64_t ptr, RustBuffer call_token, RustBuffer preferred_codecs, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_AVAILABLE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_AVAILABLE
-int8_t uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_available(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+int8_t uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_available(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_CANCEL_DOWNLOAD
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_CANCEL_DOWNLOAD
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_cancel_download(void*_Nonnull ptr, RustBuffer model_id, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_cancel_download(uint64_t ptr, RustBuffer model_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_CLEAR_INSIGHTS
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_CLEAR_INSIGHTS
-uint64_t uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_clear_insights(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_clear_insights(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_DELETE_INSIGHT
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_DELETE_INSIGHT
-int8_t uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_insight(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+int8_t uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_insight(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_DELETE_MODEL
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_DELETE_MODEL
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_model(void*_Nonnull ptr, RustBuffer model_id, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_model(uint64_t ptr, RustBuffer model_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_DISCARD_CAPTURE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_DISCARD_CAPTURE
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_discard_capture(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_discard_capture(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_DOWNLOAD_PROGRESS
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_DOWNLOAD_PROGRESS
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_download_progress(void*_Nonnull ptr, RustBuffer model_id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_download_progress(uint64_t ptr, RustBuffer model_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_INIT
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_INIT
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_init(void*_Nonnull ptr, RustBuffer storage_dir, RustBuffer insight_key, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_init(uint64_t ptr, RustBuffer storage_dir, RustBuffer insight_key, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_INSIGHT
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_INSIGHT
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insight(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insight(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_INSIGHTS
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_INSIGHTS
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insights(void*_Nonnull ptr, uint32_t limit, uint32_t offset, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insights(uint64_t ptr, uint32_t limit, uint32_t offset, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_MODELS
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_MODELS
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_models(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_models(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_START_CAPTURE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_START_CAPTURE
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_capture(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_capture(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_START_DOWNLOAD
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_START_DOWNLOAD
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_download(void*_Nonnull ptr, RustBuffer model_id, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_download(uint64_t ptr, RustBuffer model_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_STOP_CAPTURE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_STOP_CAPTURE
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_stop_capture(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_stop_capture(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_TRANSCRIBE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_AI_TRANSCRIBE
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_transcribe(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_transcribe(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_CALL_IS_ENCRYPTED
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_CALL_IS_ENCRYPTED
-int8_t uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+int8_t uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_CHECK_REMOTE_HANGUP
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_CHECK_REMOTE_HANGUP
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_check_remote_hangup(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_check_remote_hangup(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_CONFERENCE_MERGE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_CONFERENCE_MERGE
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_merge(void*_Nonnull ptr, RustBuffer call_a, RustBuffer call_b, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_merge(uint64_t ptr, RustBuffer call_a, RustBuffer call_b, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_CONFERENCE_SPLIT
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_CONFERENCE_SPLIT
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_split(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_split(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_CURRENT_GATEWAY
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_CURRENT_GATEWAY
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_current_gateway(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_current_gateway(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_FETCH_ORIGINATE_REFER
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_FETCH_ORIGINATE_REFER
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(void*_Nonnull ptr, RustBuffer call_token, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(uint64_t ptr, RustBuffer call_token, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_GET_ACTIVE_CALL
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_GET_ACTIVE_CALL
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_get_active_call(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_get_active_call(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_GET_CALLS
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_GET_CALLS
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_get_calls(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_get_calls(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_GET_MEDIA_STATS
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_GET_MEDIA_STATS
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_get_media_stats(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_get_media_stats(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_GET_RX_AUDIO_LEVEL
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_GET_RX_AUDIO_LEVEL
-float uniffi_aria_mobile_core_fn_method_ariamobileengine_get_rx_audio_level(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+float uniffi_aria_mobile_core_fn_method_ariamobileengine_get_rx_audio_level(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_GET_TX_AUDIO_LEVEL
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_GET_TX_AUDIO_LEVEL
-float uniffi_aria_mobile_core_fn_method_ariamobileengine_get_tx_audio_level(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+float uniffi_aria_mobile_core_fn_method_ariamobileengine_get_tx_audio_level(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_HANDLE_PUSH_NOTIFICATION
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_HANDLE_PUSH_NOTIFICATION
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_handle_push_notification(void*_Nonnull ptr, RustBuffer payload, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_handle_push_notification(uint64_t ptr, RustBuffer payload, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_HANGUP
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_HANGUP
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_hangup(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_hangup(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_IS_RECORDING
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_IS_RECORDING
-int8_t uniffi_aria_mobile_core_fn_method_ariamobileengine_is_recording(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+int8_t uniffi_aria_mobile_core_fn_method_ariamobileengine_is_recording(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_MAKE_CALL
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_MAKE_CALL
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call(void*_Nonnull ptr, RustBuffer uri, RustBuffer credentials, RustBuffer preferred_codecs, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call(uint64_t ptr, RustBuffer uri, RustBuffer credentials, RustBuffer preferred_codecs, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_MAKE_CALL_WITH_ID
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_MAKE_CALL_WITH_ID
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(void*_Nonnull ptr, RustBuffer call_id, RustBuffer uri, RustBuffer credentials, RustBuffer preferred_codecs, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(uint64_t ptr, RustBuffer call_id, RustBuffer uri, RustBuffer credentials, RustBuffer preferred_codecs, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_NOTIFY_NETWORK_CHANGE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_NOTIFY_NETWORK_CHANGE
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_REGISTER_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_REGISTER_DEVICE
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_register_device(void*_Nonnull ptr, RustBuffer registration, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_register_device(uint64_t ptr, RustBuffer registration, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_REJECT_INCOMING_CALL
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_REJECT_INCOMING_CALL
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_reject_incoming_call(void*_Nonnull ptr, RustBuffer call_token, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_reject_incoming_call(uint64_t ptr, RustBuffer call_token, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SEND_DTMF
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SEND_DTMF
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_send_dtmf(void*_Nonnull ptr, RustBuffer call_id, RustBuffer digit, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_send_dtmf(uint64_t ptr, RustBuffer call_id, RustBuffer digit, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_AUDIO_BRIDGE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_AUDIO_BRIDGE
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_audio_bridge(void*_Nonnull ptr, uint64_t bridge, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_audio_bridge(uint64_t ptr, uint64_t bridge, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_CODEC_PREFERENCES
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_CODEC_PREFERENCES
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_codec_preferences(void*_Nonnull ptr, RustBuffer codecs, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_codec_preferences(uint64_t ptr, RustBuffer codecs, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_DNS_SERVERS
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_DNS_SERVERS
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_dns_servers(void*_Nonnull ptr, RustBuffer servers, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_dns_servers(uint64_t ptr, RustBuffer servers, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_EVENT_HANDLER
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_EVENT_HANDLER
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_event_handler(void*_Nonnull ptr, uint64_t handler, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_event_handler(uint64_t ptr, uint64_t handler, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_GATEWAY_TOKEN
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_GATEWAY_TOKEN
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_gateway_token(void*_Nonnull ptr, RustBuffer token, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_gateway_token(uint64_t ptr, RustBuffer token, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_HOLD
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_HOLD
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_hold(void*_Nonnull ptr, RustBuffer call_id, int8_t on_hold, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_hold(uint64_t ptr, RustBuffer call_id, int8_t on_hold, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_MUTE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SET_MUTE
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_mute(void*_Nonnull ptr, RustBuffer call_id, int8_t muted, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_set_mute(uint64_t ptr, RustBuffer call_id, int8_t muted, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_START_RECORDING
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_START_RECORDING
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(void*_Nonnull ptr, RustBuffer call_id, RustBuffer path, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(uint64_t ptr, RustBuffer call_id, RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_START_RECORDING_WITH_CONSENT_TONE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_START_RECORDING_WITH_CONSENT_TONE
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(void*_Nonnull ptr, RustBuffer call_id, RustBuffer path, uint32_t repeat_secs, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(uint64_t ptr, RustBuffer call_id, RustBuffer path, uint32_t repeat_secs, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_STOP_RECORDING
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_STOP_RECORDING
-RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_stop_recording(void*_Nonnull ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_stop_recording(uint64_t ptr, RustBuffer call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SWAP_CALLS
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_SWAP_CALLS
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_swap_calls(void*_Nonnull ptr, RustBuffer active_call_id, RustBuffer held_call_id, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_swap_calls(uint64_t ptr, RustBuffer active_call_id, RustBuffer held_call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_TRANSFER_ATTENDED
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_TRANSFER_ATTENDED
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_attended(void*_Nonnull ptr, RustBuffer call_id, RustBuffer consult_call_id, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_attended(uint64_t ptr, RustBuffer call_id, RustBuffer consult_call_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_TRANSFER_CALL
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_TRANSFER_CALL
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_call(void*_Nonnull ptr, RustBuffer call_id, RustBuffer target, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_call(uint64_t ptr, RustBuffer call_id, RustBuffer target, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_UNREGISTER_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_UNREGISTER_DEVICE
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_unregister_device(void*_Nonnull ptr, RustBuffer device_id, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_unregister_device(uint64_t ptr, RustBuffer device_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_UPDATE_ALERT_TOKEN
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_UPDATE_ALERT_TOKEN
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_update_alert_token(void*_Nonnull ptr, RustBuffer device_id, RustBuffer alert_token, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_update_alert_token(uint64_t ptr, RustBuffer device_id, RustBuffer alert_token, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_UPDATE_PUSH_TOKEN
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_UPDATE_PUSH_TOKEN
-void uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(void*_Nonnull ptr, RustBuffer device_id, RustBuffer new_token, RustCallStatus *_Nonnull out_status
+void uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(uint64_t ptr, RustBuffer device_id, RustBuffer new_token, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_INIT_CALLBACK_VTABLE_MOBILEEVENTHANDLER
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_INIT_CALLBACK_VTABLE_MOBILEEVENTHANDLER
-void uniffi_aria_mobile_core_fn_init_callback_vtable_mobileeventhandler(UniffiVTableCallbackInterfaceMobileEventHandler* _Nonnull vtable
+void uniffi_aria_mobile_core_fn_init_callback_vtable_mobileeventhandler(const UniffiVTableCallbackInterfaceMobileEventHandler* _Nonnull vtable
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_INIT_CALLBACK_VTABLE_PLATFORMAUDIOBRIDGE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_INIT_CALLBACK_VTABLE_PLATFORMAUDIOBRIDGE
-void uniffi_aria_mobile_core_fn_init_callback_vtable_platformaudiobridge(UniffiVTableCallbackInterfacePlatformAudioBridge* _Nonnull vtable
+void uniffi_aria_mobile_core_fn_init_callback_vtable_platformaudiobridge(const UniffiVTableCallbackInterfacePlatformAudioBridge* _Nonnull vtable
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_FUNC_INIT_RUNTIME
@@ -865,26 +859,6 @@ void ffi_aria_mobile_core_rust_future_free_f64(uint64_t handle
 #ifndef UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_COMPLETE_F64
 #define UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_COMPLETE_F64
 double ffi_aria_mobile_core_rust_future_complete_f64(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_POLL_POINTER
-#define UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_POLL_POINTER
-void ffi_aria_mobile_core_rust_future_poll_pointer(uint64_t handle, UniffiRustFutureContinuationCallback _Nonnull callback, uint64_t callback_data
-);
-#endif
-#ifndef UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_CANCEL_POINTER
-#define UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_CANCEL_POINTER
-void ffi_aria_mobile_core_rust_future_cancel_pointer(uint64_t handle
-);
-#endif
-#ifndef UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_FREE_POINTER
-#define UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_FREE_POINTER
-void ffi_aria_mobile_core_rust_future_free_pointer(uint64_t handle
-);
-#endif
-#ifndef UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_COMPLETE_POINTER
-#define UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_COMPLETE_POINTER
-void*_Nonnull ffi_aria_mobile_core_rust_future_complete_pointer(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_ARIA_MOBILE_CORE_RUST_FUTURE_POLL_RUST_BUFFER
