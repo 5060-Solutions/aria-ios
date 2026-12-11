@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// The home-screen card offering to set Aria up on a paired Apple Watch that
-/// has the Aria watch app. Set Up runs the same pairing as the Settings
-/// switch; Not Now hides the card for this watch. Nothing pairs without a tap.
+/// The home-screen card for the Apple Watch: offers to set Aria up on a
+/// paired watch that has the Aria watch app (when automatic setup is off or
+/// the person said Not Now and the watch asked), shows the setup in progress
+/// and confirms it, and offers to install Aria on a watch without it. Set Up
+/// runs the same pairing as Settings; Not Now hides the card for this watch.
 struct WatchSetupCardView: View {
     @ObservedObject private var controller = WatchPairingController.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -33,6 +35,30 @@ struct WatchSetupCardView: View {
             }
         case .waiting:
             label("Open Aria on your watch to finish setting it up.")
+        case .done:
+            VStack(alignment: .leading, spacing: Space.s) {
+                label("Aria is set up on your Apple Watch.")
+                HStack(spacing: Space.xs) {
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    AriaButton("OK", kind: .plain) { controller.dismissConfirmation() }
+                        .accessibilityIdentifier("watchSetup.ok")
+                }
+            }
+        case .install:
+            VStack(alignment: .leading, spacing: Space.s) {
+                label("Get Aria on your Apple Watch")
+                Text("Install it from the Watch app on your iPhone.")
+                    .ariaFont(.bodySmall)
+                    .foregroundStyle(AriaColor.onSurfaceVariant)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Space.xs) {
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    AriaButton("Not Now", kind: .plain) { controller.notNowInstall() }
+                        .accessibilityIdentifier("watchSetup.installNotNow")
+                    AriaButton("Open Watch App", kind: .prominent) { WatchApp.open() }
+                        .accessibilityIdentifier("watchSetup.openWatchApp")
+                }
+            }
         }
     }
 

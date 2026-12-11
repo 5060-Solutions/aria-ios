@@ -39,6 +39,10 @@ final class WatchPairingControllerTests: XCTestCase {
         var paired = false
         var pending = false
         var notNowWatchId: String?
+        var autoSetUp = true
+        var installNotNow = false
+        var failedWatchId: String?
+        var announcesSetup = false
     }
 
     private struct OutOfReach: Error {}
@@ -499,6 +503,8 @@ final class WatchPairingControllerTests: XCTestCase {
     }
 
     func testWatchStateChangeRefreshesStatus() {
+        // With automatic setup on, the watch would be set up at once (WatchAutoSetupTests).
+        store.autoSetUp = false
         link.hasWatchApp = false
         let controller = makeController()
         controller.activate()

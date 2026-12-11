@@ -8,6 +8,9 @@ struct WatchSessionState: Equatable {
     var isWatchAppInstalled = false
     var isReachable = false
     var isActivated = false
+    /// WatchConnectivity works on this device: false on an iPad, which can't
+    /// pair an Apple Watch.
+    var isSupported = true
 
     /// The watch is a live link away: paired, Aria installed on it, the
     /// session active, and the watch app reachable. Reachability is the
@@ -59,7 +62,7 @@ final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
     }
 
     var sessionState: WatchSessionState {
-        guard let session else { return WatchSessionState() }
+        guard let session else { return WatchSessionState(isSupported: false) }
         return WatchSessionState(
             isPaired: session.isPaired, isWatchAppInstalled: session.isWatchAppInstalled,
             isReachable: session.isReachable, isActivated: session.activationState == .activated)

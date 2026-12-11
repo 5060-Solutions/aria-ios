@@ -24,10 +24,10 @@ struct SetUpFromPhoneView: View {
                 .multilineTextAlignment(.center)
                 Group {
                     if needsPairing {
-                        Text("In the Aria app on your iPhone, open Settings and turn on Apple Watch.")
+                        Text("In the Aria app on your iPhone, open Settings and tap Set Up under Apple Watch.")
                     } else {
-                        // The iPhone shows its setup card; this watch asked it to.
-                        Text("Open Aria on your iPhone and tap Set Up.")
+                        // This watch asked the iPhone: it sets the watch up on its own, or shows its setup card.
+                        Text("Open Aria on your iPhone to finish setting up.")
                     }
                 }
                 .font(.footnote)

@@ -17,6 +17,10 @@ final class WatchConnectedReporterTests: XCTestCase {
         var paired = true
         var pending = false
         var notNowWatchId: String?
+        var autoSetUp = true
+        var installNotNow = false
+        var failedWatchId: String?
+        var announcesSetup = false
     }
 
     private final class FakeBackend: WatchConnectedBackend {

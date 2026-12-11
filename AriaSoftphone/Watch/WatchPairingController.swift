@@ -1,5 +1,6 @@
 import AriaKit
 import Foundation
+import UIKit
 
 /// What the phone remembers about the watch it set up.
 protocol WatchPairingStore: AnyObject {
@@ -7,13 +8,25 @@ protocol WatchPairingStore: AnyObject {
     var generation: Int64 { get set }
     /// The watch's PBX device, once the watch reported one.
     var deviceId: String? { get set }
-    /// The "Add this watch" switch is on.
+    /// Aria is set up on the watch (or the setup was sent).
     var paired: Bool { get set }
     /// The account was sent and the watch has not answered yet.
     var pending: Bool { get set }
     /// The watch (`WatchLink.watchId`) the person answered "Not Now" for:
     /// the home-screen card stays away until another watch is paired.
     var notNowWatchId: String? { get set }
+    /// "Set Up Watches Automatically": on unless the person turned it off.
+    var autoSetUp: Bool { get set }
+    /// Not Now on the "Get Aria on your Apple Watch" card. For every watch:
+    /// a watch without Aria has no id to remember it by.
+    var installNotNow: Bool { get set }
+    /// The watch whose last setup failed (signInFailed, rejected): not set
+    /// up on its own again, also after a relaunch, until Set Up is tapped or
+    /// another account signs in.
+    var failedWatchId: String? { get set }
+    /// The setup in progress started from the card or on its own: the card
+    /// shows it and confirms it, also when it finishes after a relaunch.
+    var announcesSetup: Bool { get set }
 }
 
 /// `WatchPairingStore` in UserDefaults. Not cleared by `AccountSettings.clear`:
@@ -25,6 +38,10 @@ final class DefaultsWatchPairingStore: WatchPairingStore {
         static let paired = "watch.paired"
         static let pending = "watch.pending"
         static let notNowWatchId = "watch.notNowWatchId"
+        static let autoSetUp = "watch.autoSetUp"
+        static let installNotNow = "watch.installNotNow"
+        static let failedWatchId = "watch.failedWatchId"
+        static let announcesSetup = "watch.announcesSetup"
     }
 
     private let defaults: UserDefaults
@@ -57,6 +74,43 @@ final class DefaultsWatchPairingStore: WatchPairingStore {
         get { defaults.string(forKey: Key.notNowWatchId) }
         set { defaults.set(newValue, forKey: Key.notNowWatchId) }
     }
+
+    /// On when never set, existing installs included.
+    var autoSetUp: Bool {
+        get { defaults.object(forKey: Key.autoSetUp) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.autoSetUp) }
+    }
+
+    var installNotNow: Bool {
+        get { defaults.bool(forKey: Key.installNotNow) }
+        set { defaults.set(newValue, forKey: Key.installNotNow) }
+    }
+
+    var failedWatchId: String? {
+        get { defaults.string(forKey: Key.failedWatchId) }
+        set { defaults.set(newValue, forKey: Key.failedWatchId) }
+    }
+
+    var announcesSetup: Bool {
+        get { defaults.bool(forKey: Key.announcesSetup) }
+        set { defaults.set(newValue, forKey: Key.announcesSetup) }
+    }
+}
+
+/// Remembers a watch for Not Now, Remove and failed setups.
+enum WatchMemory {
+    /// Stands for the watch that was away when it was declined (no id from
+    /// WatchConnectivity then): replaced by its id when it is next seen.
+    static let awayWatch = "*away"
+
+    /// The value stored for the watch `watchId`.
+    static func id(for watchId: String?) -> String { watchId ?? awayWatch }
+
+    /// `stored` names the watch `watchId`.
+    static func matches(_ stored: String?, _ watchId: String?) -> Bool {
+        guard let stored else { return false }
+        return stored == awayWatch || stored == (watchId ?? awayWatch)
+    }
 }
 
 enum WatchPairingStatus: Equatable {
@@ -71,28 +125,67 @@ enum WatchPairingStatus: Equatable {
     case failed(WatchPairError)
 }
 
+/// The Settings "Apple Watch" section: always says where the watch stands.
+enum WatchSectionState: Equatable {
+    /// No WatchConnectivity (iPad): the section is not shown.
+    case unsupported
+    /// "No Apple Watch paired".
+    case noWatch
+    /// "Apple Watch paired, Aria not installed", with how to install it.
+    case notInstalled
+    /// "Apple Watch ready", with Set Up.
+    case ready
+    /// "Setting up…".
+    case settingUp
+    /// "Set up on Apple Watch", with Remove.
+    case setUp
+
+    static func resolve(status: WatchPairingStatus, session: WatchSessionState) -> WatchSectionState {
+        switch status {
+        case .paired: return .setUp
+        case .waitingForWatch, .retrying: return .settingUp
+        case .off, .failed: return .ready
+        case .noWatch:
+            guard session.isSupported else { return .unsupported }
+            return session.isActivated && session.isPaired ? .notInstalled : .noWatch
+        }
+    }
+}
+
 /// The home-screen card for the Apple Watch.
 enum WatchSetupCard: Equatable {
     /// "Use Aria on your Apple Watch?" with Set Up and Not Now.
     case offer
-    /// Set Up was tapped: the watch finishes when Aria next runs on it.
+    /// Set Up was tapped, or setup started on its own: the watch finishes
+    /// when Aria next runs on it.
     case waiting
+    /// "Aria is set up on your Apple Watch.", after the setup the card or
+    /// automatic setup started.
+    case done
+    /// "Get Aria on your Apple Watch": a paired watch without the Aria app.
+    case install
 
     /// The card to show, if any. Offered while a watch with the Aria watch
     /// app is present and not set up, unless the person said Not Now for
     /// this watch; the watch asking (`requested`) offers it again. Never
-    /// shown once the watch is paired, nor without an account to send
-    /// (`hasAccount`), where Set Up could not do anything.
+    /// shown without an account to send (`hasAccount`), where Set Up could
+    /// not do anything.
     static func resolve(status: WatchPairingStatus, watchId: String?, notNowWatchId: String?,
-                        requested: Bool, startedFromCard: Bool, hasAccount: Bool) -> WatchSetupCard? {
+                        requested: Bool, startedFromCard: Bool, hasAccount: Bool,
+                        canInstall: Bool = false, installNotNow: Bool = false,
+                        confirming: Bool = false) -> WatchSetupCard? {
         switch status {
         case .off, .failed:
             guard hasAccount else { return nil }
-            let declined = notNowWatchId != nil && notNowWatchId == (watchId ?? "")
+            let declined = WatchMemory.matches(notNowWatchId, watchId)
             return requested || !declined ? .offer : nil
         case .waitingForWatch:
             return startedFromCard ? .waiting : nil
-        case .noWatch, .paired, .retrying:
+        case .paired:
+            return confirming ? .done : nil
+        case .noWatch:
+            return canInstall && hasAccount && !installNotNow ? .install : nil
+        case .retrying:
             return nil
         }
     }
@@ -111,12 +204,17 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         store: DefaultsWatchPairingStore(),
         account: { WatchPairingController.storedAccount(generation: $0) },
         removals: .live,
-        now: { Int64(Date().timeIntervalSince1970 * 1000) }
+        now: { Int64(Date().timeIntervalSince1970 * 1000) },
+        isForeground: { UIApplication.shared.applicationState == .active }
     )
 
     @Published private(set) var status: WatchPairingStatus = .noWatch
     /// The home-screen card, nil for none.
     @Published private(set) var setupCard: WatchSetupCard?
+    /// The Settings "Apple Watch" section.
+    @Published private(set) var section: WatchSectionState = .unsupported
+    /// "Set Up Watches Automatically".
+    @Published private(set) var autoSetUp: Bool
 
     private let link: WatchLink
     let store: WatchPairingStore
@@ -124,6 +222,8 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     /// Removes the watch's PBX device and retries until the PBX says it is gone.
     let removals: WatchRemovalQueue
     private let now: () -> Int64
+    /// Aria is in the foreground: automatic setup runs only then, or when the watch asks.
+    private let isForeground: () -> Bool
     var sessionState: WatchSessionState { link.sessionState }
     /// Called after every state refresh: a WatchConnectivity change, a pair or
     /// an unpair. The watch-connected report follows it.
@@ -139,16 +239,30 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     private var unpairing = false
     /// The unpaired watch asked for setup since the last answer on the phone.
     private var setupRequested = false
-    /// The pairing in progress started from the home-screen card.
-    private var startedFromCard = false
+    /// The pairing in progress started from the home-screen card or on its own.
+    private var startedFromCard: Bool {
+        get { store.announcesSetup }
+        set { if store.announcesSetup != newValue { store.announcesSetup = newValue } }
+    }
+    /// The watch finished a setup the card or automatic setup started: the
+    /// card confirms it until dismissed.
+    private var confirming = false
+    /// WatchConnectivity was started: nothing is set up on its own before.
+    private var activated = false
+    /// Signed out: the account is about to be cleared and must not be sent
+    /// again. Lifted by the next sign-in (`accountAdded`).
+    private var autoSetUpBlocked = false
 
     init(link: WatchLink, store: WatchPairingStore, account: @escaping (Int64) -> WatchAccountPayload?,
-         removals: WatchRemovalQueue, now: @escaping () -> Int64) {
+         removals: WatchRemovalQueue, now: @escaping () -> Int64,
+         isForeground: @escaping () -> Bool = { true }) {
         self.link = link
         self.store = store
         self.account = account
         self.removals = removals
         self.now = now
+        self.isForeground = isForeground
+        self.autoSetUp = store.autoSetUp
         // A pending pair can't be paired; the store wins over the link at launch.
         refresh()
     }
@@ -161,20 +275,36 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
             Task { await self?.watchChanged() }
         }
         link.activate()
+        activated = true
         refresh()
     }
 
     func refresh() {
         updateStatus()
+        rememberAwayWatch()
+        if autoSetUpIsDue {
+            // pair() refreshes again, now waiting for the watch.
+            startedFromCard = true
+            pair()
+            if store.paired { return }
+        }
         switch status {
         case .waitingForWatch, .retrying: break
         case .noWatch, .off, .paired, .failed: startedFromCard = false
         }
+        if status != .paired { confirming = false }
+        let session = link.sessionState
+        let canInstall = status == .noWatch && session.isActivated && session.isPaired
+            && !session.isWatchAppInstalled
         let card = WatchSetupCard.resolve(
             status: status, watchId: link.watchId, notNowWatchId: store.notNowWatchId,
             requested: setupRequested, startedFromCard: startedFromCard,
-            hasAccount: offersSetup ? account(store.generation) != nil : false)
+            hasAccount: offersSetup || canInstall ? account(store.generation) != nil : false,
+            canInstall: canInstall, installNotNow: store.installNotNow, confirming: confirming)
         if card != setupCard { setupCard = card }
+        let section = WatchSectionState.resolve(status: status, session: session)
+        if section != self.section { self.section = section }
+        if autoSetUp != store.autoSetUp { autoSetUp = store.autoSetUp }
         onChange?()
     }
 
@@ -186,9 +316,62 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         }
     }
 
-    /// The Settings "Apple Watch" section: a watch with the Aria watch app is
-    /// present, or Aria is set up on one.
-    var showsSettingsSection: Bool { status != .noWatch }
+    /// Set the watch up without a tap: the switch is on, a watch with the
+    /// Aria app is not set up and was not declined (Not Now or Remove), Aria
+    /// is in the foreground or the watch asked, and there is an account to
+    /// send. Never after a failure (`.failed`): that waits for a tap.
+    private var autoSetUpIsDue: Bool {
+        guard store.autoSetUp, activated, !autoSetUpBlocked, !unpairing, status == .off,
+              link.hasWatchApp, !WatchMemory.matches(store.notNowWatchId, link.watchId),
+              !WatchMemory.matches(store.failedWatchId, link.watchId),
+              setupRequested || isForeground()
+        else { return false }
+        return account(store.generation) != nil
+    }
+
+    /// A watch declined or failed while away is the one seen next: name it.
+    private func rememberAwayWatch() {
+        guard let watchId = link.watchId else { return }
+        if store.notNowWatchId == WatchMemory.awayWatch { store.notNowWatchId = watchId }
+        if store.failedWatchId == WatchMemory.awayWatch { store.failedWatchId = watchId }
+    }
+
+    /// Aria came to the foreground: a watch waiting for setup is set up now.
+    func becameActive() {
+        refresh()
+    }
+
+    /// A new account was saved (sign-in): a watch can be set up with it.
+    func accountAdded() {
+        autoSetUpBlocked = false
+        // The new account may sign in where the old one failed.
+        store.failedWatchId = nil
+        if !store.paired { lastError = nil }
+        refresh()
+    }
+
+    /// "Set Up Watches Automatically". Turning it on also lifts Not Now for
+    /// this watch: the person asked for it.
+    func setAutoSetUp(_ on: Bool) {
+        store.autoSetUp = on
+        if on {
+            store.notNowWatchId = nil
+            store.failedWatchId = nil
+        }
+        refresh()
+    }
+
+    /// The confirmation card was dismissed.
+    func dismissConfirmation() {
+        confirming = false
+        refresh()
+    }
+
+    /// Not Now on the "Get Aria on your Apple Watch" card.
+    func notNowInstall() {
+        store.installNotNow = true
+        refresh()
+    }
 
     /// Set Up on the home-screen card: the same pairing as the Settings switch.
     func setUpFromCard() {
@@ -204,15 +387,15 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         refresh()
     }
 
-    /// The Settings switch turned off: the watch is unpaired and the card does
-    /// not offer it again for this watch.
-    func turnOff() async {
+    /// Remove in Settings: the watch is unpaired, and neither the card nor
+    /// automatic setup offers it again for this watch.
+    func remove() async {
         rememberNotNow()
         await unpair()
     }
 
     private func rememberNotNow() {
-        store.notNowWatchId = link.watchId ?? ""
+        store.notNowWatchId = WatchMemory.id(for: link.watchId)
         setupRequested = false
         startedFromCard = false
     }
@@ -255,6 +438,9 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         store.deviceId = nil
         store.paired = true
         store.pending = true
+        // Set up (by a tap or on its own): no longer declined or failed.
+        store.notNowWatchId = nil
+        store.failedWatchId = nil
         lastError = nil
         setupRequested = false
         link.transfer(message)
@@ -286,6 +472,8 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     /// watch's PBX device is removed at the same time, and the PBX forgets
     /// the report with it. A report would also need the account that is going.
     func signOut(jwt: String, account: AccountIdentity) {
+        // The account is cleared next: never send it again on its own.
+        autoSetUpBlocked = true
         guard store.paired || store.deviceId != nil else { return }
         if let deviceId = store.deviceId, !account.apiUrl.isEmpty {
             removals.enqueue(deviceId: deviceId, account: account, capturedJwt: jwt)
@@ -350,7 +538,7 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     func handle(_ message: [String: Any]) {
         if WatchSetupRequest.isRequest(message) {
             AppLog.shared.log("Watch", "Received \(WatchMessageKind.setupRequest.rawValue)")
-            // Only shows the card; pairing still needs the person's tap.
+            // Shows the card, or sets the watch up when automatic setup is on.
             guard !store.paired, !unpairing else { return }
             setupRequested = true
             refresh()
@@ -377,6 +565,8 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
                 removals.enqueue(deviceId: deviceId, account: account)
             }
             lastError = error
+            // Not set up on its own again: that would fail the same way.
+            store.failedWatchId = WatchMemory.id(for: link.watchId)
             store.deviceId = nil
             store.paired = false
             store.pending = false
@@ -386,6 +576,7 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
             store.deviceId = result.deviceId
             store.pending = false
             lastError = nil
+            if startedFromCard { confirming = true }
         }
         refresh()
     }

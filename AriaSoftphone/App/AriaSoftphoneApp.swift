@@ -150,6 +150,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             Task { await WatchConnectedReporter.shared.becameActive() }
             // A watch removal the PBX could not complete earlier.
             WatchPairingController.shared.removals.retryAll()
+            // Set up a watch waiting for it (automatic setup).
+            WatchPairingController.shared.becameActive()
         }
     }
 
