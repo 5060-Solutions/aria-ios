@@ -225,4 +225,24 @@ final class CallEncryptionUITests: AriaUITestCase {
         XCTAssertFalse(element("call.notEncrypted").exists)
         XCTAssertFalse(element("banner.warning").exists)
     }
+
+    /// The quality capsule opens the live stats (a sheet on an iPhone, a
+    /// popover on an iPad), and Copy stats confirms.
+    func testQualityCapsuleOpensLiveStats() {
+        launch("in-call")
+        let capsule = element("call.quality")
+        XCTAssertTrue(capsule.waitForExistence(timeout: 5))
+        XCTAssertTrue(capsule.label.hasPrefix("Call quality"), capsule.label)
+        capsule.tap()
+
+        for row in ["quality", "codec", "encrypted", "lossIn", "lossOut", "jitter", "packetsPerSecond",
+                    "micGaps", "roundTrip", "network", "mediaServer", "duration"] {
+            let element = element("callStats.\(row)")
+            // Generous: the sheet redraws every second, which slows queries.
+            if !element.waitForExistence(timeout: 10) { app.swipeUp() }
+            XCTAssertTrue(element.waitForExistence(timeout: 5), "row \(row)")
+        }
+        element("callStats.copy").tap()
+        XCTAssertTrue(element("banner.success").waitForExistence(timeout: 10), "copy confirms")
+    }
 }

@@ -39,6 +39,10 @@ struct CallView: View {
     @State private var isCompletingTransfer = false
     @State private var transferError: String?
     @State private var link = CallLinkStatus()
+    /// Live call quality, read once a second while a call with media is on
+    /// screen; the quality capsule and the stats sheet draw from it.
+    @StateObject private var callStats = CallStatsMonitor()
+    @State private var showStats = false
     /// The call Record was tapped for while the disclosure was unaccepted.
     @State private var disclosureFor: UUID?
     @State private var banner: BannerMessage?
@@ -147,6 +151,11 @@ struct CallView: View {
                 }
             }
             .task(id: shown?.uuid) { announceBack(shown) }
+            // Stops when the call ends or another call takes the screen.
+            .task(id: Self.statsCallId(shown)) { await callStats.run(callId: Self.statsCallId(shown)) }
+            .onChange(of: Self.statsCallId(shown)) { _, callId in
+                if callId == nil { showStats = false }
+            }
             .onAppear { nameFocused = true }
             .onChange(of: shown?.state) { _, state in
                 announce(state)
@@ -163,10 +172,17 @@ struct CallView: View {
             }
     }
 
-    /// Re-read the call's encryption and quality, and give the one-time
-    /// notice if the call is (or has just become) unencrypted.
+    /// The call whose stats to read: the one on screen, once it has media
+    /// (connected, or held after connecting) and until it ends.
+    static func statsCallId(_ shown: ActiveCall?) -> String? {
+        guard let shown, shown.isConnected, shown.state != .ended else { return nil }
+        return shown.callId
+    }
+
+    /// Re-read the call's encryption, and give the one-time notice if the
+    /// call is (or has just become) unencrypted.
     private func refreshLink(_ shown: ActiveCall?) {
-        link = CallLinkStatus.current(call: shown, engine: sipEngine)
+        link = CallLinkStatus.current(call: shown)
         let notices = CallEncryptionNotices.shared
         notices.retain(only: Set(callManager.registry.calls.map(\.uuid)))
         if let shown, notices.shouldNotify(call: shown.uuid, encryption: link.encryption) {
@@ -317,7 +333,7 @@ struct CallView: View {
 
     private func topBar(_ shown: ActiveCall?) -> some View {
         HStack(spacing: Space.xs) {
-            if shown?.isConnected == true, link.encryption != .unknown || link.quality != nil {
+            if shown?.isConnected == true, link.encryption != .unknown {
                 if link.encryption == .unencrypted {
                     Button(action: showUnencryptedExplanation) {
                         // A 44 pt target around the slimmer capsule.
@@ -334,6 +350,9 @@ struct CallView: View {
                         .accessibilityIdentifier(link.encryption == .encrypted ? "call.encrypted" : "call.link")
                 }
             }
+            if Self.statsCallId(shown) != nil {
+                qualityIndicator(shown)
+            }
             Spacer(minLength: 0)
             if let shown, shown.isConnected {
                 moreMenu(shown)
@@ -347,9 +366,18 @@ struct CallView: View {
     /// the overflow match wherever the gradient has drifted.
     static let topBarGlass = Glass.regular.tint(AriaColor.callMesh[1].opacity(0.55))
 
-    /// One glass capsule: the SRTP lock and the call quality. A call that is
-    /// not encrypted gets a solid amber capsule with an open lock instead,
-    /// never the look of an encrypted one, for as long as it lasts.
+    /// The quality capsule beside the lock: it opens the live stats, as a
+    /// popover from the capsule at regular width and a sheet on an iPhone.
+    private func qualityIndicator(_ shown: ActiveCall?) -> some View {
+        CallQualityIndicator(quality: callStats.stats?.quality ?? .unknown) { showStats = true }
+            .popover(isPresented: $showStats, arrowEdge: .top) {
+                CallStatsSheet(monitor: callStats, call: shown)
+            }
+    }
+
+    /// One glass capsule: the SRTP lock. A call that is not encrypted gets a
+    /// solid amber capsule with an open lock instead, never the look of an
+    /// encrypted one, for as long as it lasts.
     private var linkChip: some View {
         let unencrypted = link.encryption == .unencrypted
         return HStack(spacing: Space.s) {
@@ -365,18 +393,6 @@ struct CallView: View {
                 }
             case .unknown:
                 EmptyView()
-            }
-            if link.encryption != .unknown, link.quality != nil {
-                Rectangle()
-                    .fill(unencrypted ? AriaColor.onWarningContainer.opacity(0.4) : .white.opacity(0.3))
-                    .frame(width: 1, height: Space.m)
-            }
-            if let quality = link.quality {
-                Label {
-                    Text(quality.label)
-                } icon: {
-                    Image(systemName: "cellularbars", variableValue: quality.barValue)
-                }
             }
         }
         .labelStyle(CompactLabelStyle())
@@ -406,7 +422,6 @@ struct CallView: View {
         case .unencrypted: parts.append(String(localized: "Call not encrypted"))
         case .unknown: break
         }
-        if let quality = link.quality { parts.append(String(localized: "Call quality, \(quality.label)")) }
         return parts.joined(separator: ", ")
     }
 

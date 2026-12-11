@@ -2,68 +2,16 @@ import SwiftUI
 
 // MARK: - Models
 
-/// How a call sounds, from the core's RTP statistics.
-enum CallQuality: Equatable {
-    case good, fair, poor
-
-    /// `packetLoss` is a count of lost packets; the ratio is taken against
-    /// those received.
-    init(packetsReceived: UInt64, packetLoss: UInt32, jitterMs: Double, rttMs: Double) {
-        let total = Double(packetsReceived) + Double(packetLoss)
-        let loss = total > 0 ? Double(packetLoss) / total : 0
-        if loss < 0.01, jitterMs < 30, rttMs < 300 {
-            self = .good
-        } else if loss < 0.05, jitterMs < 60, rttMs < 500 {
-            self = .fair
-        } else {
-            self = .poor
-        }
-    }
-
-    init(_ stats: MediaStats) {
-        self.init(packetsReceived: stats.packetsReceived, packetLoss: stats.packetLoss,
-                  jitterMs: stats.jitterMs, rttMs: stats.rttMs)
-    }
-
-    /// Fill for the `cellularbars` symbol.
-    var barValue: Double {
-        switch self {
-        case .good: return 1
-        case .fair: return 0.6
-        case .poor: return 0.25
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .good: return String(localized: "Good")
-        case .fair: return String(localized: "Fair")
-        case .poor: return String(localized: "Poor")
-        }
-    }
-}
-
-/// What the call screen's top bar shows about the media link.
+/// What the call screen's top bar shows about the media link: whether it
+/// is encrypted. Its quality comes from `CallStatsMonitor`.
 struct CallLinkStatus: Equatable {
     var encryption: CallEncryption = .unknown
-    var quality: CallQuality?
 
-    /// The link of `call`: encryption from its last call-state event,
-    /// quality from the core's media statistics.
+    /// The link of `call`, from its last call-state event.
     @MainActor
-    static func current(call: ActiveCall?, engine: SipEngineManager) -> CallLinkStatus {
+    static func current(call: ActiveCall?) -> CallLinkStatus {
         guard let call else { return CallLinkStatus() }
-        let encryption = CallEncryption(call)
-        #if DEBUG
-        if FixtureMode.isActive {
-            return CallLinkStatus(encryption: encryption, quality: call.isConnected ? .good : nil)
-        }
-        #endif
-        guard let callId = call.callId else { return CallLinkStatus(encryption: encryption) }
-        return CallLinkStatus(
-            encryption: encryption,
-            quality: engine.getMediaStats(callId: callId).map(CallQuality.init)
-        )
+        return CallLinkStatus(encryption: CallEncryption(call))
     }
 }
 

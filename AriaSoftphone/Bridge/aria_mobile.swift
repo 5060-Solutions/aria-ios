@@ -793,6 +793,13 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
     func callIsEncrypted(callId: String)  -> Bool
     
     /**
+     * Live quality figures of a call with media (connected or held), for
+     * an in-call stats view; null for an unknown call or one with no media
+     * yet. Cheap: read it about once a second while the view is open.
+     */
+    func callStats(callId: String)  -> CallStats?
+    
+    /**
      * Check if any active call was ended by the remote party.
      * Returns the call_id if detected, null otherwise.
      *
@@ -1411,6 +1418,21 @@ open func callIsEncrypted(callId: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Live quality figures of a call with media (connected or held), for
+     * an in-call stats view; null for an unknown call or one with no media
+     * yet. Cheap: read it about once a second while the view is open.
+     */
+open func callStats(callId: String) -> CallStats?  {
+    return try!  FfiConverterOptionTypeCallStats.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_call_stats(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(callId),uniffiCallStatus
     )
@@ -2726,6 +2748,249 @@ public func FfiConverterTypeCallOffer_lift(_ buf: RustBuffer) throws -> CallOffe
 
 
 /**
+ * Live quality figures of one call, for an in-call stats view
+ * (`call_stats`). Everything is measured on this phone from the RTP it
+ * sends and receives. Nothing the far end measured is known: the mobile
+ * media path neither sends nor reads RTCP, so there is no round-trip time
+ * and no loss or jitter of our audio as the far end received it.
+ */
+public struct CallStats: Equatable, Hashable {
+    public var callId: String
+    /**
+     * SDP name: `PCMU`, `PCMA`, `opus`, `G729`.
+     */
+    public var codec: String
+    /**
+     * The codec's RTP clock rate in Hz (8000, or 48000 for Opus).
+     */
+    public var clockRate: UInt32
+    /**
+     * SRTP is in use, as negotiated (same as `call_is_encrypted`).
+     */
+    public var encrypted: Bool
+    public var onHold: Bool
+    /**
+     * RTP packets sent and received, and their bytes, since media started.
+     */
+    public var packetsSent: UInt64
+    public var packetsReceived: UInt64
+    public var bytesSent: UInt64
+    public var bytesReceived: UInt64
+    /**
+     * Incoming packets expected from the far end's sequence numbers, and
+     * how many of them never arrived (RFC 3550 A.3). Time on hold and a
+     * restarted stream (new SSRC) are not counted as loss.
+     */
+    public var packetsExpected: UInt64
+    public var packetsLost: UInt64
+    /**
+     * Incoming loss over the whole call, and over the last 10 s or so.
+     */
+    public var lossPercent: Double
+    public var recentLossPercent: Double
+    /**
+     * Incoming interarrival jitter (RFC 3550 A.8), in milliseconds.
+     */
+    public var jitterMs: Double
+    /**
+     * Packets sent and received per second over the last few seconds (50
+     * is real time for 20 ms frames), measured between calls to
+     * `call_stats`: null until two reads at least a second apart.
+     */
+    public var sentPerSecond: Double?
+    public var receivedPerSecond: Double?
+    /**
+     * 20 ms frames sent as silence because the microphone had no frame
+     * ready in time (`on_capture_audio` returned empty). Zero on a healthy
+     * call; compare with `packets_sent`.
+     */
+    public var micGaps: UInt64
+    /**
+     * Milliseconds since the last incoming packet; null before the first.
+     */
+    public var msSinceLastPacket: UInt64?
+    /**
+     * Round-trip time. Always null for now: no RTCP on this path.
+     */
+    public var rttMs: Double?
+    /**
+     * Where media is sent (`ip:port`, the PBX media relay from the SDP
+     * answer), and the local RTP port.
+     */
+    public var remoteAddress: String
+    public var localPort: UInt16
+    /**
+     * Estimated MOS, 1.0 to 4.5 (simplified ITU-T G.107 E-model from the
+     * codec, recent loss and jitter; network delay counts as zero while
+     * `rtt_ms` is unknown). Null when `quality` is `Unknown`, or `Poor`
+     * because audio stopped arriving.
+     */
+    public var mos: Double?
+    public var quality: CallQuality
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(callId: String, 
+        /**
+         * SDP name: `PCMU`, `PCMA`, `opus`, `G729`.
+         */codec: String, 
+        /**
+         * The codec's RTP clock rate in Hz (8000, or 48000 for Opus).
+         */clockRate: UInt32, 
+        /**
+         * SRTP is in use, as negotiated (same as `call_is_encrypted`).
+         */encrypted: Bool, onHold: Bool, 
+        /**
+         * RTP packets sent and received, and their bytes, since media started.
+         */packetsSent: UInt64, packetsReceived: UInt64, bytesSent: UInt64, bytesReceived: UInt64, 
+        /**
+         * Incoming packets expected from the far end's sequence numbers, and
+         * how many of them never arrived (RFC 3550 A.3). Time on hold and a
+         * restarted stream (new SSRC) are not counted as loss.
+         */packetsExpected: UInt64, packetsLost: UInt64, 
+        /**
+         * Incoming loss over the whole call, and over the last 10 s or so.
+         */lossPercent: Double, recentLossPercent: Double, 
+        /**
+         * Incoming interarrival jitter (RFC 3550 A.8), in milliseconds.
+         */jitterMs: Double, 
+        /**
+         * Packets sent and received per second over the last few seconds (50
+         * is real time for 20 ms frames), measured between calls to
+         * `call_stats`: null until two reads at least a second apart.
+         */sentPerSecond: Double?, receivedPerSecond: Double?, 
+        /**
+         * 20 ms frames sent as silence because the microphone had no frame
+         * ready in time (`on_capture_audio` returned empty). Zero on a healthy
+         * call; compare with `packets_sent`.
+         */micGaps: UInt64, 
+        /**
+         * Milliseconds since the last incoming packet; null before the first.
+         */msSinceLastPacket: UInt64?, 
+        /**
+         * Round-trip time. Always null for now: no RTCP on this path.
+         */rttMs: Double?, 
+        /**
+         * Where media is sent (`ip:port`, the PBX media relay from the SDP
+         * answer), and the local RTP port.
+         */remoteAddress: String, localPort: UInt16, 
+        /**
+         * Estimated MOS, 1.0 to 4.5 (simplified ITU-T G.107 E-model from the
+         * codec, recent loss and jitter; network delay counts as zero while
+         * `rtt_ms` is unknown). Null when `quality` is `Unknown`, or `Poor`
+         * because audio stopped arriving.
+         */mos: Double?, quality: CallQuality) {
+        self.callId = callId
+        self.codec = codec
+        self.clockRate = clockRate
+        self.encrypted = encrypted
+        self.onHold = onHold
+        self.packetsSent = packetsSent
+        self.packetsReceived = packetsReceived
+        self.bytesSent = bytesSent
+        self.bytesReceived = bytesReceived
+        self.packetsExpected = packetsExpected
+        self.packetsLost = packetsLost
+        self.lossPercent = lossPercent
+        self.recentLossPercent = recentLossPercent
+        self.jitterMs = jitterMs
+        self.sentPerSecond = sentPerSecond
+        self.receivedPerSecond = receivedPerSecond
+        self.micGaps = micGaps
+        self.msSinceLastPacket = msSinceLastPacket
+        self.rttMs = rttMs
+        self.remoteAddress = remoteAddress
+        self.localPort = localPort
+        self.mos = mos
+        self.quality = quality
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CallStats: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCallStats: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CallStats {
+        return
+            try CallStats(
+                callId: FfiConverterString.read(from: &buf), 
+                codec: FfiConverterString.read(from: &buf), 
+                clockRate: FfiConverterUInt32.read(from: &buf), 
+                encrypted: FfiConverterBool.read(from: &buf), 
+                onHold: FfiConverterBool.read(from: &buf), 
+                packetsSent: FfiConverterUInt64.read(from: &buf), 
+                packetsReceived: FfiConverterUInt64.read(from: &buf), 
+                bytesSent: FfiConverterUInt64.read(from: &buf), 
+                bytesReceived: FfiConverterUInt64.read(from: &buf), 
+                packetsExpected: FfiConverterUInt64.read(from: &buf), 
+                packetsLost: FfiConverterUInt64.read(from: &buf), 
+                lossPercent: FfiConverterDouble.read(from: &buf), 
+                recentLossPercent: FfiConverterDouble.read(from: &buf), 
+                jitterMs: FfiConverterDouble.read(from: &buf), 
+                sentPerSecond: FfiConverterOptionDouble.read(from: &buf), 
+                receivedPerSecond: FfiConverterOptionDouble.read(from: &buf), 
+                micGaps: FfiConverterUInt64.read(from: &buf), 
+                msSinceLastPacket: FfiConverterOptionUInt64.read(from: &buf), 
+                rttMs: FfiConverterOptionDouble.read(from: &buf), 
+                remoteAddress: FfiConverterString.read(from: &buf), 
+                localPort: FfiConverterUInt16.read(from: &buf), 
+                mos: FfiConverterOptionDouble.read(from: &buf), 
+                quality: FfiConverterTypeCallQuality.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CallStats, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.callId, into: &buf)
+        FfiConverterString.write(value.codec, into: &buf)
+        FfiConverterUInt32.write(value.clockRate, into: &buf)
+        FfiConverterBool.write(value.encrypted, into: &buf)
+        FfiConverterBool.write(value.onHold, into: &buf)
+        FfiConverterUInt64.write(value.packetsSent, into: &buf)
+        FfiConverterUInt64.write(value.packetsReceived, into: &buf)
+        FfiConverterUInt64.write(value.bytesSent, into: &buf)
+        FfiConverterUInt64.write(value.bytesReceived, into: &buf)
+        FfiConverterUInt64.write(value.packetsExpected, into: &buf)
+        FfiConverterUInt64.write(value.packetsLost, into: &buf)
+        FfiConverterDouble.write(value.lossPercent, into: &buf)
+        FfiConverterDouble.write(value.recentLossPercent, into: &buf)
+        FfiConverterDouble.write(value.jitterMs, into: &buf)
+        FfiConverterOptionDouble.write(value.sentPerSecond, into: &buf)
+        FfiConverterOptionDouble.write(value.receivedPerSecond, into: &buf)
+        FfiConverterUInt64.write(value.micGaps, into: &buf)
+        FfiConverterOptionUInt64.write(value.msSinceLastPacket, into: &buf)
+        FfiConverterOptionDouble.write(value.rttMs, into: &buf)
+        FfiConverterString.write(value.remoteAddress, into: &buf)
+        FfiConverterUInt16.write(value.localPort, into: &buf)
+        FfiConverterOptionDouble.write(value.mos, into: &buf)
+        FfiConverterTypeCallQuality.write(value.quality, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCallStats_lift(_ buf: RustBuffer) throws -> CallStats {
+    return try FfiConverterTypeCallStats.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCallStats_lower(_ value: CallStats) -> RustBuffer {
+    return FfiConverterTypeCallStats.lower(value)
+}
+
+
+/**
  * Device registration request.
  */
 public struct DeviceRegistration: Equatable, Hashable {
@@ -3666,6 +3931,96 @@ public func FfiConverterTypeCallDirection_lift(_ buf: RustBuffer) throws -> Call
 #endif
 @Sendable public func FfiConverterTypeCallDirection_lower(_ value: CallDirection) -> RustBuffer {
     return FfiConverterTypeCallDirection.lower(value)
+}
+
+
+
+/**
+ * The good/fair/poor rating of a call's audio, from its estimated MOS
+ * (good at 4.0 and above, fair from 3.6, poor below).
+ */
+
+public enum CallQuality: Equatable, Hashable {
+    
+    /**
+     * On hold, or less than a second of audio so far: nothing to judge.
+     */
+    case unknown
+    case good
+    case fair
+    /**
+     * Also when no audio has arrived for 3 s on a live, unheld call.
+     */
+    case poor
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CallQuality: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCallQuality: FfiConverterRustBuffer {
+    typealias SwiftType = CallQuality
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CallQuality {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .unknown
+        
+        case 2: return .good
+        
+        case 3: return .fair
+        
+        case 4: return .poor
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CallQuality, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .good:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .fair:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .poor:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCallQuality_lift(_ buf: RustBuffer) throws -> CallQuality {
+    return try FfiConverterTypeCallQuality.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCallQuality_lower(_ value: CallQuality) -> RustBuffer {
+    return FfiConverterTypeCallQuality.lower(value)
 }
 
 
@@ -4748,6 +5103,54 @@ public func FfiConverterCallbackInterfacePlatformAudioBridge_lift(_ handle: UInt
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = UInt64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
+    typealias SwiftType = Double?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDouble.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -4836,6 +5239,30 @@ fileprivate struct FfiConverterOptionTypeCallInfo: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCallInfo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCallStats: FfiConverterRustBuffer {
+    typealias SwiftType = CallStats?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCallStats.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCallStats.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -5318,6 +5745,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_is_encrypted() != 33374) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_stats() != 38048) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_check_remote_hangup() != 57264) {
