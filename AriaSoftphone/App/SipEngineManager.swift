@@ -960,6 +960,12 @@ class SipEngineManager: ObservableObject {
         return engine?.getMediaStats(callId: callId)
     }
 
+    /// Live quality figures for the in-call stats; nil before the call has
+    /// media. Cheap, safe from any thread.
+    func callStats(callId: String) -> CallStats? {
+        return engine?.callStats(callId: callId)
+    }
+
     /// Get RX audio level.
     func getRxAudioLevel(callId: String) -> Float {
         return engine?.getRxAudioLevel(callId: callId) ?? 0.0
