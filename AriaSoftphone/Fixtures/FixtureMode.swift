@@ -13,6 +13,9 @@ import Foundation
 ///                                  change (the amber "Reconnecting…" chip)
 ///     -FixtureNoInbox              the seat has no number to text from, so
 ///                                  there is no Messages tab
+///     -FixtureUpdateAvailable      the App Store has a newer version (banner)
+///     -FixtureUpdateRequired       this version is below the minimum
+///                                  ("Update Required" when no call is up)
 ///
 /// DEBUG builds only: in Release `isActive` is always false and the fixture
 /// data is not compiled in. The data lives in `FixtureData`, the stand-in
@@ -27,6 +30,16 @@ enum FixtureMode {
     static let noHoldForMeArgument = "-FixtureNoHoldForMe"
     /// Takes the seat's texting number away; fixtures have one otherwise.
     static let noInboxArgument = "-FixtureNoInbox"
+    static let updateAvailableArgument = "-FixtureUpdateAvailable"
+    static let updateRequiredArgument = "-FixtureUpdateRequired"
+
+    /// The store-update state a fixture launch shows (DEBUG only). Separate so it can be tested.
+    static func updateState(arguments: [String]) -> UpdateState {
+        var state = UpdateState()
+        if arguments.contains(updateAvailableArgument) { state.storeVersion = "99.0" }
+        if arguments.contains(updateRequiredArgument) { state.minimum = "99.0" }
+        return state
+    }
 
     /// Whether the fixture seat has a messaging inbox, and so a Messages tab
     /// (DEBUG only). Every signed-in scene has one, as a texting seat does,

@@ -5,10 +5,16 @@ struct ContentView: View {
     @EnvironmentObject var sipEngine: SipEngineManager
     @AppStorage("sipUsername") private var sipUsername = ""
     @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
+    @ObservedObject private var updates = StoreUpdates.shared
 
     var body: some View {
         Group {
-            if sipUsername.isEmpty {
+            // Below the published minimum, and only with no call at all: a
+            // ringing, connecting or held call keeps the app (and its call
+            // screen) as it is. CallKit answers from the system UI regardless.
+            if updates.showsRequired(callActive: !callManager.registry.isEmpty) {
+                UpdateRequiredView()
+            } else if sipUsername.isEmpty {
                 OnboardingView()
             } else {
                 MainTabView()
@@ -113,6 +119,7 @@ struct MainTabView: View {
             VStack(spacing: 0) {
                 HoldWaitCards()
                 WatchSetupCardView()
+                StoreUpdateBanner()
                 Group {
                     if horizontalSizeClass == .regular {
                         SidebarShell(selection: $selectedTab)

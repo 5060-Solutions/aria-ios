@@ -154,6 +154,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             WatchPairingController.shared.removals.retryAll()
             // Set up a watch waiting for it (automatic setup).
             WatchPairingController.shared.becameActive()
+            // App Store version and the minimum from app-versions.json, at most once a day.
+            Task { await StoreUpdates.shared.becameActive() }
         }
     }
 

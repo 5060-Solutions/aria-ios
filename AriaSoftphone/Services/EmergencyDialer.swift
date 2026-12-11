@@ -45,6 +45,18 @@ enum EmergencyDialer {
         return URL(string: "tel:\(digits)")
     }
 
+    /// The emergency numbers to offer where no dialer is on screen ("Update
+    /// Required"): the region's own first. All are in the core's list, so
+    /// `handOff` accepts them.
+    static func localNumbers(region: String?) -> [String] {
+        switch region?.uppercased() {
+        case "US", "CA", "MX", "PR": return ["911"]
+        case "GB": return ["999", "112"]
+        case "AU": return ["000", "112"]
+        default: return ["112"]
+        }
+    }
+
     /// Hand `dial` to the native dialer. Returns false (and opens nothing)
     /// if it is not an emergency number.
     @discardableResult
