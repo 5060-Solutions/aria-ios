@@ -44,6 +44,7 @@ struct StoreUpdateBanner: View {
 struct UpdateRequiredView: View {
     @ObservedObject private var updates = StoreUpdates.shared
     @State private var confirmEmergency = false
+    @State private var height: CGFloat = 0
 
     var body: some View {
         ScrollView {
@@ -62,8 +63,10 @@ struct UpdateRequiredView: View {
             }
             .padding(.vertical, Space.xxl)
             .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical) { height, _ in height }
+            // Centered when it fits; scrolls at the largest text sizes.
+            .frame(minHeight: height)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .background(AriaColor.background)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("update.required")

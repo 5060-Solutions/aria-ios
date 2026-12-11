@@ -67,6 +67,29 @@ final class UpdatePolicyTests: XCTestCase {
         XCTAssertTrue(UpdatePolicy.showBanner(installed: "1.1.1", state: UpdateState(storeVersion: "1.1.3", dismissedVersion: "1.1.2")))
     }
 
+    func testRequiredOnlyWhenTheStoreCanGiveThisDeviceAVersionThatMeetsIt() {
+        let base = UpdateState(minimum: "1.1.0")
+        // Store unknown (lookup failed): the minimum decides.
+        XCTAssertTrue(UpdatePolicy.isRequired(installed: "1.0.0", state: base))
+        var state = base
+        state.storeVersion = "1.1.2"
+        state.storeInstallable = true
+        XCTAssertTrue(UpdatePolicy.isRequired(installed: "1.0.0", state: state))
+        // This iOS cannot install it: nothing to update to.
+        state.storeInstallable = false
+        XCTAssertFalse(UpdatePolicy.isRequired(installed: "1.0.0", state: state))
+        // A stale lookup still below the minimum.
+        state.storeInstallable = true
+        state.storeVersion = "1.0.5"
+        XCTAssertFalse(UpdatePolicy.isRequired(installed: "1.0.0", state: state))
+    }
+
+    func testNoBannerForAReleaseThisDeviceCannotInstall() {
+        var state = UpdateState(storeVersion: "1.1.2")
+        state.storeInstallable = false
+        XCTAssertFalse(UpdatePolicy.showBanner(installed: "1.1.1", state: state))
+    }
+
     func testNoBannerWhileRequired() {
         XCTAssertFalse(UpdatePolicy.showBanner(installed: "1.0.0", state: UpdateState(minimum: "1.1.0", storeVersion: "1.1.2")))
     }
@@ -163,7 +186,7 @@ final class StoreUpdatesTests: XCTestCase {
     func testACheckReadsTheMinimumAndTheStore() async {
         let updates = make(FakeFetcher(config: UpdateConfig(minimum: "1.1.0"), release: StoreRelease(version: "1.1.2")))
         await updates.becameActive()
-        XCTAssertEqual(updates.state, UpdateState(minimum: "1.1.0", storeVersion: "1.1.2"))
+        XCTAssertEqual(updates.state, UpdateState(minimum: "1.1.0", storeVersion: "1.1.2", storeInstallable: true))
         XCTAssertTrue(updates.showsBanner)
         XCTAssertFalse(updates.showsRequired(callActive: false))
     }
@@ -214,6 +237,28 @@ final class StoreUpdatesTests: XCTestCase {
         XCTAssertFalse(make(fetcher).showsBanner)
         // A newer release the next day shows again.
         fetcher.release = StoreRelease(version: "1.1.3")
+        now = now.addingTimeInterval(UpdatePolicy.checkInterval)
+        await updates.becameActive()
+        XCTAssertTrue(updates.showsBanner)
+    }
+
+    func testWhileBlockedEveryActivationChecksSoALoweredMinimumUnblocksAtOnce() async {
+        let fetcher = FakeFetcher(config: UpdateConfig(minimum: "1.2.0"))
+        let updates = make(fetcher, installed: "1.1.0")
+        await updates.becameActive()
+        XCTAssertTrue(updates.showsRequired(callActive: false))
+        fetcher.config = UpdateConfig(minimum: "1.0.0")
+        now = now.addingTimeInterval(60)
+        await updates.becameActive()
+        XCTAssertEqual(fetcher.configFetches, 2)
+        XCTAssertFalse(updates.showsRequired(callActive: false))
+    }
+
+    func testAFailedLookupKeepsTheLastStoreVersion() async {
+        let fetcher = FakeFetcher(config: UpdateConfig(minimum: "1.1.0"), release: StoreRelease(version: "1.1.2"))
+        let updates = make(fetcher)
+        await updates.becameActive()
+        fetcher.release = nil
         now = now.addingTimeInterval(UpdatePolicy.checkInterval)
         await updates.becameActive()
         XCTAssertTrue(updates.showsBanner)

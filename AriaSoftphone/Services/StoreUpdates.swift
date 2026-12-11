@@ -77,8 +77,10 @@ struct UpdateState: Equatable, Codable {
     /// From app-versions.json; nil until one has been read.
     var minimum: String?
     var message: [String: String] = [:]
-    /// The App Store's version, when this device can install it.
+    /// The App Store's current version.
     var storeVersion: String?
+    /// Whether this device's iOS can install `storeVersion`; nil when unknown.
+    var storeInstallable: Bool?
     /// The store version whose banner was dismissed.
     var dismissedVersion: String?
 }
@@ -94,11 +96,17 @@ enum UpdatePolicy {
         return lastCheck > now || now.timeIntervalSince(lastCheck) >= checkInterval
     }
 
-    /// The installed version is older than the published minimum. Anything
-    /// unknown or unparseable: never.
+    /// The installed version is older than the published minimum, and the
+    /// App Store can give this device one that meets it. Unknown or
+    /// unparseable versions: never. A store release this iOS cannot install,
+    /// or one still below the minimum (a stale lookup), would leave nothing to
+    /// update to, so it does not block either. With the store unknown (the
+    /// lookup failed) the minimum alone decides: Update opens the App Store.
     static func isRequired(installed: String, state: UpdateState) -> Bool {
-        guard let minimum = state.minimum.flatMap(VersionNumber.init), let mine = VersionNumber(installed) else { return false }
-        return mine < minimum
+        guard let minimum = state.minimum.flatMap(VersionNumber.init), let mine = VersionNumber(installed),
+              mine < minimum else { return false }
+        guard let store = state.storeVersion.flatMap(VersionNumber.init) else { return true }
+        return state.storeInstallable != false && store >= minimum
     }
 
     /// "Update Required" covers the app only with no call at all (ringing,
@@ -114,6 +122,7 @@ enum UpdatePolicy {
         guard let store = state.storeVersion, let storeVersion = VersionNumber(store),
               let mine = VersionNumber(installed) else { return false }
         return mine < storeVersion
+            && state.storeInstallable != false
             && state.dismissedVersion != store
             && !isRequired(installed: installed, state: state)
     }
@@ -220,9 +229,13 @@ final class StoreUpdates: ObservableObject {
         UpdatePolicy.localizedMessage(state.message, language: AppLanguage.currentCode() ?? "en")
     }
 
-    /// Launch and every return to the foreground: at most one check a day.
+    /// Launch and every return to the foreground: at most one check a day,
+    /// except while "Update Required" is up, so a lowered minimum lets people
+    /// back in at once.
     func becameActive() async {
-        guard !checking, UpdatePolicy.isDue(lastCheck: defaults.object(forKey: Self.lastCheckKey) as? Date, now: now()) else { return }
+        let due = UpdatePolicy.isRequired(installed: installedVersion, state: state)
+            || UpdatePolicy.isDue(lastCheck: defaults.object(forKey: Self.lastCheckKey) as? Date, now: now())
+        guard !checking, due else { return }
         checking = true
         defer { checking = false }
         async let config = fetcher.fetchConfig()
@@ -234,7 +247,11 @@ final class StoreUpdates: ObservableObject {
             next.minimum = fetched.minimum
             next.message = fetched.message ?? [:]
         }
-        next.storeVersion = store.flatMap { UpdatePolicy.canInstall($0, osVersion: osVersion) ? $0.version : nil }
+        // A failed lookup keeps what the last one found.
+        if let store {
+            next.storeVersion = store.version
+            next.storeInstallable = UpdatePolicy.canInstall(store, osVersion: osVersion)
+        }
         save(next)
         // Only a successful read counts as today's check; a failure tries again next time.
         if fetched != nil { defaults.set(now(), forKey: Self.lastCheckKey) }
