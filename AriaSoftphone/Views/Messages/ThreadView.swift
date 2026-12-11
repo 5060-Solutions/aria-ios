@@ -10,6 +10,7 @@ struct ThreadView: View {
     @EnvironmentObject var callManager: CallManager
     @ObservedObject private var service = MessagingService.shared
     @ObservedObject private var defaultCountry = DefaultCountry.shared
+    @ObservedObject private var directory = CompanyDirectory.shared
     @State private var text = ""
     @State private var attachment: PbxApiClient.MessagingAttachment?
     @State private var attachmentPreview: UIImage?
@@ -53,7 +54,8 @@ struct ThreadView: View {
             composer
         }
         .background(AriaColor.background)
-        .navigationTitle(DialFormatter.format(key.remoteNumber, country: defaultCountry.country))
+        .navigationTitle(CallerNames.shared.name(for: key.remoteNumber)
+                         ?? DialFormatter.format(key.remoteNumber, country: defaultCountry.country))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

@@ -968,6 +968,31 @@ public class PbxApiClient {
         return data
     }
 
+    /// Send `request` without following any redirect and return whatever
+    /// status came back, for routes whose non-2xx answers (304, 404) are
+    /// outcomes rather than errors. The caller sets the token.
+    /// With the shared session, these go through `uncachedSession`: the
+    /// company directory and its photos must not land in the system's URL
+    /// cache, unsealed and outliving sign-out.
+    func exchange(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response): (Data, URLResponse)
+        if transport == nil, session === URLSession.shared {
+            (data, response) = try await Self.uncachedSession.data(for: request, delegate: RedirectPolicy(.never))
+        } else {
+            (data, response) = try await self.data(for: request, delegate: RedirectPolicy(.never))
+        }
+        guard let http = response as? HTTPURLResponse else { throw ApiError.emptyResponse }
+        return (data, http)
+    }
+
+    /// A session that neither reads nor writes any URL cache.
+    static let uncachedSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        return URLSession(configuration: configuration)
+    }()
+
     private func buildURL(path: String) throws -> URL {
         guard let url = URL(string: baseUrl + path) else {
             throw ApiError.invalidURL

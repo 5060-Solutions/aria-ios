@@ -52,6 +52,11 @@ protocol WatchPBX: AnyObject {
     /// `clientMessageId` makes a retry safe: the PBX answers a repeat with the original message.
     func sendChat(peerId: String, body: String, clientMessageId: String) async throws -> PbxApiClient.ChatMessage
     func markChatRead(id: String) async throws
+
+    /// The company directory, conditional on the ETag held (`GET /me/directory`).
+    func directory(ifNoneMatch: String?) async throws -> DirectoryFetch
+    /// A directory photo at `size`, conditional on the ETag held.
+    func directoryPhoto(path: String, size: DirectoryPhotoSize, ifNoneMatch: String?) async throws -> DirectoryPhotoFetch
 }
 
 /// `WatchPBX` over the watch's own REST session.
@@ -280,6 +285,22 @@ final class LiveWatchPBX: WatchPBX {
         let generation = store.heldGeneration
         let api = try apiClient()
         try await authorized(generation) { jwt in try await api.markChatMessageRead(jwt: jwt, id: id) }
+    }
+
+    func directory(ifNoneMatch: String?) async throws -> DirectoryFetch {
+        let generation = store.heldGeneration
+        let api = try apiClient()
+        return try await authorized(generation) { jwt in
+            try await api.directory(jwt: jwt, ifNoneMatch: ifNoneMatch)
+        }
+    }
+
+    func directoryPhoto(path: String, size: DirectoryPhotoSize, ifNoneMatch: String?) async throws -> DirectoryPhotoFetch {
+        let generation = store.heldGeneration
+        let api = try apiClient()
+        return try await authorized(generation) { jwt in
+            try await api.directoryPhoto(jwt: jwt, path: path, size: size, ifNoneMatch: ifNoneMatch)
+        }
     }
 
     func signOut() async {

@@ -1,29 +1,36 @@
+import AriaKit
 import Foundation
 import Contacts
 
-/// Names for numbers, from the address book, for incoming calls and
-/// history. Built off the main thread into a small index so CallKit can be
-/// given a name synchronously when a push arrives.
+/// Names for numbers, for incoming calls and history: the address book
+/// first, then the company directory. The address book is built off the main
+/// thread into a small index, and the directory is an in-memory index too, so
+/// CallKit can be given a name synchronously when a push arrives.
 ///
-/// Only used once the user has granted Contacts access (the Contacts tab
-/// asks); this never prompts.
+/// The address book is only read once the user has granted Contacts access
+/// (the Contacts tab asks); this never prompts.
 final class CallerNames {
     static let shared = CallerNames(source: ContactsSources.current, isAuthorized: {
         #if DEBUG
         if FixtureMode.isActive { return true }
         #endif
         return CNContactStore.authorizationStatus(for: .contacts) == .authorized
-    })
+    }, directoryName: { CompanyDirectory.liveStore.entry(for: $0)?.displayName })
 
     private let source: ContactsSource
     private let isAuthorized: () -> Bool
+    /// The company directory's name for a number: used when no personal
+    /// contact has it.
+    private let directoryName: (String) -> String?
     private let lock = NSLock()
     private var index: [String: String] = [:]
     private let queue = DispatchQueue(label: "com.5060.aria.caller-names", qos: .utility)
 
-    init(source: ContactsSource, isAuthorized: @escaping () -> Bool) {
+    init(source: ContactsSource, isAuthorized: @escaping () -> Bool,
+         directoryName: @escaping (String) -> String? = { _ in nil }) {
         self.source = source
         self.isAuthorized = isAuthorized
+        self.directoryName = directoryName
     }
 
     /// Rebuild the index in the background (launch, foreground).
@@ -49,8 +56,14 @@ final class CallerNames {
         lock.unlock()
     }
 
-    /// The contact name for a number or SIP URI, if there is one.
+    /// The name for a number or SIP URI: a personal contact's, else the
+    /// company directory's.
     func name(for uri: String) -> String? {
+        contactName(for: uri) ?? directoryName(uri)
+    }
+
+    /// The address book's name for a number or SIP URI, if there is one.
+    func contactName(for uri: String) -> String? {
         lock.lock()
         defer { lock.unlock() }
         for key in Self.keys(uri) {
@@ -71,9 +84,8 @@ final class CallerNames {
 
     /// Lookup keys: the last ten digits of a phone number (so `+1 555…` and
     /// `555…` meet), or the whole digit string for short extensions.
+    /// The same rule the company directory matches by (`PhoneKeys`).
     static func keys(_ value: String) -> [String] {
-        let digits = CallRecord.userPart(value).filter(\.isNumber)
-        guard !digits.isEmpty else { return [] }
-        return digits.count >= 7 ? [String(digits.suffix(10))] : [digits]
+        PhoneKeys.keys(value)
     }
 }

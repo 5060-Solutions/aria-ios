@@ -20,7 +20,7 @@ packages:
   # As-you-type number formatting (libphonenumber metadata): PhoneFormat.swift.
   PhoneNumberKit:
     url: https://github.com/PhoneNumberKit/PhoneNumberKit
-    exactVersion: 5.0.15
+    exactVersion: 5.0.16
   # The PBX REST client, its models, the JWT session and the Keychain store,
   # shared with the watch app.
   AriaKit:

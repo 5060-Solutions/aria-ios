@@ -170,9 +170,9 @@ struct OtherCallCard: View {
 
     var body: some View {
         HStack(spacing: Space.s) {
-            Avatar(name: call.displayName, onGlass: true)
+            CallerAvatar(uri: call.remoteUri, name: call.shownName, onGlass: true)
             VStack(alignment: .leading, spacing: Space.hairline) {
-                Text(call.displayName)
+                Text(call.shownName)
                     .ariaFont(.body)
                     .foregroundStyle(.white)
                     .lineLimit(2)
