@@ -18,7 +18,7 @@ struct RecordingsView: View {
                 EmptyState(
                     systemImage: "record.circle",
                     title: Text("No recordings"),
-                    message: Text("Recordings you make during calls appear here. They stay on this iPhone.")
+                    message: Text("Recordings you make during calls appear here. They stay on this \(ThisDevice.model).")
                 )
             } else {
                 List {

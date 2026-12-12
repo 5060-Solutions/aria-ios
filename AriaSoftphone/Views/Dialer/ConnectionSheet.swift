@@ -130,7 +130,7 @@ struct ConnectionSheet: View {
                 Text(state.label)
                     .ariaFont(.title)
                     .foregroundStyle(AriaColor.onSurface)
-                Text(Self.detail(for: state))
+                Text(Self.detail(for: state, device: ThisDevice.model))
                     .ariaFont(.bodySmall)
                     .foregroundStyle(AriaColor.onSurfaceVariant)
             }
@@ -158,13 +158,14 @@ struct ConnectionSheet: View {
         value.split(separator: ":").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " · ")
     }
 
-    static func detail(for state: ConnectionState) -> String {
+    /// What the state means for calls; `device` is "iPhone" or "iPad".
+    static func detail(for state: ConnectionState, device: String) -> String {
         switch state {
-        case .registered: return String(localized: "Calls can reach this iPhone.")
+        case .registered: return String(localized: "Calls can reach this \(device).")
         case .connecting: return String(localized: "Signing in to your phone system.")
         case .reconnecting: return String(localized: "The network changed. Reconnecting; calls continue.")
         case .offline: return String(localized: "No network, or no account set up.")
-        case .error: return String(localized: "Incoming calls may not reach this iPhone.")
+        case .error: return String(localized: "Incoming calls may not reach this \(device).")
         }
     }
 }

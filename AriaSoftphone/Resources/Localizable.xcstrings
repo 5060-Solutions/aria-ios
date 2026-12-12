@@ -824,24 +824,24 @@
         }
       }
     },
-    "Aria will ask for these next. Each one stays on this iPhone." : {
+    "Aria will ask for these next. Each one stays on this %@." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aria te pedirá esto a continuación. Todo se queda en este iPhone."
+            "value" : "Aria te pedirá esto a continuación. Todo se queda en este %@."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aria fragt gleich danach. Alles bleibt auf diesem iPhone."
+            "value" : "Aria fragt gleich danach. Alles bleibt auf diesem %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aria va vous les demander. Tout reste sur cet iPhone."
+            "value" : "Aria va vous les demander. Tout reste sur cet %@."
           }
         }
       }
@@ -2015,24 +2015,24 @@
         }
       }
     },
-    "Call history and recordings saved with a key this iPhone no longer has can't be opened. They are set aside, not deleted, and Aria starts a new history." : {
+    "Call history and recordings saved with a key this %@ no longer has can't be opened. They are set aside, not deleted, and Aria starts a new history." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anrufliste und Aufnahmen, die mit einem Schlüssel gespeichert wurden, den dieses iPhone nicht mehr hat, lassen sich nicht öffnen. Sie werden beiseitegelegt, nicht gelöscht, und Aria beginnt eine neue Anrufliste."
+            "value" : "Anrufliste und Aufnahmen, die mit einem Schlüssel gespeichert wurden, den dieses %@ nicht mehr hat, lassen sich nicht öffnen. Sie werden beiseitegelegt, nicht gelöscht, und Aria beginnt eine neue Anrufliste."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El historial de llamadas y las grabaciones guardados con una clave que este iPhone ya no tiene no se pueden abrir. Se apartan, no se borran, y Aria empieza un historial nuevo."
+            "value" : "El historial de llamadas y las grabaciones guardados con una clave que este %@ ya no tiene no se pueden abrir. Se apartan, no se borran, y Aria empieza un historial nuevo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’historique des appels et les enregistrements sauvegardés avec une clé que cet iPhone n’a plus ne peuvent pas être ouverts. Ils sont mis de côté, pas supprimés, et Aria démarre un nouvel historique."
+            "value" : "L’historique des appels et les enregistrements sauvegardés avec une clé que cet %@ n’a plus ne peuvent pas être ouverts. Ils sont mis de côté, pas supprimés, et Aria démarre un nouvel historique."
           }
         }
       }
@@ -2235,24 +2235,24 @@
         }
       }
     },
-    "Calls are transcribed on this iPhone. Nothing is uploaded." : {
+    "Calls are transcribed on this %@. Nothing is uploaded." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las llamadas se transcriben en este iPhone. No se sube nada."
+            "value" : "Las llamadas se transcriben en este %@. No se sube nada."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anrufe werden auf diesem iPhone transkribiert. Nichts wird hochgeladen."
+            "value" : "Anrufe werden auf diesem %@ transkribiert. Nichts wird hochgeladen."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les appels sont transcrits sur cet iPhone. Rien n’est envoyé."
+            "value" : "Les appels sont transcrits sur cet %@. Rien n’est envoyé."
           }
         }
       }
@@ -2279,24 +2279,24 @@
         }
       }
     },
-    "Calls can reach this iPhone." : {
+    "Calls can reach this %@." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las llamadas pueden llegar a este iPhone."
+            "value" : "Las llamadas pueden llegar a este %@."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anrufe erreichen dieses iPhone."
+            "value" : "Anrufe erreichen dieses %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les appels peuvent joindre cet iPhone."
+            "value" : "Les appels peuvent joindre cet %@."
           }
         }
       }
@@ -4765,46 +4765,24 @@
         }
       }
     },
-    "Incoming calls may not reach this iPhone." : {
+    "Incoming calls may not reach this %@." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Puede que las llamadas entrantes no lleguen a este iPhone."
+            "value" : "Puede que las llamadas entrantes no lleguen a este %@."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eingehende Anrufe erreichen dieses iPhone möglicherweise nicht."
+            "value" : "Eingehende Anrufe erreichen dieses %@ möglicherweise nicht."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les appels entrants risquent de ne pas joindre cet iPhone."
-          }
-        }
-      }
-    },
-    "iPhone" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone"
+            "value" : "Les appels entrants risquent de ne pas joindre cet %@."
           }
         }
       }
@@ -6965,24 +6943,24 @@
         }
       }
     },
-    "Recordings you make during calls appear here. They stay on this iPhone." : {
+    "Recordings you make during calls appear here. They stay on this %@." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aquí aparecen las grabaciones que hagas durante las llamadas. Se quedan en este iPhone."
+            "value" : "Aquí aparecen las grabaciones que hagas durante las llamadas. Se quedan en este %@."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aufnahmen aus deinen Anrufen erscheinen hier. Sie bleiben auf diesem iPhone."
+            "value" : "Aufnahmen aus deinen Anrufen erscheinen hier. Sie bleiben auf diesem %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les enregistrements faits pendant vos appels apparaissent ici. Ils restent sur cet iPhone."
+            "value" : "Les enregistrements faits pendant vos appels apparaissent ici. Ils restent sur cet %@."
           }
         }
       }
@@ -9649,24 +9627,24 @@
         }
       }
     },
-    "Your business phone line, on your iPhone." : {
+    "Your business phone line, on your %@." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu línea de empresa, en tu iPhone."
+            "value" : "Tu línea de empresa, en tu %@."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deine geschäftliche Telefonleitung, auf deinem iPhone."
+            "value" : "Deine geschäftliche Telefonleitung, auf deinem %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre ligne professionnelle, sur votre iPhone."
+            "value" : "Votre ligne professionnelle, sur votre %@."
           }
         }
       }

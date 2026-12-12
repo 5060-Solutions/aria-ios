@@ -156,7 +156,7 @@ final class RecordingsStore: ObservableObject {
         case unavailable
 
         var errorDescription: String? {
-            "There is no room to store recordings on this iPhone."
+            "There is no room to store recordings on this device."
         }
     }
 
