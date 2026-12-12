@@ -455,8 +455,8 @@ private struct VoicemailPlayerControls: View {
                 Button {
                     player.setSpeaker(!player.isSpeaker)
                 } label: {
-                    Label(player.isSpeaker ? "Speaker" : "iPhone",
-                          systemImage: player.isSpeaker ? "speaker.wave.2.fill" : "iphone")
+                    Label(player.isSpeaker ? String(localized: "Speaker") : ThisDevice.model,
+                          systemImage: player.isSpeaker ? "speaker.wave.2.fill" : ThisDevice.symbol)
                         .ariaFont(.label)
                         .contentTransition(.symbolEffect(.replace))
                 }

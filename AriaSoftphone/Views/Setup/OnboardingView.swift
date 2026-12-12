@@ -61,7 +61,7 @@ struct OnboardingView: View {
                     .ariaFont(.display)
                     .foregroundStyle(AriaColor.onSurface)
                     .accessibilityAddTraits(.isHeader)
-                Text("Your business phone line, on your iPhone.")
+                Text("Your business phone line, on your \(ThisDevice.model).")
                     .ariaFont(.body)
                     .foregroundStyle(AriaColor.onSurfaceVariant)
                     .multilineTextAlignment(.center)
@@ -108,7 +108,7 @@ struct OnboardingView: View {
         VStack(spacing: Space.xl) {
             Spacer(minLength: Space.xl)
             pageHeader(systemImage: "hand.raised.fill", title: "Before you start",
-                       message: "Aria will ask for these next. Each one stays on this iPhone.")
+                       message: "Aria will ask for these next. Each one stays on this \(ThisDevice.model).")
             VStack(spacing: Space.s) {
                 PermissionRow(systemImage: "mic.fill", title: "Microphone",
                               detail: "So the other person can hear you on calls.")

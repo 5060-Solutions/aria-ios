@@ -32,6 +32,9 @@ enum FixtureMode {
     static let noInboxArgument = "-FixtureNoInbox"
     static let updateAvailableArgument = "-FixtureUpdateAvailable"
     static let updateRequiredArgument = "-FixtureUpdateRequired"
+    /// The call scenes' caller has no name of their own, and the company
+    /// directory naming them arrives a moment after the call screen is up.
+    static let lateDirectoryArgument = "-FixtureLateDirectory"
 
     /// The store-update state a fixture launch shows (DEBUG only). Separate so it can be tested.
     static func updateState(arguments: [String]) -> UpdateState {
@@ -70,6 +73,15 @@ enum FixtureMode {
     static var opensScanner: Bool {
         #if DEBUG
         return isActive && ProcessInfo.processInfo.arguments.contains("-FixtureScanner")
+        #else
+        return false
+        #endif
+    }
+
+    /// Whether the company directory arrives late (DEBUG only).
+    static var hasLateDirectory: Bool {
+        #if DEBUG
+        return isActive && ProcessInfo.processInfo.arguments.contains(lateDirectoryArgument)
         #else
         return false
         #endif

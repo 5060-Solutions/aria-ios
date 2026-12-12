@@ -22,6 +22,9 @@ enum FixtureBootstrap {
         installMessaging(scene: scene)
         AccountSession.shared.applyFixture(signedIn: scene.isSignedIn)
         CallManager.shared.loadFixture(calls: FixtureData.calls(for: scene))
+        // Fixture launches skip the foreground refresh; this one fetches the
+        // directory, which answers after a pause.
+        if FixtureMode.hasLateDirectory { Task { await CompanyDirectory.shared.refresh() } }
         // Never leaves the app for the App Store.
         StoreUpdates.shared.openURL = { _ in }
         StoreUpdates.shared.applyFixture(FixtureMode.updateState(arguments: ProcessInfo.processInfo.arguments))
@@ -117,6 +120,30 @@ struct FixtureContactsSource: ContactsSource {
     var isAuthorized: Bool { accessGranted }
     func requestAccess() async throws -> Bool { accessGranted }
     func fetchContacts() throws -> [ContactEntry] { contacts }
+}
+
+// MARK: - Company directory
+
+/// The company directory, answered after a pause: it names the call
+/// scenes' callers only once the call screen is already up.
+final class FixtureDirectoryBackend: DirectoryBackend, @unchecked Sendable {
+    /// How long a fetch takes.
+    static let delay: Duration = .seconds(7)
+
+    func fetchDirectory(ifNoneMatch: String?) async throws -> DirectoryFetch {
+        try await Task.sleep(for: Self.delay)
+        let people = [
+            DirectoryEntry(extensionId: "fx-ext-1", number: "1003", displayName: FixtureData.activeCaller.name,
+                           numbers: [FixtureData.activeCaller.uri]),
+            DirectoryEntry(extensionId: "fx-ext-2", number: "1004", displayName: FixtureData.incomingCaller.name,
+                           numbers: [FixtureData.incomingCaller.uri]),
+        ]
+        return .updated(DirectoryListing(version: "fx-1", people: people), etag: "\"fx-1\"")
+    }
+
+    func fetchPhoto(path: String, size: DirectoryPhotoSize, ifNoneMatch: String?) async throws -> DirectoryPhotoFetch {
+        .missing
+    }
 }
 
 // MARK: - Hold for me

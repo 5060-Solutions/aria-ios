@@ -33,7 +33,7 @@ final class DialerTests: XCTestCase {
 
     func testEveryStateHasADetail() {
         for state in [ConnectionState.registered, .connecting, .offline, .error("x")] {
-            XCTAssertFalse(ConnectionSheet.detail(for: state).isEmpty)
+            XCTAssertFalse(ConnectionSheet.detail(for: state, device: "iPhone").isEmpty)
         }
     }
 }

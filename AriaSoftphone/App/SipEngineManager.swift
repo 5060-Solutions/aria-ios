@@ -1324,7 +1324,7 @@ enum SipError: LocalizedError {
         case .notConfigured:
             return "SIP engine not configured. Set up gateway connection first."
         case .keychainLocked:
-            return "Unlock your iPhone to connect."
+            return "Unlock your device to connect."
         case .awaitingPushToken:
             return "Waiting for iOS to enable incoming calls. Aria connects as soon as it does."
         case .missingCredentials:

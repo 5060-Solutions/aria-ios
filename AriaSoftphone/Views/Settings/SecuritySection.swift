@@ -62,7 +62,7 @@ struct SecuritySection: View {
                 dataStatus = AtRestVault.shared.status
             }
         } message: {
-            Text("Call history and recordings saved with a key this iPhone no longer has can't be opened. They are set aside, not deleted, and Aria starts a new history.")
+            Text("Call history and recordings saved with a key this \(ThisDevice.model) no longer has can't be opened. They are set aside, not deleted, and Aria starts a new history.")
         }
         .alert("App Lock Isn't Available", isPresented: $lockUnavailable) {
             Button("OK", role: .cancel) {}

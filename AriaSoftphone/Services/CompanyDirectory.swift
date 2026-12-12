@@ -15,9 +15,26 @@ final class CompanyDirectory: ObservableObject {
     /// up synchronously off the main actor.
     nonisolated static let liveStore = DirectoryStore(
         scope: { CompanyDirectory.currentScope() },
-        backend: PbxDirectoryBackend(),
-        persistence: SealedDirectoryPersistence.standard()
+        backend: liveBackend,
+        persistence: livePersistence
     )
+
+    /// The PBX, or in fixture mode with a late directory a stand-in that
+    /// answers after a pause.
+    private nonisolated static var liveBackend: DirectoryBackend {
+        #if DEBUG
+        if FixtureMode.hasLateDirectory { return FixtureDirectoryBackend() }
+        #endif
+        return PbxDirectoryBackend()
+    }
+
+    /// The sealed copy on disk; a fixture keeps none.
+    private nonisolated static var livePersistence: DirectoryPersistence? {
+        #if DEBUG
+        if FixtureMode.isActive { return nil }
+        #endif
+        return SealedDirectoryPersistence.standard()
+    }
 
     static let shared = CompanyDirectory(store: liveStore)
 
@@ -44,9 +61,10 @@ final class CompanyDirectory: ObservableObject {
     }
 
     /// The signed-in account: the API and the tenant. Nil when signed out
-    /// (and in fixture mode, which has no PBX).
+    /// (and in fixture mode, which has no PBX, except for the stand-in a
+    /// late-directory fixture answers from).
     nonisolated static func currentScope(defaults: UserDefaults = .standard) -> String? {
-        if FixtureMode.isActive { return nil }
+        if FixtureMode.isActive { return FixtureMode.hasLateDirectory ? "fixture" : nil }
         let api = defaults.string(forKey: AccountSettings.Key.apiUrl) ?? ""
         let tenant = defaults.string(forKey: AccountSettings.Key.tenantId) ?? ""
         guard !api.isEmpty, !tenant.isEmpty else { return nil }

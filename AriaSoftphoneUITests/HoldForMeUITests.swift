@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class HoldForMeUITests: AriaUITestCase {
@@ -77,5 +78,33 @@ final class HoldForMeUITests: AriaUITestCase {
         XCTAssertTrue(app.switches["settings.dnd"].firstMatch.waitForExistence(timeout: 5), "Settings is open")
         for _ in 0..<6 { app.swipeUp() }
         XCTAssertFalse(element("settings.holdForMeGreeting").exists, "hidden without the flag")
+    }
+}
+
+final class HoldForMeLayoutUITests: AriaUITestCase {
+    override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
+        super.tearDown()
+    }
+
+    /// Start holding shows without scrolling, on an iPad on its side too.
+    func testStartIsVisibleWithoutScrolling() {
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        launch("in-call-hold-for-me")
+        XCTAssertTrue(element("call.screen").waitForExistence(timeout: 5))
+        let start = element("holdForMe.start")
+        // A tap on the menu item while the menu is still opening is
+        // sometimes dropped (on main too); this test is about the layout, so
+        // it opens the sheet again rather than fail on that.
+        for _ in 0..<3 where !start.exists {
+            element("call.more").tap()
+            element("call.holdForMe").tap()
+            _ = start.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(start.exists)
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(start.isHittable, "Start can be tapped")
+        XCTAssertLessThanOrEqual(start.frame.maxY, window.maxY, "Start is above the bottom edge: \(start.frame) in \(window)")
+        XCTAssertGreaterThanOrEqual(start.frame.minY, window.minY)
     }
 }

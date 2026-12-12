@@ -263,7 +263,7 @@ struct SettingsView: View {
 
     private var transcriptionSection: some View {
         SectionCard(title: Text("Transcription"),
-                    footer: Text("Calls are transcribed on this iPhone. Nothing is uploaded.")) {
+                    footer: Text("Calls are transcribed on this \(ThisDevice.model). Nothing is uploaded.")) {
             NavigationLink {
                 TranscriptionView()
             } label: {
