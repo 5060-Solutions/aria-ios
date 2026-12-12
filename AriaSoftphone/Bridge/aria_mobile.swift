@@ -699,6 +699,13 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
     /**
      * Accept an incoming call with local SDP answer. Reports `Connected`.
      *
+     * Fast path for "Move here" targets and auto-answer: it reuses the
+     * offer `handle_push_notification` fetched, never waits for STUN more
+     * than about 300 ms (the interface address is advertised otherwise),
+     * and starts sending RTP as soon as the answer is built, before the
+     * gateway confirms the accept (held, sending silence, if another call
+     * has the speaker). Media is stopped again if the accept fails.
+     *
      * If the gateway refuses (an HTTP error), the call stays offered and
      * nothing is reported. If the outcome is unknown (`Timeout` or
      * `NetworkError`: the gateway may have accepted it anyway), `Ended` is
@@ -881,6 +888,9 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
     
     /**
      * Process a push notification payload and retrieve the call offer.
+     * The offer is kept (about a minute) for `accept_incoming_call`, which
+     * then does not fetch it again, and a STUN lookup starts in the
+     * background so the answer can carry the public address at once.
      */
     func handlePushNotification(payload: PushCallPayload) throws  -> CallOffer
     
@@ -939,14 +949,36 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
      * new IP, back online, and on returning to the foreground. Returns at
      * once; recovery runs in the background (README "Network changes"):
      * live calls move their media to the new network at once (new RTP
-     * socket, STUN, re-INVITE through the gateway) and are never ended by
-     * it; the gateway SRV name is looked up again; the registration is
+     * socket swapped in and re-offered through the gateway with the
+     * interface address straight away, re-offered again if STUN, run in
+     * parallel, finds a different public address) and are never ended by
+     * it; unheld calls report `on_media_recovering` until audio is back;
+     * pooled gateway connections are dropped, so nothing waits on a dead
+     * one; the gateway SRV name is looked up again; the registration is
      * heartbeated, re-registered or moved to another gateway instance.
      * Progress is reported through `on_registration_changed`
      * (`recovering`, then `registered`, `failed` or `auth_required`).
-     * A burst of changes is coalesced.
+     * A burst of changes is coalesced: call it on the first sign of a
+     * change, without debouncing; a newer change supersedes a call's move
+     * in progress.
      */
     func notifyNetworkChange() 
+    
+    /**
+     * "Move here": pull the user's call `pull_call_id` (the call id used
+     * with `POST /me/calls/{id}/move`) from another of their devices to
+     * this one, as an outgoing call under `call_id` (from
+     * `new_outgoing_call_id`). Works like `make_call_with_id` (same events,
+     * hangup at any point, same errors), but dials `*11` with `pull` in
+     * `POST /v1/calls`, which the gateway sends as `X-Aria-Pull`; the PBX
+     * answers at once, swaps the legs and ends the other device's leg
+     * (`Moved` there). `remote_uri` is `*11`: keep showing the party of
+     * the pulled call. From `Connected` until the first audio arrives the
+     * core plays a soft connecting tick on the speaker. The offer does not
+     * wait for STUN. Throws `InvalidState`, sending nothing, unless
+     * `pull_call_id` is 1-128 characters of `[A-Za-z0-9_.:-]`.
+     */
+    func pullCall(callId: String, pullCallId: String, credentials: SipCredentials, preferredCodecs: [AudioCodec]) throws  -> CallInfo
     
     /**
      * Register this device with the push gateway, authenticating with the
@@ -1201,6 +1233,13 @@ public convenience init(gatewayConfig: GatewayConfig) {
     
     /**
      * Accept an incoming call with local SDP answer. Reports `Connected`.
+     *
+     * Fast path for "Move here" targets and auto-answer: it reuses the
+     * offer `handle_push_notification` fetched, never waits for STUN more
+     * than about 300 ms (the interface address is advertised otherwise),
+     * and starts sending RTP as soon as the answer is built, before the
+     * gateway confirms the accept (held, sending silence, if another call
+     * has the speaker). Media is stopped again if the accept fails.
      *
      * If the gateway refuses (an HTTP error), the call stays offered and
      * nothing is reported. If the outcome is unknown (`Timeout` or
@@ -1595,6 +1634,9 @@ open func getTxAudioLevel(callId: String) -> Float  {
     
     /**
      * Process a push notification payload and retrieve the call offer.
+     * The offer is kept (about a minute) for `accept_incoming_call`, which
+     * then does not fetch it again, and a STUN lookup starts in the
+     * background so the answer can carry the public address at once.
      */
 open func handlePushNotification(payload: PushCallPayload)throws  -> CallOffer  {
     return try  FfiConverterTypeCallOffer_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
@@ -1697,12 +1739,18 @@ open func makeCallWithId(callId: String, uri: String, credentials: SipCredential
      * new IP, back online, and on returning to the foreground. Returns at
      * once; recovery runs in the background (README "Network changes"):
      * live calls move their media to the new network at once (new RTP
-     * socket, STUN, re-INVITE through the gateway) and are never ended by
-     * it; the gateway SRV name is looked up again; the registration is
+     * socket swapped in and re-offered through the gateway with the
+     * interface address straight away, re-offered again if STUN, run in
+     * parallel, finds a different public address) and are never ended by
+     * it; unheld calls report `on_media_recovering` until audio is back;
+     * pooled gateway connections are dropped, so nothing waits on a dead
+     * one; the gateway SRV name is looked up again; the registration is
      * heartbeated, re-registered or moved to another gateway instance.
      * Progress is reported through `on_registration_changed`
      * (`recovering`, then `registered`, `failed` or `auth_required`).
-     * A burst of changes is coalesced.
+     * A burst of changes is coalesced: call it on the first sign of a
+     * change, without debouncing; a newer change supersedes a call's move
+     * in progress.
      */
 open func notifyNetworkChange()  {try! rustCall() {
         uniffiCallStatus in
@@ -1710,6 +1758,33 @@ open func notifyNetworkChange()  {try! rustCall() {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * "Move here": pull the user's call `pull_call_id` (the call id used
+     * with `POST /me/calls/{id}/move`) from another of their devices to
+     * this one, as an outgoing call under `call_id` (from
+     * `new_outgoing_call_id`). Works like `make_call_with_id` (same events,
+     * hangup at any point, same errors), but dials `*11` with `pull` in
+     * `POST /v1/calls`, which the gateway sends as `X-Aria-Pull`; the PBX
+     * answers at once, swaps the legs and ends the other device's leg
+     * (`Moved` there). `remote_uri` is `*11`: keep showing the party of
+     * the pulled call. From `Connected` until the first audio arrives the
+     * core plays a soft connecting tick on the speaker. The offer does not
+     * wait for STUN. Throws `InvalidState`, sending nothing, unless
+     * `pull_call_id` is 1-128 characters of `[A-Za-z0-9_.:-]`.
+     */
+open func pullCall(callId: String, pullCallId: String, credentials: SipCredentials, preferredCodecs: [AudioCodec])throws  -> CallInfo  {
+    return try  FfiConverterTypeCallInfo_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_pull_call(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),
+        FfiConverterString.lower(pullCallId),
+        FfiConverterTypeSipCredentials_lower(credentials),
+        FfiConverterSequenceTypeAudioCodec.lower(preferredCodecs),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -4235,6 +4310,13 @@ public enum EndReason: Equatable, Hashable {
      * The PBX released this handset into a Hold for me wait; the far party is still on the line.
      */
     case heldForYou
+    /**
+     * The call moved to another device of the same user ("Move here", or
+     * `pull_call` there); it goes on without this handset. Show "Moved to
+     * another device". The core has already played the handoff chirp (two
+     * short rising tones, about 300 ms) on the speaker before this `Ended`.
+     */
+    case moved
 
 
 
@@ -4273,6 +4355,8 @@ public struct FfiConverterTypeEndReason: FfiConverterRustBuffer {
         case 8: return .cancelled
         
         case 9: return .heldForYou
+        
+        case 10: return .moved
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -4316,6 +4400,10 @@ public struct FfiConverterTypeEndReason: FfiConverterRustBuffer {
         
         case .heldForYou:
             writeInt(&buf, Int32(9))
+        
+        
+        case .moved:
+            writeInt(&buf, Int32(10))
         
         }
     }
@@ -4390,6 +4478,21 @@ enum MobileError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      */
     case TransferUnsupported(message: String)
     
+    /**
+     * `pull_call`: the PBX has no such call to pull (SIP 404 "No Call To
+     * Pull"). The call may be held by another node of a cluster, which only
+     * the move API reaches: if `GET /api/v1/me/calls/active` still lists
+     * it, fall back to `POST /api/v1/me/calls/{id}/move` with this device's
+     * `registration_id`.
+     */
+    case NothingToPull(message: String)
+    
+    /**
+     * `pull_call`: a transfer or another move of that call is under way
+     * (SIP 491). Nothing changed; try again in a moment.
+     */
+    case PullBusy(message: String)
+    
 
     
 
@@ -4463,6 +4566,14 @@ public struct FfiConverterTypeMobileError: FfiConverterRustBuffer {
             message: try FfiConverterString.read(from: &buf)
         )
         
+        case 12: return .NothingToPull(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 13: return .PullBusy(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
 
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -4496,6 +4607,10 @@ public struct FfiConverterTypeMobileError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(10))
         case .TransferUnsupported(_ /* message is ignored*/):
             writeInt(&buf, Int32(11))
+        case .NothingToPull(_ /* message is ignored*/):
+            writeInt(&buf, Int32(12))
+        case .PullBusy(_ /* message is ignored*/):
+            writeInt(&buf, Int32(13))
 
         
         }
@@ -4713,6 +4828,18 @@ public protocol MobileEventHandler: AnyObject, Sendable {
      */
     func onAuthRequired() 
     
+    /**
+     * A live call's audio stopped arriving (`recovering` true) or came back
+     * (false). True after `notify_network_change` moves an unheld call's
+     * media, or when an unheld connected call has heard nothing for 3 s (longer than the status poll, so a call that ended is reported ended rather than reconnecting);
+     * false at the first authenticated packet, or when the call is put on
+     * hold. Meanwhile the core plays a soft beep (440 Hz, 120 ms, once a
+     * second, about -24 dBFS) on the speaker only, never sent or recorded.
+     * Show "Reconnecting..." on the call while it is true. A call that ends
+     * while recovering gets no `false`: its `Ended` closes it.
+     */
+    func onMediaRecovering(callId: String, recovering: Bool) 
+    
 }
 
 
@@ -4892,6 +5019,34 @@ fileprivate struct UniffiCallbackInterfaceMobileEventHandler {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return uniffiObj.onAuthRequired(
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        onMediaRecovering: { (
+            uniffiHandle: UInt64,
+            callId: RustBuffer,
+            recovering: Int8,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let callId = callId
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceMobileEventHandler.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.onMediaRecovering(
+                     callId: try FfiConverterString.lift(callId),
+                     recovering: try FfiConverterBool.lift(recovering)
                 )
             }
 
@@ -5860,6 +6015,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change() != 35585) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_pull_call() != 5345) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_register_device() != 13308) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5936,6 +6094,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_auth_required() != 358) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_media_recovering() != 16695) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_playback_audio() != 50652) {

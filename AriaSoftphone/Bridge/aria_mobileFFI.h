@@ -285,6 +285,13 @@ typedef void (*UniffiCallbackInterfaceMobileEventHandlerMethod5)(uint64_t, void*
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_MOBILE_EVENT_HANDLER_METHOD6
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_MOBILE_EVENT_HANDLER_METHOD6
+typedef void (*UniffiCallbackInterfaceMobileEventHandlerMethod6)(uint64_t, RustBuffer, int8_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_AUDIO_BRIDGE_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PLATFORM_AUDIO_BRIDGE_METHOD0
 typedef void (*UniffiCallbackInterfacePlatformAudioBridgeMethod0)(uint64_t, RustBuffer, uint32_t, void* _Nonnull, 
@@ -310,6 +317,7 @@ typedef struct UniffiVTableCallbackInterfaceMobileEventHandler {
     UniffiCallbackInterfaceMobileEventHandlerMethod3 _Nonnull onMediaStats;
     UniffiCallbackInterfaceMobileEventHandlerMethod4 _Nonnull onError;
     UniffiCallbackInterfaceMobileEventHandlerMethod5 _Nonnull onAuthRequired;
+    UniffiCallbackInterfaceMobileEventHandlerMethod6 _Nonnull onMediaRecovering;
 } UniffiVTableCallbackInterfaceMobileEventHandler;
 
 #endif
@@ -506,6 +514,11 @@ RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_NOTIFY_NETWORK_CHANGE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_NOTIFY_NETWORK_CHANGE
 void uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_PULL_CALL
+#define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_PULL_CALL
+RustBuffer uniffi_aria_mobile_core_fn_method_ariamobileengine_pull_call(uint64_t ptr, RustBuffer call_id, RustBuffer pull_call_id, RustBuffer credentials, RustBuffer preferred_codecs, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_FN_METHOD_ARIAMOBILEENGINE_REGISTER_DEVICE
@@ -1146,6 +1159,12 @@ uint16_t uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_CHECKSUM_METHOD_ARIAMOBILEENGINE_PULL_CALL
+#define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_CHECKSUM_METHOD_ARIAMOBILEENGINE_PULL_CALL
+uint16_t uniffi_aria_mobile_core_checksum_method_ariamobileengine_pull_call(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_CHECKSUM_METHOD_ARIAMOBILEENGINE_REGISTER_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_CHECKSUM_METHOD_ARIAMOBILEENGINE_REGISTER_DEVICE
 uint16_t uniffi_aria_mobile_core_checksum_method_ariamobileengine_register_device(void
@@ -1299,6 +1318,12 @@ uint16_t uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_error(voi
 #ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_CHECKSUM_METHOD_MOBILEEVENTHANDLER_ON_AUTH_REQUIRED
 #define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_CHECKSUM_METHOD_MOBILEEVENTHANDLER_ON_AUTH_REQUIRED
 uint16_t uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_auth_required(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_CHECKSUM_METHOD_MOBILEEVENTHANDLER_ON_MEDIA_RECOVERING
+#define UNIFFI_FFIDEF_UNIFFI_ARIA_MOBILE_CORE_CHECKSUM_METHOD_MOBILEEVENTHANDLER_ON_MEDIA_RECOVERING
+uint16_t uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_media_recovering(void
     
 );
 #endif
