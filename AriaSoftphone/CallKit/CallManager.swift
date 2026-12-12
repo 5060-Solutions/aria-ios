@@ -17,7 +17,13 @@ class CallManager: NSObject, ObservableObject {
     static let shared = CallManager()
 
     /// Every call this phone has, oldest first.
-    @Published private(set) var registry = CallRegistry()
+    @Published private(set) var registry = CallRegistry() {
+        // Every change to the calls passes here, so no single path has to
+        // remember to stop ringback.
+        didSet { ringback.update(shouldPlay: RingbackPolicy.shouldPlay(registry.calls)) }
+    }
+    /// The ringback tone for an outgoing call that is ringing. Main queue only.
+    private lazy var ringback = RingbackController(output: SipEngineManager.shared.audioBridge)
     /// Set when a connected call was lost with the connection (its gateway
     /// instance died): the UI shows "Call dropped — connection lost".
     @Published var droppedCallNotice: DroppedCallNotice?
@@ -1042,6 +1048,12 @@ class CallManager: NSObject, ObservableObject {
             }
             finishCall(ended, outcome: ending.outcome)
             return
+        case .ringing:
+            // The core reports this as soon as it dials, before any 180 or
+            // 183; ringback waits `RingbackController.startDelay` from here.
+            if call.direction == .outbound, !call.isRinging {
+                registry.modify(uuid: call.uuid) { $0.isRinging = true }
+            }
         case .connected, .onHold:
             if call.connectedAt == nil {
                 // Events are the source of truth; the method's return may
@@ -1606,6 +1618,10 @@ struct ActiveCall: Identifiable {
     /// arrived from this phone (`EndReason.noMedia`): the call went on on
     /// the device it came from, so it is not a call of this phone's.
     var stayedOnOtherDevice = false
+
+    /// The core reported an outgoing call ringing (`CallState.ringing`). It
+    /// does so at dial time, not on 180/183 (aria-mobile-core #29).
+    var isRinging = false
 
     /// A "Move here" pull.
     var isPull: Bool { pullCallId != nil }

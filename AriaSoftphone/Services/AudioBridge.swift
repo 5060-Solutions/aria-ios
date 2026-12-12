@@ -35,6 +35,14 @@ class iOSAudioBridge: PlatformAudioBridge {
     private var captureSampleRate: Double = 8000
     private let captureLock = NSLock()
 
+    /// Ringback is wanted: played whenever the engine runs, until stopped or
+    /// until the call's own audio arrives. Under `lock`.
+    private var ringbackWanted = false
+    /// The node playing ringback, while it plays. Under `lock`.
+    private var ringbackNode: AVAudioPlayerNode?
+    /// One ringback cycle at the playback format, kept between rebuilds.
+    private var ringbackBuffer: AVAudioPCMBuffer?
+
     // MARK: - Lifecycle
 
     /// Start the audio engine. Call once CallKit has activated the session.
@@ -112,6 +120,10 @@ class iOSAudioBridge: PlatformAudioBridge {
         }
 
         AppLog.shared.log("app", "[AudioBridge] Started at \(outputFormat.sampleRate)Hz")
+
+        // Ringback asked for before CallKit activated the session, or playing
+        // through a rebuild: it goes on in the new engine, on the new route.
+        attachRingbackLocked()
     }
 
     /// Stop the audio engine and drop any buffered audio. Safe to call when
@@ -119,6 +131,7 @@ class iOSAudioBridge: PlatformAudioBridge {
     func stop() {
         lock.lock()
         wantsRunning = false
+        ringbackWanted = false
         let wasRunning = audioEngine != nil
         tearDownLocked()
         lock.unlock()
@@ -139,6 +152,8 @@ class iOSAudioBridge: PlatformAudioBridge {
             NotificationCenter.default.removeObserver(observer)
             configurationObserver = nil
         }
+        ringbackNode?.stop()
+        ringbackNode = nil
         playerNode?.stop()
         audioEngine?.inputNode.removeTap(onBus: 0)
         audioEngine?.stop()
@@ -171,6 +186,14 @@ class iOSAudioBridge: PlatformAudioBridge {
     func onPlaybackAudio(samples: [Int16], sampleRate: UInt32) {
         lock.lock()
         defer { lock.unlock() }
+
+        // The call's own audio has started (the core plays none for a held
+        // call): ringback must never play over it.
+        if ringbackWanted, !samples.isEmpty {
+            ringbackWanted = false
+            detachRingbackLocked()
+            AppLog.shared.log("app", "[AudioBridge] Ringback stopped: call audio started")
+        }
 
         guard !samples.isEmpty,
               let playerNode = playerNode,
@@ -217,6 +240,53 @@ class iOSAudioBridge: PlatformAudioBridge {
         }
 
         return captureBuffer.take(Int(frameSize))
+    }
+
+    // MARK: - Ringback
+
+    /// Starts the ringback tone in the call's audio engine, so it uses the
+    /// session CallKit activated (playAndRecord, voiceChat) and follows the
+    /// call's route: receiver, speaker or Bluetooth. Before CallKit has
+    /// activated the session it starts with the engine.
+    func startRingback() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        ringbackWanted = true
+        attachRingbackLocked()
+        return true
+    }
+
+    func stopRingback() {
+        lock.lock()
+        defer { lock.unlock() }
+        ringbackWanted = false
+        detachRingbackLocked()
+    }
+
+    /// Play ringback in the running engine, if it is wanted and not playing
+    /// already. `lock` must be held.
+    private func attachRingbackLocked() {
+        guard ringbackWanted, ringbackNode == nil,
+              let engine = audioEngine, let format = playbackFormat else { return }
+        if ringbackBuffer?.format != format {
+            ringbackBuffer = RingbackTone.buffer(format: format)
+        }
+        guard let buffer = ringbackBuffer else { return }
+        let node = AVAudioPlayerNode()
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: format)
+        node.scheduleBuffer(buffer, at: nil, options: .loops, completionHandler: nil)
+        node.play()
+        ringbackNode = node
+        AppLog.shared.log("app", "[AudioBridge] Ringback playing")
+    }
+
+    /// Stop ringback at once. `lock` must be held.
+    private func detachRingbackLocked() {
+        guard let node = ringbackNode else { return }
+        ringbackNode = nil
+        node.stop()
+        audioEngine?.detach(node)
     }
 
     // MARK: - Capture
@@ -284,3 +354,6 @@ class iOSAudioBridge: PlatformAudioBridge {
         return output
     }
 }
+
+/// The ringback tone plays in the call's own audio engine.
+extension iOSAudioBridge: RingbackOutput {}
