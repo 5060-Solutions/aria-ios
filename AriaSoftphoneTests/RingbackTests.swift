@@ -135,10 +135,18 @@ final class RingbackTests: XCTestCase {
     }
 
     func testNeverPlaysForACallMovedHere() {
+        // An incoming move, then each mark of a moved call on its own, on an
+        // outgoing call that would otherwise ring.
         var moved = incoming(state: .connecting)
         moved.movedFromLabel = "Desk phone"
         moved.originalStartedAt = Date()
         XCTAssertFalse(RingbackPolicy.shouldPlay([moved]))
+        var fromDevice = outgoing(.ringing)
+        fromDevice.movedFromLabel = "Desk phone"
+        XCTAssertFalse(RingbackPolicy.shouldPlay([fromDevice]))
+        var startedElsewhere = outgoing(.ringing)
+        startedElsewhere.originalStartedAt = Date()
+        XCTAssertFalse(RingbackPolicy.shouldPlay([startedElsewhere]))
     }
 
     func testNeverPlaysForAPulledCall() {
@@ -152,13 +160,27 @@ final class RingbackTests: XCTestCase {
         var pull = CallManager.pullCall(for: pbxCall, uuid: UUID(), engineCallId: "out-2")
         pull.isRinging = true
         XCTAssertFalse(RingbackPolicy.shouldPlay([pull]))
+        // The pull mark alone is enough.
+        var pullOnly = outgoing(.ringing)
+        pullOnly.pullCallId = "c1"
+        XCTAssertFalse(RingbackPolicy.shouldPlay([pullOnly]))
     }
 
     func testNeverPlaysForTheLegThatRingsThisPhoneForACallFromAnotherDevice() {
         // Answered (inactive) and waiting for the PBX's refer.
+        let target = OriginateTarget(id: UUID().uuidString.lowercased(), to: "1002")
         var leg = incoming(state: .connecting)
-        leg.originate = OriginateTarget(id: UUID().uuidString.lowercased(), to: "1002")
+        leg.originate = target
         XCTAssertFalse(RingbackPolicy.shouldPlay([leg]))
+        var outbound = outgoing(.ringing)
+        outbound.originate = target
+        XCTAssertFalse(RingbackPolicy.shouldPlay([outbound]))
+    }
+
+    func testNeverPlaysOnceConnectedEvenBeforeTheStateCatchesUp() {
+        var call = outgoing(.ringing)
+        call.connectedAt = Date()
+        XCTAssertFalse(RingbackPolicy.shouldPlay([call]))
     }
 
     func testPlaysForASecondCallRingingWhileTheFirstIsHeld() {
@@ -277,6 +299,37 @@ final class RingbackTests: XCTestCase {
             clock.advance(10 * delay)
         }
         XCTAssertEqual(output.events, [])
+    }
+
+    // MARK: - Audio bridge
+
+    func testBridgeKeepsARequestMadeBeforeTheSessionIsActive() {
+        let bridge = iOSAudioBridge()
+        // CallKit has not activated the session: no engine yet.
+        XCTAssertTrue(bridge.startRingback())
+        XCTAssertTrue(bridge.ringbackRequested)
+        XCTAssertFalse(bridge.isRingbackPlaying)
+        // A deactivation (an interruption) keeps the request for the next
+        // activation.
+        bridge.stop()
+        XCTAssertTrue(bridge.ringbackRequested)
+        bridge.stopRingback()
+        XCTAssertFalse(bridge.ringbackRequested)
+    }
+
+    func testBridgeSilencesRingbackOnceCallAudioArrives() {
+        let bridge = iOSAudioBridge()
+        _ = bridge.startRingback()
+        bridge.onPlaybackAudio(samples: [], sampleRate: 8000)
+        XCTAssertFalse(bridge.ringbackSuppressed, "no audio yet")
+        bridge.onPlaybackAudio(samples: [Int16](repeating: 100, count: 160), sampleRate: 8000)
+        XCTAssertTrue(bridge.ringbackSuppressed)
+        XCTAssertFalse(bridge.isRingbackPlaying)
+        // The next call's request plays again.
+        bridge.stopRingback()
+        _ = bridge.startRingback()
+        XCTAssertFalse(bridge.ringbackSuppressed)
+        bridge.stopRingback()
     }
 
     // MARK: - Tone

@@ -35,9 +35,13 @@ class iOSAudioBridge: PlatformAudioBridge {
     private var captureSampleRate: Double = 8000
     private let captureLock = NSLock()
 
-    /// Ringback is wanted: played whenever the engine runs, until stopped or
-    /// until the call's own audio arrives. Under `lock`.
-    private var ringbackWanted = false
+    /// Ringback was asked for (`startRingback`) and not stopped since: it
+    /// plays whenever the engine runs, across rebuilds and a reactivation of
+    /// the session. Under `lock`.
+    private(set) var ringbackRequested = false
+    /// Call audio arrived while ringback was asked for: it stays silent until
+    /// the next request, so it never plays over the call. Under `lock`.
+    private(set) var ringbackSuppressed = false
     /// The node playing ringback, while it plays. Under `lock`.
     private var ringbackNode: AVAudioPlayerNode?
     /// One ringback cycle at the playback format, kept between rebuilds.
@@ -131,7 +135,6 @@ class iOSAudioBridge: PlatformAudioBridge {
     func stop() {
         lock.lock()
         wantsRunning = false
-        ringbackWanted = false
         let wasRunning = audioEngine != nil
         tearDownLocked()
         lock.unlock()
@@ -189,8 +192,8 @@ class iOSAudioBridge: PlatformAudioBridge {
 
         // The call's own audio has started (the core plays none for a held
         // call): ringback must never play over it.
-        if ringbackWanted, !samples.isEmpty {
-            ringbackWanted = false
+        if ringbackRequested, !ringbackSuppressed, !samples.isEmpty {
+            ringbackSuppressed = true
             detachRingbackLocked()
             AppLog.shared.log("app", "[AudioBridge] Ringback stopped: call audio started")
         }
@@ -251,7 +254,8 @@ class iOSAudioBridge: PlatformAudioBridge {
     func startRingback() -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        ringbackWanted = true
+        ringbackRequested = true
+        ringbackSuppressed = false
         attachRingbackLocked()
         return true
     }
@@ -259,14 +263,22 @@ class iOSAudioBridge: PlatformAudioBridge {
     func stopRingback() {
         lock.lock()
         defer { lock.unlock() }
-        ringbackWanted = false
+        ringbackRequested = false
+        ringbackSuppressed = false
         detachRingbackLocked()
+    }
+
+    /// Whether the ringback tone is playing now.
+    var isRingbackPlaying: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return ringbackNode != nil
     }
 
     /// Play ringback in the running engine, if it is wanted and not playing
     /// already. `lock` must be held.
     private func attachRingbackLocked() {
-        guard ringbackWanted, ringbackNode == nil,
+        guard ringbackRequested, !ringbackSuppressed, ringbackNode == nil,
               let engine = audioEngine, let format = playbackFormat else { return }
         if ringbackBuffer?.format != format {
             ringbackBuffer = RingbackTone.buffer(format: format)
