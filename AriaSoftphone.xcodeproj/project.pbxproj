@@ -21,6 +21,7 @@
 		081399742511A89DF06FD6BF /* ForwardingModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 753362ECEE3DD25683B4C0E0 /* ForwardingModelTests.swift */; };
 		087D69935A1FC3EE02E1224D /* PbxApiDecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE1D86D8CDD1F53430813252 /* PbxApiDecodingTests.swift */; };
 		09D6319B4286D7DBF34175AD /* aria_mobile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 576DF83E37DCF9E007E2250A /* aria_mobile.swift */; };
+		0A3A3CF1AE93CF2DF9E89EAE /* RingbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BC744C7EF65D227A9B30D92 /* RingbackTests.swift */; };
 		0B24667155E538C464FDF2AF /* StatusChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A93F504888B299C9B1D0EE5D /* StatusChip.swift */; };
 		0B2F0B695495784B22B67D4B /* FixtureConnectionDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = A730566A1D7D31C3E18565D0 /* FixtureConnectionDetails.swift */; };
 		0C6B5F50EBA3875E5B10BA3F /* EngineSetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DF0B42626C54A22D43CE332 /* EngineSetupTests.swift */; };
@@ -270,6 +271,7 @@
 		F19CA286DA66AD0D21D004F0 /* StubURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6B96E5828C9B4D4BB38550 /* StubURLProtocol.swift */; };
 		F1EC608E2EE4CE0A3BB13438 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 318F9CCF55888F10C02FF791 /* HomeView.swift */; };
 		F26E4313EF82C2E03C7CC06B /* FixtureEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216C23B5CF220D5FF02B4D4A /* FixtureEvents.swift */; };
+		F2C7F7C38ADE19C64C15D37C /* Ringback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A7FD511EA57C2E127859FC0 /* Ringback.swift */; };
 		F4BF24873EC349952C753A79 /* CallerVerificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1A257728A02B419E20503 /* CallerVerificationTests.swift */; };
 		F5DEE7525976183846DADC8C /* VoicemailPlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84FC6F20BC004C4006836945 /* VoicemailPlaybackTests.swift */; };
 		F6115BAAA01FB955DFCD22DB /* WatchAutoSetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4FA76D1622D0BCAE65C1A /* WatchAutoSetupTests.swift */; };
@@ -443,6 +445,7 @@
 		47F986B73A3EF9C08711F1FB /* Figtree-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Figtree-OFL.txt"; sourceTree = "<group>"; };
 		48B632B22EA9CBA7C639DAA8 /* NetworkMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMonitorTests.swift; sourceTree = "<group>"; };
 		4917DEA5AB0F34BAE2D0B21B /* BleScanning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleScanning.swift; sourceTree = "<group>"; };
+		4A7FD511EA57C2E127859FC0 /* Ringback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ringback.swift; sourceTree = "<group>"; };
 		4B4BEEEA1CE9E502A7C19D02 /* AriaWatchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AriaWatchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B7CDD22649DD697DFBFE18C /* MessagesModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesModelTests.swift; sourceTree = "<group>"; };
 		4D14553283EF1981C76698D7 /* GlanceWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlanceWidget.swift; sourceTree = "<group>"; };
@@ -490,6 +493,7 @@
 		796CCCE8651508F6A67F3D7E /* AriaHoldActivity.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = AriaHoldActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		79D4F96E115AB633A11B30CE /* CaptureBufferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureBufferTests.swift; sourceTree = "<group>"; };
 		79D8EFF6391C49191B5DB8B2 /* ChatModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModel.swift; sourceTree = "<group>"; };
+		7BC744C7EF65D227A9B30D92 /* RingbackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RingbackTests.swift; sourceTree = "<group>"; };
 		7CA2AE0E2E641848CF492A08 /* ManualSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualSetupView.swift; sourceTree = "<group>"; };
 		7D5964705C3AAA855E92E512 /* DialPadMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialPadMetrics.swift; sourceTree = "<group>"; };
 		7E64C5BF1246947DB6972B39 /* DeepLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLink.swift; sourceTree = "<group>"; };
@@ -880,6 +884,7 @@
 				841556D520A97F52DB552929 /* RecordingsStoreTests.swift */,
 				6FCCE0D54EADEC628228C2DB /* RecordingToneTests.swift */,
 				12806AA2B3C5D135F1023260 /* RedirectPolicyTests.swift */,
+				7BC744C7EF65D227A9B30D92 /* RingbackTests.swift */,
 				B9DEE0E5CE91522BB4A28F2F /* SelfServiceApiTests.swift */,
 				835F7B404CAD1B41B1AAFDA6 /* SetupAndLinksTests.swift */,
 				B75C0EE83414517E760E2F4F /* SipServerRepairTests.swift */,
@@ -939,6 +944,7 @@
 			isa = PBXGroup;
 			children = (
 				125317FA44A9C196C3BE928E /* CallManager.swift */,
+				4A7FD511EA57C2E127859FC0 /* Ringback.swift */,
 			);
 			path = CallKit;
 			sourceTree = "<group>";
@@ -1674,6 +1680,7 @@
 				71B28047E2BE58C15C97DAB2 /* RecordingToneTests.swift in Sources */,
 				6D561E7B59E1850DDB4E8408 /* RecordingsStoreTests.swift in Sources */,
 				23FA57A9718401497D5FB9E0 /* RedirectPolicyTests.swift in Sources */,
+				0A3A3CF1AE93CF2DF9E89EAE /* RingbackTests.swift in Sources */,
 				1B2F40C3FDD9E6AB2000E019 /* SelfServiceApiTests.swift in Sources */,
 				5B8295BCAC2E953FAB9EDE86 /* SetupAndLinksTests.swift in Sources */,
 				BE8FFC52A4AB49FEEFD162FA /* SipServerRepairTests.swift in Sources */,
@@ -1863,6 +1870,7 @@
 				A37926D19A4949F9EC8D3801 /* RecordingTone.swift in Sources */,
 				A1D13B0B40B4723A786AA67D /* RecordingsStore.swift in Sources */,
 				89B14486BF48BCF41F66E55D /* RecordingsView.swift in Sources */,
+				F2C7F7C38ADE19C64C15D37C /* Ringback.swift in Sources */,
 				246BA740088408BC3FE0273C /* SecuritySection.swift in Sources */,
 				DFC4AA128BB88FB9093C3C59 /* SelfService.swift in Sources */,
 				3008C61D179FF9E3E70B41BB /* ServerCallHistory.swift in Sources */,
