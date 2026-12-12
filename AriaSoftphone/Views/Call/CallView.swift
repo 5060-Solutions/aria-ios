@@ -36,6 +36,9 @@ struct CallView: View {
     /// The call the Hold for me sheet is for, fixed when it is tapped.
     @State private var holdForMeCall: ActiveCall?
     @ObservedObject private var holdForMe = HoldForMeModel.shared
+    /// The header's name comes from the directory when the call has none of
+    /// its own: a directory that arrives mid-call renames the caller.
+    @ObservedObject private var directory = CompanyDirectory.shared
     @State private var isCompletingTransfer = false
     @State private var transferError: String?
     @State private var link = CallLinkStatus()
@@ -102,6 +105,8 @@ struct CallView: View {
                 CallKeypadSheet { digit in
                     if let shown { callManager.sendDTMF(uuid: shown.uuid, digit) }
                     DTMFTone.play(digit)
+                } onEnd: {
+                    if let shown { callManager.endCall(uuid: shown.uuid) }
                 }
             }
             .sheet(item: $transferCall) { call in
@@ -515,6 +520,7 @@ struct CallView: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($nameFocused)
+                .accessibilityIdentifier("call.name")
 
             if let subtitle = headerSubtitle(shown) {
                 Text(subtitle)
@@ -673,6 +679,7 @@ struct CallView: View {
                               isActive: showKeypad, isToggle: false, glassID: "keypad", namespace: glass, cellWidth: controlCellWidth, circleSize: metrics.controlCircle, isPill: isLargeText, labelSizeCap: cap) {
                 showKeypad = true
             }
+            .accessibilityIdentifier("call.keypad")
             CallControlButton(icon: callManager.isSpeakerOn ? "speaker.wave.3.fill" : "speaker.wave.2.fill",
                               label: String(localized: "Speaker"), isActive: callManager.isSpeakerOn,
                               glassID: "speaker", namespace: glass, cellWidth: controlCellWidth, circleSize: metrics.controlCircle, isPill: isLargeText, labelSizeCap: cap) {

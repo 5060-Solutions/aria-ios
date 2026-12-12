@@ -104,6 +104,11 @@ enum FixtureData {
     /// The calls a scene starts with, oldest first.
     static func calls(for scene: FixtureScene, now: Date = Date()) -> [ActiveCall] {
         switch scene {
+        case .incomingCall where FixtureMode.hasLateDirectory:
+            // Only the number: the directory names the caller once it arrives.
+            var call = incoming()
+            call.remoteName = nil
+            return [call]
         case .incomingCall:
             return [incoming()]
         case .incomingHoldReturn:
@@ -121,6 +126,11 @@ enum FixtureData {
             talking.callerVerification = CallerVerification(result: .passed, attest: .a)
             talking.isRecording = true
             return [held, talking]
+        case .inCall where FixtureMode.hasLateDirectory:
+            // Only the number: the directory names the caller once it arrives.
+            var call = connected(activeCaller, id: "fx-call-1", since: now.addingTimeInterval(-207))
+            call.remoteName = nil
+            return [call]
         case .inCall, .inCallHoldForMe, .moveTo:
             return [connected(activeCaller, id: "fx-call-1", since: now.addingTimeInterval(-207))]
         case .inCallUnencrypted:

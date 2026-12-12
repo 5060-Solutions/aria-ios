@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class OnboardingUITests: AriaUITestCase {
@@ -244,5 +245,51 @@ final class CallEncryptionUITests: AriaUITestCase {
         }
         element("callStats.copy").tap()
         XCTAssertTrue(element("banner.success").waitForExistence(timeout: 10), "copy confirms")
+    }
+}
+
+final class CallScreenFixesUITests: AriaUITestCase {
+    /// The keypad sheet covers the call screen's Hang-up, so End call is in
+    /// the sheet: on screen, tappable, and it ends the call.
+    func testEndCallIsReachableWithTheKeypadOpen() {
+        launch("in-call")
+        XCTAssertTrue(element("call.screen").waitForExistence(timeout: 5))
+        element("call.keypad").tap()
+        let end = element("keypad.endCall")
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        XCTAssertTrue(end.isHittable, "End call can be tapped with the keypad open")
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(end.frame), "End call is on screen: \(end.frame)")
+        end.tap()
+        XCTAssertTrue(element("call.screen").waitForNonExistence(timeout: 5), "the call ended")
+    }
+
+    /// A caller with no name of their own shows as the number until the
+    /// company directory arrives mid-call; then the header names them. On
+    /// the ringing screen, where no live stats redraw the screen every second.
+    func testTheHeaderNamesTheCallerWhenTheDirectoryArrivesMidCall() {
+        launch("incoming-call", extra: ["-FixtureLateDirectory"])
+        let name = element("call.name")
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(name.label, "Priya Raman", "no name until the directory arrives")
+        let named = expectation(for: NSPredicate(format: "label == %@", "Priya Raman"), evaluatedWith: name)
+        wait(for: [named], timeout: 15)
+    }
+
+    /// The same once the call is connected.
+    func testTheConnectedHeaderNamesTheCallerWhenTheDirectoryArrives() {
+        launch("in-call", extra: ["-FixtureLateDirectory"])
+        let name = element("call.name")
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(name.label, "Marcus Chen", "no name until the directory arrives")
+        let named = expectation(for: NSPredicate(format: "label == %@", "Marcus Chen"), evaluatedWith: name)
+        wait(for: [named], timeout: 15)
+    }
+
+    /// Copy names this device: "this iPad" on an iPad, never "this iPhone".
+    func testCopyNamesThisDevice() {
+        launch("connection-sheet")
+        let model = UIDevice.current.model
+        let detail = app.staticTexts["Calls can reach this \(model)."]
+        XCTAssertTrue(detail.waitForExistence(timeout: 5), "the connection sheet names the \(model)")
     }
 }

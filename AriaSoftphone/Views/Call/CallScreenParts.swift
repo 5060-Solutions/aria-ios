@@ -105,6 +105,8 @@ struct OtherCallCard: View {
     let onSwap: () -> Void
     let onMerge: () -> Void
     let onEnd: () -> Void
+    /// Renames the call when the directory naming it arrives.
+    @ObservedObject private var directory = CompanyDirectory.shared
 
     private var status: String {
         switch call.state {
@@ -171,24 +173,27 @@ struct OtherCallCard: View {
 
 // MARK: - Keypad sheet
 
-/// DTMF keys over the controls, with the digits sent so far.
+/// DTMF keys over the controls, with the digits sent so far. The sheet
+/// covers the call screen's Hang-up, so it carries its own End call.
 struct CallKeypadSheet: View {
     let onDigit: (String) -> Void
+    let onEnd: () -> Void
     @State private var sent = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         GeometryReader { proxy in
-            // The sheet's own room: the number and Hide keypad take about 190 pt.
+            // The sheet's own room: the number and the End call row take
+            // about 230 pt.
             let metrics = DialPadMetrics.fitting(
                 width: proxy.size.width - 2 * Space.screenMargin,
-                height: proxy.size.height - 190, rows: 4,
+                height: proxy.size.height - 230, rows: 4,
                 typeScale: DialPadMetrics.typeScale(for: dynamicTypeSize),
                 maxKey: DialPadMetrics.maxKeyCompact)
             sheetContent(metrics)
         }
-        .presentationDetents([.height(560), .large])
+        .presentationDetents([.height(600), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(AriaColor.callBackdrop.opacity(0.55))
         .environment(\.colorScheme, .dark)
@@ -220,8 +225,25 @@ struct CallKeypadSheet: View {
                 }
             }
 
-            AriaButton("Hide keypad", kind: .plain) { dismiss() }
-                .foregroundStyle(.white)
+            // End call under the keys as on the call screen, Hide keypad
+            // beside it.
+            HStack(spacing: Space.s) {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: 1)
+                    .accessibilityHidden(true)
+                CallActionButton(role: .hangUp, accessibilityLabel: String(localized: "End call")) {
+                    dismiss()
+                    onEnd()
+                }
+                .accessibilityIdentifier("keypad.endCall")
+                AriaButton("Hide keypad", kind: .plain) { dismiss() }
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("keypad.hide")
+            }
+            .padding(.horizontal, Space.screenMargin)
         }
         .padding(.top, Space.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
