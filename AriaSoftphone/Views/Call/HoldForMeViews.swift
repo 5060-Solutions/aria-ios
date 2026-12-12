@@ -46,18 +46,25 @@ struct HoldForMeSheet: View {
                         }
                         .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
                     }
-
-                    AriaButton("Start holding", kind: .prominent, size: .primary, fullWidth: true) {
-                        // Only an explicit pick is sent; without one the PBX
-                        // uses the saved default.
-                        let greeting = chosen
-                        Task { await model.start(call: call, greeting: greeting) }
-                        dismiss()
-                    }
-                    .accessibilityIdentifier("holdForMe.start")
                 }
                 .padding(.horizontal, Space.screenMargin)
                 .padding(.vertical, Space.m)
+            }
+            .scrollEdgeEffectStyle(.hard, for: .bottom)
+            // Kept below the scrolling rows, not at their end: at the medium
+            // height (an iPad on its side) the rows run past the sheet's
+            // bottom, and Start has to show without scrolling.
+            .safeAreaBar(edge: .bottom) {
+                AriaButton("Start holding", kind: .prominent, size: .primary, fullWidth: true) {
+                    // Only an explicit pick is sent; without one the PBX
+                    // uses the saved default.
+                    let greeting = chosen
+                    Task { await model.start(call: call, greeting: greeting) }
+                    dismiss()
+                }
+                .accessibilityIdentifier("holdForMe.start")
+                .padding(.horizontal, Space.screenMargin)
+                .padding(.vertical, Space.s)
             }
             .navigationTitle("Hold for me")
             .navigationBarTitleDisplayMode(.inline)
