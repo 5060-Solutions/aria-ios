@@ -147,7 +147,7 @@ struct OtherCallCard: View {
             if canMerge {
                 iconButton("arrow.triangle.merge", label: String(localized: "Merge calls"), action: onMerge)
             }
-            iconButton("phone.down.fill", label: String(localized: "End \(call.displayName)"),
+            iconButton("phone.down.fill", label: String(localized: "End \(call.shownName)"),
                        tint: AriaColor.hangUp, action: onEnd)
         }
         .padding(.leading, Space.s)

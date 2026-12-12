@@ -128,7 +128,7 @@ struct FixtureContactsSource: ContactsSource {
 /// scenes' callers only once the call screen is already up.
 final class FixtureDirectoryBackend: DirectoryBackend, @unchecked Sendable {
     /// How long a fetch takes.
-    static let delay: Duration = .seconds(3)
+    static let delay: Duration = .seconds(7)
 
     func fetchDirectory(ifNoneMatch: String?) async throws -> DirectoryFetch {
         try await Task.sleep(for: Self.delay)

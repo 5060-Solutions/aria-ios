@@ -272,7 +272,7 @@ final class CallScreenFixesUITests: AriaUITestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         XCTAssertNotEqual(name.label, "Priya Raman", "no name until the directory arrives")
         let named = expectation(for: NSPredicate(format: "label == %@", "Priya Raman"), evaluatedWith: name)
-        wait(for: [named], timeout: 15)
+        wait(for: [named], timeout: 25)
     }
 
     /// The same once the call is connected.
@@ -282,7 +282,7 @@ final class CallScreenFixesUITests: AriaUITestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         XCTAssertNotEqual(name.label, "Marcus Chen", "no name until the directory arrives")
         let named = expectation(for: NSPredicate(format: "label == %@", "Marcus Chen"), evaluatedWith: name)
-        wait(for: [named], timeout: 15)
+        wait(for: [named], timeout: 25)
     }
 
     /// Copy names this device: "this iPad" on an iPad, never "this iPhone".
