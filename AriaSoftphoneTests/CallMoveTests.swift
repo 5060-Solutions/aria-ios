@@ -830,4 +830,42 @@ extension CallMoveTests {
         registry.modify(uuid: call.uuid) { $0.setHeld(true) }
         XCTAssertEqual(registry[call.uuid]?.isRecovering, false, "holding a call ends recovering")
     }
+
+    // MARK: No media
+
+    /// The PBX ends a moved or pulled call here with `no_media` when no
+    /// audio arrived from this phone: the call stayed on the old device.
+    @MainActor func testNoMediaSaysTheCallStayedOnTheOldDevice() {
+        let model = model(FakeBackend(), store: PendingMoveStore())
+        model.showStayed(on: "Desk phone")
+        XCTAssertEqual(model.notice?.message, "The call stayed on Desk phone: audio didn't connect here")
+        XCTAssertNotEqual(model.notice?.message, "Call ended")
+        model.showStayed(on: nil)
+        XCTAssertEqual(model.notice?.message, "The call stayed on the other device: audio didn't connect here")
+        model.showStayed(on: "")
+        XCTAssertEqual(model.notice?.message, "The call stayed on the other device: audio didn't connect here")
+    }
+
+    @MainActor func testAMovedEventDoesNotRenameAStayedNotice() async {
+        let backend = FakeBackend()
+        backend.all = [UserDevice(registrationId: "r-tab", label: "iPad", userAgent: nil, transport: nil, online: true)]
+        let model = model(backend, store: PendingMoveStore())
+        _ = await model.ownRegistration()
+        model.showStayed(on: nil)
+        model.handle(.moved(callId: "c1", from: "r-me", to: "r-tab"))
+        for _ in 0..<30 { await Task.yield() }
+        XCTAssertEqual(model.notice?.message, "The call stayed on the other device: audio didn't connect here")
+    }
+
+    func testANoMediaEndIsNeitherHistoryNorAFailedCall() {
+        var pulled = CallManager.pullCall(for: call(id: "c1"), uuid: UUID(), engineCallId: "outgoing-abc")
+        XCTAssertEqual(pulled.movedFromLabel, "Desk phone", "a pull knows the device it came from")
+        pulled.callId = "outgoing-abc"
+        pulled.connectedAt = Date()
+        let ending = CallEnding.resolve(for: pulled, reason: .noMedia)
+        XCTAssertEqual(ending.callKitReason, .remoteEnded, "not reported to CallKit as a failed call")
+        XCTAssertFalse(CallEnding.isDropped(pulled, reason: .noMedia))
+        pulled.stayedOnOtherDevice = true
+        XCTAssertFalse(CallManager.recordsHistory(pulled), "the call went on on the other device")
+    }
 }

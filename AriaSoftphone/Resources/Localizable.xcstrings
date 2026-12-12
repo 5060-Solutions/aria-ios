@@ -1506,6 +1506,50 @@
         }
       }
     },
+    "The call stayed on %@: audio didn't connect here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Anruf ist auf %@ geblieben: Hier kam keine Audioverbindung zustande"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La llamada siguió en %@: el audio no se conectó aquí"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’appel est resté sur %@ : l’audio ne s’est pas connecté ici"
+          }
+        }
+      }
+    },
+    "The call stayed on the other device: audio didn't connect here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Anruf ist auf dem anderen Gerät geblieben: Hier kam keine Audioverbindung zustande"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La llamada siguió en el otro dispositivo: el audio no se conectó aquí"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’appel est resté sur l’autre appareil : l’audio ne s’est pas connecté ici"
+          }
+        }
+      }
+    },
     "The extension or password is incorrect." : {
       "localizations" : {
         "es" : {

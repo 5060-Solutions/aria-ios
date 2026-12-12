@@ -317,20 +317,30 @@ struct LiveCallMoveBackend: CallMoveBackend {
 // MARK: - Model
 
 /// "Moved to <device>", shown when the PBX ended this phone's leg after a
-/// move; "Moved to another device" when the device is not known.
+/// move; "Moved to another device" when the device is not known. With
+/// `stayed`, the other way round: a call moved or pulled here that the PBX
+/// ended because its audio never connected here, so it stayed on
+/// `deviceName`.
 struct MovedNotice: Identifiable, Equatable {
     let id = UUID()
     let deviceName: String?
     let shownAt: Date
+    var stayed = false
 
-    init(deviceName: String?, shownAt: Date = Date()) {
+    init(deviceName: String?, shownAt: Date = Date(), stayed: Bool = false) {
         self.deviceName = deviceName
         self.shownAt = shownAt
+        self.stayed = stayed
     }
 
     var message: String {
-        guard let deviceName, !deviceName.isEmpty else { return String(localized: "Moved to another device") }
-        return String(localized: "Moved to \(deviceName)")
+        let named = deviceName.flatMap { $0.isEmpty ? nil : $0 }
+        if stayed {
+            guard let named else { return String(localized: "The call stayed on the other device: audio didn't connect here") }
+            return String(localized: "The call stayed on \(named): audio didn't connect here")
+        }
+        guard let named else { return String(localized: "Moved to another device") }
+        return String(localized: "Moved to \(named)")
     }
 }
 
@@ -676,6 +686,13 @@ final class CallMoveModel: ObservableObject {
         return leavingTo.name
     }
 
+    /// A call moved or pulled here ended because its audio never connected
+    /// here (`EndReason.noMedia`): it stayed on `deviceName`. Said instead
+    /// of "Call ended"; never a sound.
+    func showStayed(on deviceName: String?, now: Date = Date()) {
+        notice = MovedNotice(deviceName: deviceName, shownAt: now, stayed: true)
+    }
+
     func showMoved(to deviceName: String) {
         notice = MovedNotice(deviceName: deviceName)
     }
@@ -690,7 +707,7 @@ final class CallMoveModel: ObservableObject {
         if reason == .moved {
             let name = takeMovedAway(now: now) ?? movedAwayDeviceName(now: now)
             // The `call_moved` event may have named the device already.
-            if let notice, notice.deviceName != nil, name == nil || name == notice.deviceName,
+            if let notice, !notice.stayed, notice.deviceName != nil, name == nil || name == notice.deviceName,
                now.timeIntervalSince(notice.shownAt) < 10 { return true }
             notice = MovedNotice(deviceName: name, shownAt: now)
             return true
@@ -755,7 +772,7 @@ final class CallMoveModel: ObservableObject {
     /// phone sent it there (that end names it). A "Moved to another device"
     /// already up is named once the device is known.
     private func nameMovedNotice(to registrationId: String) {
-        guard leavingTo == nil, notice == nil || notice?.deviceName == nil else { return }
+        guard leavingTo == nil, notice == nil || (notice?.stayed == false && notice?.deviceName == nil) else { return }
         if let target = devices.first(where: { $0.registrationId == registrationId }) {
             showMoved(to: target.displayName)
             return
@@ -763,7 +780,7 @@ final class CallMoveModel: ObservableObject {
         Task {
             guard let all = try? await backend.devices(),
                   let target = all.first(where: { $0.registrationId == registrationId }),
-                  leavingTo == nil, notice == nil || notice?.deviceName == nil else { return }
+                  leavingTo == nil, notice == nil || (notice?.stayed == false && notice?.deviceName == nil) else { return }
             showMoved(to: target.displayName)
         }
     }

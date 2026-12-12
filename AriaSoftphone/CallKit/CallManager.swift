@@ -284,6 +284,7 @@ class CallManager: NSObject, ObservableObject {
                 state: .incoming
             )
             incoming.originalStartedAt = move?.callStartedAt
+            incoming.movedFromLabel = move?.fromLabel
             incoming.holdReturnId = holdReturnId
             incoming.holdReturnName = holdReturnName
             incoming.callerVerification = callerVerification
@@ -548,6 +549,7 @@ class CallManager: NSObject, ObservableObject {
         call.engineCallId = engineCallId
         call.pullCallId = pbxCall.id
         call.originalStartedAt = pbxCall.startedAt
+        call.movedFromLabel = pbxCall.deviceLabel
         return call
     }
 
@@ -923,9 +925,10 @@ class CallManager: NSObject, ObservableObject {
     /// Whether a call that ends gets a history row. The leg that rings this
     /// phone for a call the PBX asked it to place is not a call of its own:
     /// the outgoing call it leads to is the row. A "Move here" pull that
-    /// never connected is not a call either: the call stayed where it was.
+    /// never connected is not a call either: the call stayed where it was,
+    /// as it did for a move whose audio never connected here.
     static func recordsHistory(_ call: ActiveCall) -> Bool {
-        call.originate == nil && !call.originateRefused && !call.isUnconnectedPull
+        call.originate == nil && !call.originateRefused && !call.isUnconnectedPull && !call.stayedOnOtherDevice
     }
 
     private func finishCall(_ call: ActiveCall, outcome rawOutcome: CallOutcome) {
@@ -1018,6 +1021,14 @@ class CallManager: NSObject, ObservableObject {
             }) {
                 ending = CallEnding(callKitReason: ending.callKitReason, outcome: .transferred)
             }
+            // The PBX gave up on moving the call here: no audio arrived from
+            // this phone, so the call stayed on the device it came from.
+            var ended = call
+            if endReason == .noMedia {
+                ended.stayedOnOtherDevice = true
+                let from = call.movedFromLabel
+                MainActor.assumeIsolated { CallMoveModel.shared.showStayed(on: from) }
+            }
             if let reason = ending.callKitReason {
                 provider.reportCall(with: call.uuid, endedAt: Date(), reason: reason)
             }
@@ -1029,7 +1040,7 @@ class CallManager: NSObject, ObservableObject {
                 heldForYouNotice = HeldForYouNotice(remote: call.displayName)
                 AppLog.shared.log("call", "Released into a Hold for me wait")
             }
-            finishCall(call, outcome: ending.outcome)
+            finishCall(ended, outcome: ending.outcome)
             return
         case .connected, .onHold:
             if call.connectedAt == nil {
@@ -1588,6 +1599,13 @@ struct ActiveCall: Identifiable {
     /// The call's audio stopped arriving and the core is recovering it
     /// (`on_media_recovering`): "Reconnecting…".
     var isRecovering = false
+    /// The device a moved or pulled call came from, when known: named when
+    /// the call stays there because its audio never connected here.
+    var movedFromLabel: String?
+    /// The PBX ended this moved or pulled call here because no audio
+    /// arrived from this phone (`EndReason.noMedia`): the call went on on
+    /// the device it came from, so it is not a call of this phone's.
+    var stayedOnOtherDevice = false
 
     /// A "Move here" pull.
     var isPull: Bool { pullCallId != nil }
@@ -1744,6 +1762,10 @@ struct CallEnding: Equatable {
             // Moved on to another of the user's devices: recorded as moved
             // on, as a transfer is, never as a failure.
             return CallEnding(callKitReason: .remoteEnded, outcome: .transferred)
+        case .noMedia:
+            // A move or pull whose audio never connected here: the call
+            // stayed on the other device. Not a failure there or here.
+            return CallEnding(callKitReason: .remoteEnded, outcome: .failed)
         case .failed:
             // A refused pull: the call stayed on the other device.
             if call.isUnconnectedPull { return CallEnding(callKitReason: .remoteEnded, outcome: .failed) }
