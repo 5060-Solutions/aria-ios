@@ -539,3 +539,295 @@ final class CallMoveTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, Self.failedText)
     }
 }
+
+// MARK: - Move here by pull
+
+extension CallMoveTests {
+    /// Answers each pull with the next result, recording what "Move here"
+    /// showed while it pulled.
+    @MainActor private final class FakePuller: CallPuller {
+        var results: [PullAttempt]
+        var pulled: [String] = []
+        var movingHereDuringPull: [Bool] = []
+        weak var model: CallMoveModel?
+
+        init(_ results: [PullAttempt]) { self.results = results }
+
+        func pull(_ call: UserCall) async -> PullAttempt {
+            pulled.append(call.id)
+            movingHereDuringPull.append(model?.isMovingHere(call) ?? false)
+            return results.isEmpty ? .failed : results.removeFirst()
+        }
+    }
+
+    @MainActor private func pulling(
+        _ backend: FakeBackend, _ puller: FakePuller, clock: FakeClock? = nil
+    ) -> CallMoveModel {
+        let clock = clock ?? FakeClock()
+        let model = CallMoveModel(backend: backend, pending: PendingMoveStore(), puller: puller,
+                                  sleeper: { try await clock.sleep($0) })
+        model.hasLocalCall = { false }
+        model.deviceId = { "6f1c2a9e-1111-4222-8333-944455556666" }
+        model.isSignedIn = { true }
+        puller.model = model
+        return model
+    }
+
+    func testPullAttemptsFromTheCoresRefusals() {
+        XCTAssertEqual(PullAttempt.from(MobileError.NothingToPull(message: "404")), .nothingToPull)
+        XCTAssertEqual(PullAttempt.from(MobileError.PullBusy(message: "491")), .busy)
+        XCTAssertEqual(PullAttempt.from(MobileError.Cancelled(message: "hung up")), .cancelled)
+        XCTAssertEqual(PullAttempt.from(MobileError.CallFailed(message: "403")), .failed)
+        XCTAssertEqual(PullAttempt.from(MobileError.InvalidState(message: "bad id")), .failed)
+        XCTAssertEqual(PullAttempt.from(SipError.notConfigured), .failed)
+    }
+
+    func testPullRules() {
+        XCTAssertEqual(CallPullRules.next(after: .connected, attempt: 1), .done)
+        XCTAssertEqual(CallPullRules.next(after: .nothingToPull, attempt: 1), .fallBackToMove)
+        XCTAssertEqual(CallPullRules.next(after: .busy, attempt: 1), .retry(after: 1))
+        XCTAssertEqual(CallPullRules.next(after: .busy, attempt: 2),
+                       .fail("The call is being moved or transferred. Try again in a moment."))
+        XCTAssertEqual(CallPullRules.next(after: .failed, attempt: 1), .fail("The call could not be moved."))
+        XCTAssertEqual(CallPullRules.next(after: .cancelled, attempt: 1), .stop)
+    }
+
+    @MainActor func testMoveHerePullsAndNeedsNoApiMove() async {
+        let backend = FakeBackend()
+        let puller = FakePuller([.connected])
+        let model = pulling(backend, puller)
+        let target = call(id: "c1")
+        await model.moveHere(target)
+        XCTAssertEqual(puller.pulled, ["c1"])
+        XCTAssertEqual(puller.movingHereDuringPull, [true], "\"Moving call here…\" while it pulls")
+        XCTAssertTrue(backend.moved.isEmpty)
+        XCTAssertNil(model.pendingMove)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertNil(model.notice, "the core chirps when the call lands; the app adds nothing")
+        XCTAssertFalse(model.isMovingHere(target))
+        XCTAssertFalse(model.isBusy)
+    }
+
+    @MainActor func testNothingToPullFallsBackToTheApiMoveAndKeepsShowingProgress() async {
+        let backend = FakeBackend()
+        backend.calls = [call(id: "c1")]
+        let puller = FakePuller([.nothingToPull])
+        let model = pulling(backend, puller)
+        let target = call(id: "c1")
+        await model.moveHere(target)
+        XCTAssertEqual(puller.pulled, ["c1"])
+        XCTAssertEqual(backend.moved.first?.0, "c1")
+        XCTAssertEqual(backend.moved.first?.1, "r-me", "moved to this phone's registration")
+        XCTAssertEqual(model.pendingMove, .init(moveId: "m-1", callId: "c1"))
+        XCTAssertTrue(model.isMovingHere(target), "progress stays until the move's INVITE arrives")
+        XCTAssertNil(model.errorMessage)
+    }
+
+    @MainActor func testNothingToPullForACallNoLongerListedSaysItEnded() async {
+        let backend = FakeBackend()
+        backend.calls = []
+        let model = pulling(backend, FakePuller([.nothingToPull]))
+        await model.moveHere(call(id: "c1"))
+        XCTAssertTrue(backend.moved.isEmpty)
+        XCTAssertEqual(model.errorMessage, "That call has ended")
+    }
+
+    @MainActor func testBusyIsPulledOnceMoreAfterASecond() async {
+        let backend = FakeBackend()
+        let clock = FakeClock()
+        let puller = FakePuller([.busy, .connected])
+        let model = pulling(backend, puller, clock: clock)
+        let moving = Task { await model.moveHere(call(id: "c1")) }
+        await clock.settle()
+        XCTAssertEqual(puller.pulled.count, 1)
+        XCTAssertTrue(model.isMovingHere(call(id: "c1")), "progress through the wait")
+        await clock.advance(by: 1)
+        await moving.value
+        XCTAssertEqual(puller.pulled, ["c1", "c1"])
+        XCTAssertNil(model.errorMessage)
+        XCTAssertTrue(backend.moved.isEmpty)
+    }
+
+    @MainActor func testBusyTwiceIsExplained() async {
+        let backend = FakeBackend()
+        let clock = FakeClock()
+        let puller = FakePuller([.busy, .busy])
+        let model = pulling(backend, puller, clock: clock)
+        let moving = Task { await model.moveHere(call(id: "c1")) }
+        await clock.advance(by: 1)
+        await moving.value
+        XCTAssertEqual(puller.pulled.count, 2, "retried once, not more")
+        XCTAssertEqual(model.errorMessage, "The call is being moved or transferred. Try again in a moment.")
+        XCTAssertTrue(backend.moved.isEmpty)
+        XCTAssertFalse(model.isBusy)
+    }
+
+    @MainActor func testOtherPullErrorsAreShown() async {
+        let backend = FakeBackend()
+        let model = pulling(backend, FakePuller([.failed]))
+        await model.moveHere(call(id: "c1"))
+        XCTAssertEqual(model.errorMessage, "The call could not be moved.")
+        XCTAssertTrue(backend.moved.isEmpty)
+    }
+
+    @MainActor func testAPullTheUserHungUpEndsQuietly() async {
+        let backend = FakeBackend()
+        let model = pulling(backend, FakePuller([.cancelled]))
+        await model.moveHere(call(id: "c1"))
+        XCTAssertNil(model.errorMessage)
+        XCTAssertTrue(backend.moved.isEmpty)
+    }
+
+    @MainActor func testWithoutAPullerMoveHereUsesTheApi() async {
+        let backend = FakeBackend()
+        let model = model(backend, store: PendingMoveStore())
+        await model.moveHere(call(id: "c1"))
+        XCTAssertEqual(backend.moved.first?.0, "c1")
+    }
+
+    // MARK: Pulled call
+
+    func testAPulledCallShowsItsPartyNotStarEleven() {
+        let pbx = call(id: "c1", started: 500)
+        let pulled = CallManager.pullCall(for: pbx, uuid: UUID(), engineCallId: "outgoing-abc")
+        XCTAssertEqual(pulled.remoteUri, "+13035550100")
+        XCTAssertEqual(pulled.remoteName, "Ada")
+        XCTAssertEqual(pulled.displayName, "Ada")
+        XCTAssertEqual(pulled.pullCallId, "c1")
+        XCTAssertEqual(pulled.engineCallId, "outgoing-abc")
+        XCTAssertEqual(pulled.direction, .outbound)
+        XCTAssertEqual(pulled.originalStartedAt, Date(timeIntervalSince1970: 500), "counts from the start on the other device")
+        XCTAssertEqual(pulled.connectingStatus, "Moving call here…")
+
+        let nameless = UserCall(id: "c2", state: "active", direction: "inbound",
+                                remote: .init(number: nil, name: "Front desk"), startedAt: Date(),
+                                device: .init(registrationId: "r", label: nil, userAgent: nil, transport: nil),
+                                sipCallId: nil)
+        XCTAssertEqual(CallManager.pullCall(for: nameless, uuid: UUID(), engineCallId: "outgoing-x").remoteUri, "Front desk")
+    }
+
+    func testARefusedPullIsNeitherHistoryNorAFailedCall() {
+        var pulled = CallManager.pullCall(for: call(id: "c1"), uuid: UUID(), engineCallId: "outgoing-abc")
+        XCTAssertFalse(CallManager.recordsHistory(pulled))
+        let ending = CallEnding.resolve(for: pulled, reason: .failed)
+        XCTAssertEqual(ending.callKitReason, .remoteEnded, "not reported to CallKit as a failed call")
+        XCTAssertFalse(CallEnding.isDropped(pulled, reason: .failed))
+
+        pulled.callId = "outgoing-abc"
+        pulled.connectedAt = Date()
+        XCTAssertTrue(CallManager.recordsHistory(pulled), "a pulled call that connected is history")
+        let record = CallRecord(call: pulled, outcome: .answered)
+        XCTAssertEqual(record.remoteUri, "+13035550100", "history names the party, not *11")
+        XCTAssertEqual(record.remoteName, "Ada")
+    }
+
+    // MARK: Moved end
+
+    @MainActor func testMovedEndWithAnUnknownDeviceSaysAnotherDevice() {
+        let model = model(FakeBackend(), store: PendingMoveStore())
+        XCTAssertTrue(model.callEnded(reason: .moved, wasConnected: true))
+        XCTAssertEqual(model.notice?.message, "Moved to another device")
+        XCTAssertNotEqual(model.notice?.message, "Call ended")
+    }
+
+    @MainActor func testMovedEndNamesTheDeviceThisPhoneSentItTo() async {
+        let backend = FakeBackend()
+        backend.calls = [call(id: "mine", reg: "r-me", sip: nil)]
+        let model = model(backend, store: PendingMoveStore())
+        let tablet = UserDevice(registrationId: "r-tab", label: "iPad", userAgent: nil, transport: nil, online: true)
+        _ = await model.moveOwnCall(to: tablet)
+        XCTAssertTrue(model.callEnded(reason: .moved, wasConnected: true))
+        XCTAssertEqual(model.notice?.message, "Moved to iPad")
+    }
+
+    @MainActor func testMovedEndNamesTheDeviceFromTheMovedEvent() async {
+        let backend = FakeBackend()
+        let tablet = UserDevice(registrationId: "r-tab", label: "iPad", userAgent: nil, transport: nil, online: true)
+        backend.all = [tablet]
+        let model = model(backend, store: PendingMoveStore())
+        await model.loadDevices()
+        model.handle(.moved(callId: "c1", from: "r-me", to: "r-tab"))
+        XCTAssertTrue(model.callEnded(reason: .moved, wasConnected: true))
+        XCTAssertEqual(model.notice?.message, "Moved to iPad")
+    }
+
+    @MainActor func testALaterMovedEventNamesTheDevice() async {
+        let backend = FakeBackend()
+        backend.all = [UserDevice(registrationId: "r-tab", label: "iPad", userAgent: nil, transport: nil, online: true)]
+        let model = model(backend, store: PendingMoveStore())
+        _ = await model.ownRegistration()
+        XCTAssertTrue(model.callEnded(reason: .moved, wasConnected: true))
+        XCTAssertEqual(model.notice?.message, "Moved to another device")
+        model.handle(.moved(callId: "c1", from: "r-me", to: "r-tab"))
+        for _ in 0..<30 { await Task.yield() }
+        XCTAssertEqual(model.notice?.message, "Moved to iPad")
+    }
+
+    @MainActor func testOlderGatewaysRemoteHangupAfterAMoveIsStillAMove() async {
+        let backend = FakeBackend()
+        backend.calls = [call(id: "mine", reg: "r-me", sip: nil)]
+        let model = model(backend, store: PendingMoveStore())
+        XCTAssertFalse(model.callEnded(reason: .remoteHangup, wasConnected: true), "a plain hangup is not a move")
+        XCTAssertNil(model.notice)
+        _ = await model.moveOwnCall(to: UserDevice(registrationId: "r-tab", label: "iPad", userAgent: nil, transport: nil, online: true))
+        XCTAssertTrue(model.callEnded(reason: .remoteHangup, wasConnected: true))
+        XCTAssertEqual(model.notice?.message, "Moved to iPad")
+    }
+
+    func testMovedIsRecordedAsMovedOnNotFailed() {
+        var call = ActiveCall(uuid: UUID(), callToken: nil, remoteUri: "1002", remoteName: nil,
+                              direction: .outbound, state: .connected)
+        call.connectedAt = Date()
+        let ending = CallEnding.resolve(for: call, reason: .moved)
+        XCTAssertEqual(ending.outcome, .transferred)
+        XCTAssertEqual(ending.callKitReason, .remoteEnded)
+        XCTAssertFalse(CallEnding.isDropped(call, reason: .moved))
+    }
+
+    // MARK: Cues
+
+    /// The core plays the handoff chirp before a moved call's `Ended` and
+    /// when a pulled call's audio lands. The app neither plays a sound of
+    /// its own nor cuts the core's short: the moved end is reported to
+    /// CallKit (which ends the audio session) only on `Ended`, after the
+    /// chirp, and a pull's success changes nothing but the banner.
+    @MainActor func testMovedEndAndPullSuccessLeaveTheCueToTheCore() async {
+        var connected = ActiveCall(uuid: UUID(), callToken: nil, remoteUri: "1002", remoteName: nil,
+                                   direction: .outbound, state: .connected)
+        connected.connectedAt = Date()
+        XCTAssertNotNil(CallEnding.resolve(for: connected, reason: .moved).callKitReason,
+                        "ended in CallKit on the core's Ended, once, after its chirp")
+
+        let backend = FakeBackend()
+        let puller = FakePuller([.connected])
+        let model = pulling(backend, puller)
+        await model.moveHere(call(id: "c1"))
+        XCTAssertEqual(puller.pulled.count, 1, "one pull, so one chirp")
+        XCTAssertNil(model.notice)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertTrue(model.callEnded(reason: .moved, wasConnected: true))
+        XCTAssertNil(model.errorMessage)
+    }
+
+    // MARK: Reconnecting
+
+    func testReconnectingFollowsTheCore() {
+        var registry = CallRegistry()
+        var call = ActiveCall(uuid: UUID(), callToken: nil, remoteUri: "1002", remoteName: nil,
+                              direction: .outbound, state: .connected)
+        call.callId = "outgoing-1"
+        call.connectedAt = Date()
+        registry.add(call)
+        XCTAssertFalse(registry[call.uuid]?.isRecovering ?? true)
+        registry.setRecovering(engineCallId: "outgoing-1", true)
+        XCTAssertEqual(registry[call.uuid]?.isRecovering, true)
+        registry.setRecovering(engineCallId: "other", false)
+        XCTAssertEqual(registry[call.uuid]?.isRecovering, true, "another call's report changes nothing")
+        registry.setRecovering(engineCallId: "outgoing-1", false)
+        XCTAssertEqual(registry[call.uuid]?.isRecovering, false)
+
+        registry.setRecovering(engineCallId: "outgoing-1", true)
+        registry.modify(uuid: call.uuid) { $0.setHeld(true) }
+        XCTAssertEqual(registry[call.uuid]?.isRecovering, false, "holding a call ends recovering")
+    }
+}

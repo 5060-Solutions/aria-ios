@@ -109,9 +109,11 @@ struct OtherCallCard: View {
     private var status: String {
         switch call.state {
         case .incoming: return String(localized: "Incoming call")
-        case .connecting: return call.direction == .outbound ? String(localized: "Calling…") : String(localized: "Connecting…")
+        case .connecting: return call.connectingStatus
         case .onHold: return String(localized: "On hold")
-        case .connected: return call.isOnHold ? String(localized: "On hold") : String(localized: "Active")
+        case .connected:
+            if call.isOnHold { return String(localized: "On hold") }
+            return call.isRecovering ? String(localized: "Reconnecting…") : String(localized: "Active")
         case .ended: return String(localized: "Call ended")
         }
     }

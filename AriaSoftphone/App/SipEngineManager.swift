@@ -419,10 +419,12 @@ class SipEngineManager: ObservableObject {
         restoreSessionInBackground()
     }
 
-    /// `notify_network_change`, coalesced: a burst of path updates (an
-    /// interface switch reports several) becomes one call 500 ms after the
-    /// last of them.
-    private lazy var networkNotifier = Debouncer(delay: 0.5) { [weak self] in
+    /// `notify_network_change`, at once on the first path update so the
+    /// media relay re-latches promptly, and once more 500 ms after the last
+    /// of a burst (an interface switch reports several) so the core sees
+    /// the path it settled on. The core settles bursts itself and leaves a
+    /// call alone when its path is unchanged.
+    private lazy var networkNotifier = Debouncer(delay: 0.5, leading: true) { [weak self] in
         guard let engine = self?.engine else { return }
         // SRV lookups go to the DNS servers of the network now in use.
         engine.setDnsServers(servers: SystemDNS.servers())
@@ -851,6 +853,28 @@ class SipEngineManager: ObservableObject {
         }
     }
 
+    /// "Move here": pull the PBX's call `pullCallId` from another of the
+    /// user's devices as the outgoing call `callId` (from
+    /// `newOutgoingCallId()`). Blocks until the PBX answers, like
+    /// `makeCall`. A refusal throws `NothingToPull` (SIP 404), `PullBusy`
+    /// (491) or `CallFailed`, and the core ends the call.
+    func pullCall(
+        callId: String,
+        pullCallId: String,
+        credentials: SipCredentials,
+        codecs: [AudioCodec] = CodecPreferences.load().ordered
+    ) throws -> CallInfo {
+        guard let engine = engine else {
+            throw SipError.notConfigured
+        }
+        do {
+            return try engine.pullCall(callId: callId, pullCallId: pullCallId, credentials: credentials, preferredCodecs: codecs)
+        } catch where Self.isAuthFailure(error) {
+            GatewayTokenRenewer.shared.renewInBackground()
+            throw error
+        }
+    }
+
     /// Hang up an active call.
     func hangup(callId: String) throws {
         guard let engine = engine else { return }
@@ -1088,6 +1112,15 @@ class SwiftEventHandler: MobileEventHandler {
         // Update stats UI if needed
     }
 
+    /// A call's audio stopped arriving or came back: the call screen shows
+    /// "Reconnecting…" meanwhile. The core plays the beep and the chirp; the
+    /// app plays nothing.
+    func onMediaRecovering(callId: String, recovering: Bool) {
+        DispatchQueue.main.async {
+            CallManager.shared.mediaRecovering(callId: callId, recovering: recovering)
+        }
+    }
+
     func onError(context: String, message: String) {
         AppLog.shared.log("core", "\(context): \(message)")
         // A hangup the gateway did not confirm: the call is over here, but
@@ -1218,27 +1251,50 @@ struct RegistrationUpdate: Equatable {
     }
 }
 
-/// Runs `action` once, `delay` after the last `signal()`.
+/// Runs `action` once, `delay` after the last `signal()`. With `leading`,
+/// the first signal of a burst also runs it at once, and the trailing run
+/// happens only when more signals followed within the burst.
 final class Debouncer {
     private let delay: TimeInterval
+    private let leading: Bool
     private let queue: DispatchQueue
     private let action: () -> Void
     private let lock = NSLock()
     private var pending: DispatchWorkItem?
+    /// Signals since the burst's leading run.
+    private var followers = 0
 
-    init(delay: TimeInterval, queue: DispatchQueue = .global(qos: .utility), action: @escaping () -> Void) {
+    init(
+        delay: TimeInterval,
+        leading: Bool = false,
+        queue: DispatchQueue = .global(qos: .utility),
+        action: @escaping () -> Void
+    ) {
         self.delay = delay
+        self.leading = leading
         self.queue = queue
         self.action = action
     }
 
     func signal() {
-        let item = DispatchWorkItem { [action] in action() }
         lock.lock()
+        let startsBurst = pending == nil
+        if !startsBurst { followers += 1 }
         pending?.cancel()
+        let item = DispatchWorkItem { [self] in endBurst() }
         pending = item
         lock.unlock()
+        if leading, startsBurst { queue.async(execute: action) }
         queue.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func endBurst() {
+        lock.lock()
+        let runs = !leading || followers > 0
+        pending = nil
+        followers = 0
+        lock.unlock()
+        if runs { action() }
     }
 }
 

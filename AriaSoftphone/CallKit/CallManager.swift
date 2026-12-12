@@ -64,6 +64,9 @@ class CallManager: NSObject, ObservableObject {
     private var callKitHeld: Set<UUID> = []
     private var holdSyncScheduled = false
 
+    /// "Move here" pulls in flight, by call: told how each attempt ended.
+    private var pullCompletions: [UUID: (PullAttempt) -> Void] = [:]
+
     /// An accept whose result is unknown: the core reports Ended and then
     /// hangs up or rejects the call itself.
     static func acceptOutcomeUnknown(_ error: Error) -> Bool {
@@ -498,12 +501,11 @@ class CallManager: NSObject, ObservableObject {
         #endif
         guard registry.canAddCall else { return .refused }
 
-        let uuid = UUID()
         // Set before the request so the start action finds it. The engine's
         // id is chosen now, before dialing, so the call can be hung up by it
         // at any point — even before makeCallWithId has run.
         var call = ActiveCall(
-            uuid: uuid,
+            uuid: UUID(),
             callToken: nil,
             remoteUri: uri,
             remoteName: nil,
@@ -511,14 +513,59 @@ class CallManager: NSObject, ObservableObject {
             state: .connecting
         )
         call.engineCallId = newOutgoingCallId()
+        place(call, handle: uri)
+        return .placed
+    }
 
+    /// "Move here": pull `pbxCall` from another of the user's devices
+    /// (`pull_call`, a call to `*11` the PBX answers at once). It is shown
+    /// here, in CallKit and in history as the pulled call's party, never as
+    /// `*11`. `completion` is told how it ended, once, on the main queue; a
+    /// refused pull leaves no history row and no failed call.
+    func startPull(of pbxCall: UserCall, completion: @escaping (PullAttempt) -> Void) {
+        guard registry.canAddCall else {
+            completion(.failed)
+            return
+        }
+        let call = Self.pullCall(for: pbxCall, uuid: UUID(), engineCallId: newOutgoingCallId())
+        pullCompletions[call.uuid] = completion
+        place(call, handle: call.remoteUri)
+    }
+
+    /// The call a pull of `pbxCall` shows: its party's number (else its
+    /// name) and name, counted from when it began on the other device.
+    static func pullCall(for pbxCall: UserCall, uuid: UUID, engineCallId: String) -> ActiveCall {
+        let number = pbxCall.remote.number.flatMap { $0.isEmpty ? nil : $0 }
+        let name = pbxCall.remote.name.flatMap { $0.isEmpty ? nil : $0 }
+        var call = ActiveCall(
+            uuid: uuid,
+            callToken: nil,
+            remoteUri: number ?? pbxCall.remoteDisplay,
+            remoteName: name,
+            direction: .outbound,
+            state: .connecting
+        )
+        call.engineCallId = engineCallId
+        call.pullCallId = pbxCall.id
+        call.originalStartedAt = pbxCall.startedAt
+        return call
+    }
+
+    /// Tell a pull's "Move here" how it ended; once.
+    private func settlePull(_ uuid: UUID, _ result: PullAttempt) {
+        pullCompletions.removeValue(forKey: uuid)?(result)
+    }
+
+    /// Ask CallKit to start `call`, holding the call in progress first.
+    private func place(_ call: ActiveCall, handle value: String) {
+        let uuid = call.uuid
         var actions: [CXAction] = []
         if let talking = registry.talking {
             actions.append(CXSetHeldCallAction(call: talking.uuid, onHold: true))
         }
         registry.add(call)
 
-        let handle = CXHandle(type: .generic, value: uri)
+        let handle = CXHandle(type: .generic, value: value)
         let startCallAction = CXStartCallAction(call: uuid, handle: handle)
         startCallAction.isVideo = false
         actions.append(startCallAction)
@@ -530,9 +577,9 @@ class CallManager: NSObject, ObservableObject {
                 // CallKit refused the call outright (e.g. during a cellular
                 // call); it was never placed, so it is not history.
                 self.registry.remove(uuid: uuid)
+                self.settlePull(uuid, .failed)
             }
         }
-        return .placed
     }
 
     // MARK: - Call Actions
@@ -875,9 +922,10 @@ class CallManager: NSObject, ObservableObject {
 
     /// Whether a call that ends gets a history row. The leg that rings this
     /// phone for a call the PBX asked it to place is not a call of its own:
-    /// the outgoing call it leads to is the row.
+    /// the outgoing call it leads to is the row. A "Move here" pull that
+    /// never connected is not a call either: the call stayed where it was.
     static func recordsHistory(_ call: ActiveCall) -> Bool {
-        call.originate == nil && !call.originateRefused
+        call.originate == nil && !call.originateRefused && !call.isUnconnectedPull
     }
 
     private func finishCall(_ call: ActiveCall, outcome rawOutcome: CallOutcome) {
@@ -959,11 +1007,16 @@ class CallManager: NSObject, ObservableObject {
         switch info.state {
         case .ended:
             var ending = CallEnding.resolve(for: call, reason: info.endReason)
-            // The PBX ends this leg after moving the call to another device.
-            if info.endReason == .remoteHangup, call.isConnected,
-               let device = MainActor.assumeIsolated({ CallMoveModel.shared.takeMovedAway() }) {
+            // The PBX ended this leg after moving the call to another
+            // device: "Moved to <device>", recorded as moved on. An older
+            // gateway reports a remote hangup, inferred from a move this
+            // phone started.
+            let wasConnected = call.isConnected
+            let endReason = info.endReason
+            if MainActor.assumeIsolated({
+                CallMoveModel.shared.callEnded(reason: endReason, wasConnected: wasConnected)
+            }) {
                 ending = CallEnding(callKitReason: ending.callKitReason, outcome: .transferred)
-                MainActor.assumeIsolated { CallMoveModel.shared.showMoved(to: device) }
             }
             if let reason = ending.callKitReason {
                 provider.reportCall(with: call.uuid, endedAt: Date(), reason: reason)
@@ -1008,6 +1061,14 @@ class CallManager: NSObject, ObservableObject {
         scheduleHoldSync()
     }
 
+    /// The core's `on_media_recovering`: the call's audio stopped arriving
+    /// (after a network change, or 3 s of silence) or came back. The call
+    /// screen shows "Reconnecting…" meanwhile; the core plays the beep and
+    /// the chirp.
+    func mediaRecovering(callId: String, recovering: Bool) {
+        registry.setRecovering(engineCallId: callId, recovering)
+    }
+
     /// End a call because Require Encryption is on and its media is (or
     /// would be) plain. Fails closed: the call is ended in CallKit and the
     /// engine, recorded as failed, and the person is told why.
@@ -1034,8 +1095,9 @@ extension CallManager: CXProviderDelegate {
 
     func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
         // Never over VoIP, however the start arrived (Siri, a CallKit
-        // Recents entry, a path that skipped startOutgoingCall).
-        if EmergencyDialer.isEmergency(action.handle.value) {
+        // Recents entry, a path that skipped startOutgoingCall). A pull is
+        // not a call placed to its party: an emergency call moves too.
+        if registry[action.callUUID]?.pullCallId == nil, EmergencyDialer.isEmergency(action.handle.value) {
             action.fail()
             registry.remove(uuid: action.callUUID)
             EmergencyDialer.handOff(action.handle.value)
@@ -1053,6 +1115,7 @@ extension CallManager: CXProviderDelegate {
             AppLog.shared.log("app", "Cannot place call: no account configured")
             action.fail()
             registry.remove(uuid: call.uuid)
+            settlePull(call.uuid, .failed)
             return
         }
 
@@ -1076,8 +1139,10 @@ extension CallManager: CXProviderDelegate {
         guard let callId = call.engineCallId else {
             provider.reportCall(with: uuid, endedAt: Date(), reason: .failed)
             finishCall(call, outcome: .failed)
+            settlePull(uuid, .failed)
             return
         }
+        let pullCallId = call.pullCallId
 
         // Make the call via Rust engine on a background thread
         DispatchQueue.global(qos: .userInitiated).async {
@@ -1091,7 +1156,11 @@ extension CallManager: CXProviderDelegate {
                 guard stillWanted else {
                     throw MobileError.Cancelled(message: "ended before dialling")
                 }
-                let info = try SipEngineManager.shared.makeCall(
+                // A pull dials `*11` for the PBX's call; the call keeps
+                // the pulled party it was given.
+                let info = try pullCallId.map {
+                    try SipEngineManager.shared.pullCall(callId: callId, pullCallId: $0, credentials: credentials)
+                } ?? SipEngineManager.shared.makeCall(
                     callId: callId,
                     uri: uri,
                     credentials: credentials
@@ -1103,16 +1172,21 @@ extension CallManager: CXProviderDelegate {
                         DispatchQueue.global(qos: .utility).async {
                             try? SipEngineManager.shared.hangup(callId: info.callId)
                         }
+                        self.settlePull(uuid, .cancelled)
                         return
                     }
                     self.callDidConnect(uuid: uuid, callId: info.callId)
+                    self.settlePull(uuid, .connected)
                 }
             } catch {
                 let cancelled = Self.isCancellation(error)
                 if !cancelled {
-                    AppLog.shared.log("app", "Failed to make outgoing call: \(error)")
+                    AppLog.shared.log("app", "Failed to \(pullCallId == nil ? "make outgoing call" : "pull call"): \(error)")
                 }
                 DispatchQueue.main.async {
+                    // The core may have ended the call already (`Ended`,
+                    // `Failed` for a refused pull); "Move here" still hears why.
+                    defer { self.settlePull(uuid, PullAttempt.from(error)) }
                     guard let call = self.registry[uuid] else { return }
                     if cancelled {
                         // Hung up while ringing. The end action normally got
@@ -1120,7 +1194,9 @@ extension CallManager: CXProviderDelegate {
                         // is not a failure and not a remote end.
                         self.finishCall(call, outcome: .cancelled)
                     } else {
-                        self.provider.reportCall(with: uuid, endedAt: Date(), reason: .failed)
+                        // A refused pull is not a failed call: the call
+                        // stays where it was.
+                        self.provider.reportCall(with: uuid, endedAt: Date(), reason: call.isPull ? .remoteEnded : .failed)
                         self.finishCall(call, outcome: .failed)
                     }
                 }
@@ -1502,6 +1578,25 @@ struct ActiveCall: Identifiable {
     var originateRefused = false
     /// The PBX's verdict on the caller ID, from the push.
     var callerVerification: CallerVerification?
+    /// The PBX's id of the call this one pulls from another of the user's
+    /// devices ("Move here"); nil for any other call.
+    var pullCallId: String?
+    /// The call's audio stopped arriving and the core is recovering it
+    /// (`on_media_recovering`): "Reconnecting…".
+    var isRecovering = false
+
+    /// A "Move here" pull.
+    var isPull: Bool { pullCallId != nil }
+
+    /// A pull that has not connected: refused, or still being placed.
+    var isUnconnectedPull: Bool { isPull && connectedAt == nil }
+
+    /// What a call that is still being set up says: "Moving call here…"
+    /// for a pull, else "Calling…" or "Connecting…".
+    var connectingStatus: String {
+        if isPull { return String(localized: "Moving call here…") }
+        return direction == .outbound ? String(localized: "Calling…") : String(localized: "Connecting…")
+    }
 
     init(
         uuid: UUID,
@@ -1556,6 +1651,8 @@ struct ActiveCall: Identifiable {
     /// Record a hold change on a connected call.
     mutating func setHeld(_ held: Bool) {
         isOnHold = held
+        // The core stops recovering a call it holds.
+        if held { isRecovering = false }
         if isConnected { state = held ? .onHold : .connected }
     }
 
@@ -1639,7 +1736,13 @@ struct CallEnding: Equatable {
             return CallEnding(callKitReason: .remoteEnded, outcome: .transferred)
         case .heldForYou:
             return CallEnding(callKitReason: .remoteEnded, outcome: .heldForYou)
+        case .moved:
+            // Moved on to another of the user's devices: recorded as moved
+            // on, as a transfer is, never as a failure.
+            return CallEnding(callKitReason: .remoteEnded, outcome: .transferred)
         case .failed:
+            // A refused pull: the call stayed on the other device.
+            if call.isUnconnectedPull { return CallEnding(callKitReason: .remoteEnded, outcome: .failed) }
             return CallEnding(callKitReason: .failed, outcome: connected ? .answered : .failed)
         case .localHangup, .cancelled:
             return CallEnding(callKitReason: nil, outcome: CallOutcome.resolve(for: call, endedLocally: true))
@@ -1820,6 +1923,12 @@ struct CallRegistry {
     }
 
     /// Change the call `uuid`, if it is still here.
+    /// `on_media_recovering` for the call with that engine id.
+    mutating func setRecovering(engineCallId: String, _ recovering: Bool) {
+        guard let call = call(engineCallId: engineCallId), call.isRecovering != recovering else { return }
+        modify(uuid: call.uuid) { $0.isRecovering = recovering }
+    }
+
     mutating func modify(uuid: UUID, _ change: (inout ActiveCall) -> Void) {
         guard let index = calls.firstIndex(where: { $0.uuid == uuid }) else { return }
         change(&calls[index])
