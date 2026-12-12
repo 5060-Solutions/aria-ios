@@ -4317,6 +4317,13 @@ public enum EndReason: Equatable, Hashable {
      * short rising tones, about 300 ms) on the speaker before this `Ended`.
      */
     case moved
+    /**
+     * A call moved to this device was hung up by the PBX because this
+     * device sent no audio in time (`no_media`); the call stayed on the
+     * other device. The device it returned to shows "The other device
+     * didn't connect audio, so the call stayed here".
+     */
+    case noMedia
 
 
 
@@ -4357,6 +4364,8 @@ public struct FfiConverterTypeEndReason: FfiConverterRustBuffer {
         case 9: return .heldForYou
         
         case 10: return .moved
+        
+        case 11: return .noMedia
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -4404,6 +4413,10 @@ public struct FfiConverterTypeEndReason: FfiConverterRustBuffer {
         
         case .moved:
             writeInt(&buf, Int32(10))
+        
+        
+        case .noMedia:
+            writeInt(&buf, Int32(11))
         
         }
     }
