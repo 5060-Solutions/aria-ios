@@ -164,6 +164,10 @@ struct CallView: View {
             // Every call-state event carries the call's encryption; a change
             // mid-call arrives with the state unchanged.
             .onChange(of: shown?.isEncrypted) { refreshLink(shown) }
+            .onChange(of: shown?.isRecovering) { old, recovering in
+                guard old != nil, recovering == true else { return }
+                AccessibilityNotification.Announcement(String(localized: "Reconnecting…")).post()
+            }
             .onChange(of: shown?.isRecording) { old, recording in
                 guard old != nil, let recording else { return }
                 AccessibilityNotification.Announcement(
@@ -559,7 +563,13 @@ struct CallView: View {
                         .accessibilityValue(Text(Duration.seconds(Int(shown.duration))
                             .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))))
                 }
-                if let began = shown.originalStartedAt {
+                if shown.isRecovering {
+                    // The core beeps meanwhile and chirps when audio is back.
+                    Label("Reconnecting…", systemImage: "wifi.exclamationmark")
+                        .ariaFont(.label)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .accessibilityIdentifier("call.reconnecting")
+                } else if let began = shown.originalStartedAt {
                     Text("Started \(began.formatted(date: .omitted, time: .shortened))")
                         .ariaFont(.label)
                         .foregroundStyle(.white.opacity(0.7))
@@ -575,8 +585,7 @@ struct CallView: View {
                 statusText(String(localized: "Incoming call"), systemImage: "antenna.radiowaves.left.and.right",
                            ringing: true)
             case .connecting:
-                statusText(shown.direction == .outbound ? String(localized: "Calling…") : String(localized: "Connecting…"),
-                           systemImage: "antenna.radiowaves.left.and.right", ringing: true)
+                statusText(shown.connectingStatus, systemImage: "antenna.radiowaves.left.and.right", ringing: true)
             }
         }
     }

@@ -136,14 +136,26 @@ final class GatewayDeviceIdTests: XCTestCase {
         XCTAssertEqual(engine.unregistered, ["gw-b"])
     }
 
-    func testNetworkChangesAreCoalesced() {
+    func testNetworkChangesNotifyTheCoreAtOnceThenOnceMoreAfterTheBurst() {
         let engine = FakeEngine()
         let manager = SipEngineManager.shared
         manager.installEngineForTesting(engine, registeredDeviceId: "gw-a")
         for _ in 0..<5 { manager.networkChanged(.interfaceChanged) }
-        // Wait for the debounced notification rather than a fixed time, so
-        // a loaded machine does not fail it; then allow past the debounce
-        // delay for any extra one to land.
+        // The first change reaches the core without waiting for the burst
+        // to settle; then one more once it has.
+        let notified = expectation(for: NSPredicate { _, _ in engine.networkChanges >= 1 }, evaluatedWith: nil)
+        wait(for: [notified], timeout: 5)
+        let settled = expectation(for: NSPredicate { _, _ in engine.networkChanges >= 2 }, evaluatedWith: nil)
+        wait(for: [settled], timeout: 5)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        XCTAssertEqual(engine.networkChanges, 2)
+    }
+
+    func testASingleNetworkChangeNotifiesTheCoreOnce() {
+        let engine = FakeEngine()
+        let manager = SipEngineManager.shared
+        manager.installEngineForTesting(engine, registeredDeviceId: "gw-a")
+        manager.networkChanged(.interfaceChanged)
         let notified = expectation(for: NSPredicate { _, _ in engine.networkChanges >= 1 }, evaluatedWith: nil)
         wait(for: [notified], timeout: 5)
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
@@ -157,6 +169,33 @@ final class GatewayDeviceIdTests: XCTestCase {
         debouncer.signal(); debouncer.signal(); debouncer.signal()
         wait(for: [ran], timeout: 2)
         XCTAssertEqual(runs, 1)
+    }
+
+    func testLeadingDebouncerRunsAtOnceWithoutWaitingForTheDelay() {
+        var runs = 0
+        let first = expectation(description: "first")
+        // A delay far longer than the wait: only the leading run can land.
+        let debouncer = Debouncer(delay: 30, leading: true, queue: .main) {
+            runs += 1
+            if runs == 1 { first.fulfill() }
+        }
+        debouncer.signal(); debouncer.signal()
+        wait(for: [first], timeout: 2)
+        XCTAssertEqual(runs, 1)
+    }
+
+    func testLeadingDebouncerRunsOnceMoreOnlyAfterABurst() {
+        var runs = 0
+        let single = Debouncer(delay: 0.1, leading: true, queue: .main) { runs += 1 }
+        single.signal()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(runs, 1, "a lone signal runs once")
+
+        runs = 0
+        let burst = Debouncer(delay: 0.1, leading: true, queue: .main) { runs += 1 }
+        burst.signal(); burst.signal(); burst.signal()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(runs, 2, "at once, and after the burst")
     }
 }
 

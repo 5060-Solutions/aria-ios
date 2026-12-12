@@ -168,6 +168,81 @@ final class PendingMoveStore {
     }
 }
 
+// MARK: - Pull
+
+/// How one "Move here" pull (`pull_call`) ended.
+enum PullAttempt: Equatable {
+    /// The PBX answered and the call is up on this phone.
+    case connected
+    /// SIP 404: the PBX node the INVITE reached has no such call. In a
+    /// cluster it may be on the other node, which only the move API reaches.
+    case nothingToPull
+    /// SIP 491: a transfer or another move of the call is under way.
+    case busy
+    /// The user hung up the pull before it connected.
+    case cancelled
+    /// Anything else.
+    case failed
+
+    /// The attempt a `pull_call` error stands for.
+    static func from(_ error: Error) -> PullAttempt {
+        switch error as? MobileError {
+        case .NothingToPull: return .nothingToPull
+        case .PullBusy: return .busy
+        case .Cancelled: return .cancelled
+        default: return .failed
+        }
+    }
+}
+
+/// What "Move here" does after a pull attempt.
+enum PullStep: Equatable {
+    /// The call is here.
+    case done
+    /// Pull again after this many seconds.
+    case retry(after: TimeInterval)
+    /// Ask the PBX to move the call with the API (`POST /me/calls/{id}/move`).
+    case fallBackToMove
+    /// Give up and say why.
+    case fail(String)
+    /// Give up quietly: the user hung up.
+    case stop
+}
+
+enum CallPullRules {
+    /// A busy call (491) is pulled once more after this long.
+    static let busyRetryDelay: TimeInterval = 1
+
+    static var busyMessage: String {
+        String(localized: "The call is being moved or transferred. Try again in a moment.")
+    }
+
+    /// The next step after attempt number `attempt` (from 1) ended in `result`.
+    static func next(after result: PullAttempt, attempt: Int) -> PullStep {
+        switch result {
+        case .connected: return .done
+        case .nothingToPull: return .fallBackToMove
+        case .busy: return attempt < 2 ? .retry(after: busyRetryDelay) : .fail(busyMessage)
+        case .cancelled: return .stop
+        case .failed: return .fail(String(localized: "The call could not be moved."))
+        }
+    }
+}
+
+/// Places the pull for "Move here": the call manager in the app.
+protocol CallPuller {
+    @MainActor func pull(_ call: UserCall) async -> PullAttempt
+}
+
+/// Pulls through `CallManager`, which shows the call as `call`'s party.
+struct LiveCallPuller: CallPuller {
+    @MainActor func pull(_ call: UserCall) async -> PullAttempt {
+        await withCheckedContinuation { continuation in
+            CallManager.shared.startPull(of: call) { continuation.resume(returning: $0) }
+        }
+    }
+}
+
 // MARK: - Backend
 
 protocol CallMoveBackend {
@@ -188,6 +263,15 @@ enum CallMoveBackends {
         if FixtureMode.isActive { return FixtureCallMoveBackend() }
         #endif
         return LiveCallMoveBackend()
+    }
+
+    /// The pull for "Move here": none in fixture mode, where the API move's
+    /// fixture stands in.
+    static var puller: CallPuller? {
+        #if DEBUG
+        if FixtureMode.isActive { return nil }
+        #endif
+        return LiveCallPuller()
     }
 }
 
@@ -232,13 +316,31 @@ struct LiveCallMoveBackend: CallMoveBackend {
 
 // MARK: - Model
 
-/// "Moved to <device>", shown when the PBX ended this phone's leg after a move.
+/// "Moved to <device>", shown when the PBX ended this phone's leg after a
+/// move; "Moved to another device" when the device is not known. With
+/// `stayed`, the other way round: a call moved or pulled here that the PBX
+/// ended because its audio never connected here, so it stayed on
+/// `deviceName`.
 struct MovedNotice: Identifiable, Equatable {
     let id = UUID()
-    let deviceName: String
+    let deviceName: String?
+    let shownAt: Date
+    var stayed = false
+
+    init(deviceName: String?, shownAt: Date = Date(), stayed: Bool = false) {
+        self.deviceName = deviceName
+        self.shownAt = shownAt
+        self.stayed = stayed
+    }
 
     var message: String {
-        String(localized: "Moved to \(deviceName)")
+        let named = deviceName.flatMap { $0.isEmpty ? nil : $0 }
+        if stayed {
+            guard let named else { return String(localized: "The call stayed on the other device: audio didn't connect here") }
+            return String(localized: "The call stayed on \(named): audio didn't connect here")
+        }
+        guard let named else { return String(localized: "Moved to another device") }
+        return String(localized: "Moved to \(named)")
     }
 }
 
@@ -248,7 +350,7 @@ struct MovedNotice: Identifiable, Equatable {
 /// call events.
 @MainActor
 final class CallMoveModel: ObservableObject {
-    static let shared = CallMoveModel(backend: CallMoveBackends.current)
+    static let shared = CallMoveModel(backend: CallMoveBackends.current, puller: CallMoveBackends.puller)
     static let pollInterval: TimeInterval = 15
     /// How often a pending move is asked about.
     static let movePollInterval: TimeInterval = 2
@@ -260,6 +362,8 @@ final class CallMoveModel: ObservableObject {
     /// The other devices a call here could move to.
     @Published private(set) var devices: [UserDevice] = []
     @Published private(set) var isMoving = false
+    /// The call "Move here" is bringing to this phone, while it pulls.
+    @Published private(set) var pullingCallId: String?
     /// A move the PBX accepted (202) and has not yet settled.
     @Published private(set) var pendingMove: PendingMove?
     /// Whether a new move must wait: one is being asked for or is unsettled.
@@ -283,6 +387,8 @@ final class CallMoveModel: ObservableObject {
 
     let pending: PendingMoveStore
     private let backend: CallMoveBackend
+    /// "Move here" pulls first when there is one; else it asks the API.
+    private let puller: CallPuller?
     private let sleeper: (TimeInterval) async throws -> Void
     private var pollTask: Task<Void, Never>?
     private var timeoutTask: Task<Void, Never>?
@@ -294,14 +400,19 @@ final class CallMoveModel: ObservableObject {
     private var isActive = false
     /// A move away from this phone in flight: the device it goes to.
     private var leavingTo: (name: String, since: Date)?
+    /// The device the PBX last said this phone's call moved to
+    /// (`call_moved`), for naming it when the call ends here.
+    private var movedAwayTo: (registrationId: String, since: Date)?
 
     init(
         backend: CallMoveBackend,
         pending: PendingMoveStore = .shared,
+        puller: CallPuller? = nil,
         sleeper: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     ) {
         self.backend = backend
         self.pending = pending
+        self.puller = puller
         self.sleeper = sleeper
     }
 
@@ -344,6 +455,7 @@ final class CallMoveModel: ObservableObject {
         errorMessage = nil
         clearPendingMove()
         leavingTo = nil
+        movedAwayTo = nil
         pending.reset()
     }
 
@@ -417,12 +529,61 @@ final class CallMoveModel: ObservableObject {
 
     // MARK: Moving
 
-    /// "Move here": ask the PBX to bring `call` to this phone. The PBX's
-    /// INVITE follows through the push gateway and is answered on arrival.
+    /// Whether "Move here" is bringing `call` to this phone: pulling it, or
+    /// waiting for the PBX's INVITE of a move.
+    func isMovingHere(_ call: UserCall) -> Bool {
+        pullingCallId == call.id || pendingMove?.callId == call.id
+    }
+
+    /// "Move here": bring `call` to this phone. It is pulled (`pull_call`,
+    /// answered by the PBX at once); a busy call is pulled once more after
+    /// a second; when the PBX node has no such call (the other node of a
+    /// cluster may hold it) the API moves it instead, and the PBX's INVITE
+    /// follows through the push gateway and is answered on arrival.
     func moveHere(_ call: UserCall) async {
         guard !isBusy else { return }
         isMoving = true
-        defer { isMoving = false }
+        pullingCallId = call.id
+        defer {
+            isMoving = false
+            pullingCallId = nil
+        }
+        if let puller {
+            switch await pull(call, with: puller) {
+            case .done, .stop, .retry:
+                return
+            case .fail(let message):
+                errorMessage = message
+                return
+            case .fallBackToMove:
+                // Only a call the PBX still lists; one that is gone ended
+                // while this phone tried.
+                if let fresh = try? await backend.activeCalls() {
+                    calls = fresh
+                    recompute()
+                    guard fresh.contains(where: { $0.id == call.id }) else {
+                        errorMessage = String(localized: "That call has ended")
+                        return
+                    }
+                }
+            }
+        }
+        await moveWithApi(call)
+    }
+
+    /// Pull until the rules say stop: a busy call is retried once.
+    private func pull(_ call: UserCall, with puller: CallPuller) async -> PullStep {
+        var attempt = 1
+        while true {
+            let step = CallPullRules.next(after: await puller.pull(call), attempt: attempt)
+            guard case .retry(let delay) = step else { return step }
+            do { try await sleeper(delay) } catch { return .stop }
+            attempt += 1
+        }
+    }
+
+    /// `POST /me/calls/{id}/move` to this phone's registration.
+    private func moveWithApi(_ call: UserCall) async {
         do {
             guard let own = await ownRegistration() else {
                 errorMessage = String(localized: "This phone is not registered with your phone system yet.")
@@ -525,8 +686,43 @@ final class CallMoveModel: ObservableObject {
         return leavingTo.name
     }
 
+    /// A call moved or pulled here ended because its audio never connected
+    /// here (`EndReason.noMedia`): it stayed on `deviceName`. Said instead
+    /// of "Call ended"; never a sound.
+    func showStayed(on deviceName: String?, now: Date = Date()) {
+        notice = MovedNotice(deviceName: deviceName, shownAt: now, stayed: true)
+    }
+
     func showMoved(to deviceName: String) {
         notice = MovedNotice(deviceName: deviceName)
+    }
+
+    /// A call on this phone ended. True when it ended because it moved to
+    /// another device: the PBX said so (`EndReason.moved`), or, from an
+    /// older gateway, a connected call ended by the far end right after
+    /// this phone moved it away. Shows "Moved to <device>" ("another
+    /// device" when not known). Never plays a sound: the core has already
+    /// played the handoff chirp.
+    func callEnded(reason: EndReason?, wasConnected: Bool, now: Date = Date()) -> Bool {
+        if reason == .moved {
+            let name = takeMovedAway(now: now) ?? movedAwayDeviceName(now: now)
+            // The `call_moved` event may have named the device already.
+            if let notice, !notice.stayed, notice.deviceName != nil, name == nil || name == notice.deviceName,
+               now.timeIntervalSince(notice.shownAt) < 10 { return true }
+            notice = MovedNotice(deviceName: name, shownAt: now)
+            return true
+        }
+        if reason == .remoteHangup, wasConnected, let name = takeMovedAway(now: now) {
+            notice = MovedNotice(deviceName: name, shownAt: now)
+            return true
+        }
+        return false
+    }
+
+    /// The device from the last `call_moved` away from this phone.
+    private func movedAwayDeviceName(now: Date) -> String? {
+        guard let movedAwayTo, now.timeIntervalSince(movedAwayTo.since) < 60 else { return nil }
+        return devices.first { $0.registrationId == movedAwayTo.registrationId }?.displayName
     }
 
     nonisolated static func describe(_ error: Error) -> String {
@@ -563,13 +759,30 @@ final class CallMoveModel: ObservableObject {
         case .moved(let callId, let from, let to):
             if let move = pendingMove, move.callId == callId { moveSettled(moveId: move.moveId) }
             calls.removeAll { $0.id == callId }
-            if from == ownRegistrationId, notice == nil, leavingTo == nil,
-               let target = devices.first(where: { $0.registrationId == to }) {
-                showMoved(to: target.displayName)
+            if from == ownRegistrationId {
+                movedAwayTo = (to, Date())
+                nameMovedNotice(to: to)
             }
             Task { await refresh() }
         }
         recompute()
+    }
+
+    /// This phone's call moved to `registrationId`: say where, unless this
+    /// phone sent it there (that end names it). A "Moved to another device"
+    /// already up is named once the device is known.
+    private func nameMovedNotice(to registrationId: String) {
+        guard leavingTo == nil, notice == nil || (notice?.stayed == false && notice?.deviceName == nil) else { return }
+        if let target = devices.first(where: { $0.registrationId == registrationId }) {
+            showMoved(to: target.displayName)
+            return
+        }
+        Task {
+            guard let all = try? await backend.devices(),
+                  let target = all.first(where: { $0.registrationId == registrationId }),
+                  leavingTo == nil, notice == nil || (notice?.stayed == false && notice?.deviceName == nil) else { return }
+            showMoved(to: target.displayName)
+        }
     }
 
     private func startListening() {

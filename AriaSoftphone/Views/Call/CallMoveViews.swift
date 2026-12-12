@@ -31,6 +31,7 @@ struct CallMoveOverlays: ViewModifier {
                             title: String(localized: "Continue this call here"),
                             actionTitle: String(localized: "Continue"),
                             isBusy: moves.isBusy,
+                            isMovingHere: moves.isMovingHere(suggested),
                             onAction: { Task { await proximity.acceptSuggestion() } },
                             onDismiss: { proximity.dismissSuggestion() }
                         )
@@ -41,6 +42,7 @@ struct CallMoveOverlays: ViewModifier {
                             title: CallMoveText.bannerTitle(call),
                             actionTitle: String(localized: "Move here"),
                             isBusy: moves.isBusy,
+                            isMovingHere: moves.isMovingHere(call),
                             onAction: { Task { await moves.moveHere(call) } },
                             onDismiss: { moves.dismissBanner() }
                         )
@@ -70,6 +72,9 @@ struct CallElsewhereBanner: View {
     let title: String
     let actionTitle: String
     let isBusy: Bool
+    /// "Move here" is bringing this call here: a spinner and "Moving call
+    /// here…" in place of the action, until it is here or has failed.
+    var isMovingHere = false
     let onAction: () -> Void
     let onDismiss: () -> Void
 
@@ -83,9 +88,21 @@ struct CallElsewhereBanner: View {
                     .ariaFont(.bodySmall)
                     .foregroundStyle(AriaColor.onSurface)
                     .lineLimit(2)
-                Text("Started \(call.startedAt.formatted(date: .omitted, time: .shortened))")
+                if isMovingHere {
+                    HStack(spacing: Space.xxs) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text("Moving call here…")
+                    }
                     .ariaFont(.label)
                     .foregroundStyle(AriaColor.onSurfaceVariant)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("banner.moving")
+                } else {
+                    Text("Started \(call.startedAt.formatted(date: .omitted, time: .shortened))")
+                        .ariaFont(.label)
+                        .foregroundStyle(AriaColor.onSurfaceVariant)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(actionTitle, action: onAction)
@@ -101,6 +118,10 @@ struct CallElsewhereBanner: View {
         .padding(Space.s)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .contain)
+        .onChange(of: isMovingHere) { _, moving in
+            guard moving else { return }
+            AccessibilityNotification.Announcement(String(localized: "Moving call here…")).post()
+        }
     }
 }
 
