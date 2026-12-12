@@ -1086,6 +1086,9 @@ class CallManager: NSObject, ObservableObject {
 extension CallManager: CXProviderDelegate {
     func providerDidReset(_ provider: CXProvider) {
         // CallKit has dropped every call. Release ours in the engine too.
+        // Every pull hears it failed now, placed or not; a later throw from
+        // the engine finds nothing left to tell.
+        for uuid in Array(pullCompletions.keys) { settlePull(uuid, .failed) }
         for call in registry.calls {
             finishCall(call, outcome: CallOutcome.resolve(for: call, endedLocally: true))
             hangUpInEngine(call)
@@ -1105,6 +1108,7 @@ extension CallManager: CXProviderDelegate {
         }
         guard let call = registry[action.callUUID] else {
             action.fail()
+            settlePull(action.callUUID, .failed)
             return
         }
 

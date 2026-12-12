@@ -690,7 +690,7 @@ final class CallMoveModel: ObservableObject {
         if reason == .moved {
             let name = takeMovedAway(now: now) ?? movedAwayDeviceName(now: now)
             // The `call_moved` event may have named the device already.
-            if let notice, notice.deviceName != nil, name == nil,
+            if let notice, notice.deviceName != nil, name == nil || name == notice.deviceName,
                now.timeIntervalSince(notice.shownAt) < 10 { return true }
             notice = MovedNotice(deviceName: name, shownAt: now)
             return true

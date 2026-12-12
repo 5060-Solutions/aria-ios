@@ -1263,6 +1263,9 @@ final class Debouncer {
     private var pending: DispatchWorkItem?
     /// Signals since the burst's leading run.
     private var followers = 0
+    /// Counts signals, so a trailing run that lost a race to a later
+    /// signal knows it is stale.
+    private var generation = 0
 
     init(
         delay: TimeInterval,
@@ -1281,15 +1284,23 @@ final class Debouncer {
         let startsBurst = pending == nil
         if !startsBurst { followers += 1 }
         pending?.cancel()
-        let item = DispatchWorkItem { [self] in endBurst() }
+        generation += 1
+        let mine = generation
+        let item = DispatchWorkItem { [self] in endBurst(generation: mine) }
         pending = item
         lock.unlock()
         if leading, startsBurst { queue.async(execute: action) }
         queue.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
-    private func endBurst() {
+    /// The trailing run of the burst whose last signal was `generation`;
+    /// one overtaken by a later signal does nothing.
+    private func endBurst(generation mine: Int) {
         lock.lock()
+        guard mine == generation else {
+            lock.unlock()
+            return
+        }
         let runs = !leading || followers > 0
         pending = nil
         followers = 0
