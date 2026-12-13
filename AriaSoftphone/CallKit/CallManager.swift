@@ -209,6 +209,7 @@ class CallManager: NSObject, ObservableObject {
         moveFrom: String? = nil,
         holdReturnId: String? = nil,
         holdReturnName: String? = nil,
+        returning: Bool = false,
         originate: OriginateTarget? = nil,
         callerVerification: CallerVerification? = nil,
         completion: @escaping (Error?) -> Void
@@ -230,12 +231,21 @@ class CallManager: NSObject, ObservableObject {
         let callerName: String? = (move == nil && moveId != nil)
             ? CallMoveLabel.unrequested(name: resolvedName ?? callerUri, from: moveFrom)
             : resolvedName
-        // The far party of a Hold for me wait is back: say so on the system's
-        // incoming screen. The push is authoritative, so this does not wait
-        // for the feature flag or the offer.
-        let ringName: String? = holdReturnId == nil
-            ? callerName
-            : HoldReturnLabel.callKitName(holdReturnName: holdReturnName, callerName: callerName, callerUri: callerUri)
+        let comingBack = returning && holdReturnId == nil && moveId == nil
+        let ringName: String?
+        if holdReturnId != nil {
+            // The far party of a Hold for me wait is back: say so on the
+            // system's incoming screen. The push is authoritative, so this
+            // does not wait for the feature flag or the offer.
+            ringName = HoldReturnLabel.callKitName(
+                holdReturnName: holdReturnName, callerName: callerName, callerUri: callerUri)
+        } else if comingBack {
+            // A call coming back after a failed move says so; the caller is
+            // the far party, named as usual.
+            ringName = ReturningCallLabel.callKitName(name: callerName ?? callerUri)
+        } else {
+            ringName = callerName
+        }
         // The PBX's caller verification, when the user turned it on: CallKit
         // has one line for the caller, so the verdict follows the name.
         let kitName = CallerVerificationSetting.callKitName(
@@ -269,7 +279,9 @@ class CallManager: NSObject, ObservableObject {
                 if error == nil {
                     self.provider.reportCall(with: uuid, endedAt: Date(), reason: .unanswered)
                 }
-                self.recordMissedCall(remoteUri: callerUri, remoteName: callerName, notify: holdReturnId == nil)
+                let notify = holdReturnId == nil
+                    && (!comingBack || ReturningCallLabel.missedNotices.claim(remoteUri: callerUri))
+                self.recordMissedCall(remoteUri: callerUri, remoteName: callerName, notify: notify)
                 if let holdReturnId { self.onUnansweredHoldReturn(holdReturnId) }
                 DispatchQueue.global(qos: .utility).async {
                     try? SipEngineManager.shared.ensureReady()
@@ -293,6 +305,7 @@ class CallManager: NSObject, ObservableObject {
             incoming.movedFromLabel = move?.fromLabel
             incoming.holdReturnId = holdReturnId
             incoming.holdReturnName = holdReturnName
+            incoming.isReturning = comingBack
             incoming.callerVerification = callerVerification
             registry.add(incoming)
             if holdReturnId != nil, let kitName { holdReturnKitNames[uuid] = kitName }
@@ -412,6 +425,21 @@ class CallManager: NSObject, ObservableObject {
                 // from the connect.
                 if $0.joinedAt == nil { $0.joinedAt = $0.connectedAt }
             }
+        }
+        // The push said nothing of a call coming back (an older gateway, or a
+        // push that lost the field) but the offer does: relabel the ring.
+        // Read again: the offer may just have made it a hold-return ring.
+        if offer.returning != nil, offer.moveId == nil, offer.holdReturnId == nil,
+           let call = registry[call.uuid], ReturningCallLabel.needsRelabel(call) {
+            registry.modify(uuid: call.uuid) { $0.isReturning = true }
+            let name = CallerVerificationSetting.callKitName(
+                ReturningCallLabel.callKitName(name: call.remoteName ?? call.remoteUri),
+                uri: call.remoteUri, verification: call.callerVerification,
+                enabled: CallerVerificationSetting.isEnabled()
+            )
+            let update = Self.callUpdate(remoteUri: call.remoteUri, remoteName: name)
+            onIncomingReport?(update)
+            provider.reportCall(with: call.uuid, updated: update)
         }
     }
 
@@ -950,7 +978,8 @@ class CallManager: NSObject, ObservableObject {
         if let callId = call.callId {
             RecordingsStore.shared.finish(callId: callId, path: nil)
         }
-        if Self.notifiesMissedCall(call, outcome: outcome) {
+        if Self.notifiesMissedCall(call, outcome: outcome),
+           !call.isReturning || ReturningCallLabel.missedNotices.claim(remoteUri: call.remoteUri) {
             LocalNotifications.postMissedCall(remoteUri: call.remoteUri, remoteName: call.remoteName)
         }
         if let holdReturnId = call.holdReturnId, call.connectedAt == nil {
@@ -1591,6 +1620,10 @@ struct ActiveCall: Identifiable {
     /// the push, confirmed by the offer.
     var holdReturnId: String?
     var holdReturnName: String?
+    /// The PBX is ringing the user's own call back to them after a failed
+    /// move (`X-Aria-Returning`): from the push, or the offer when the push
+    /// did not say. The caller is the far party.
+    var isReturning = false
     /// When a hold-return call was answered here: Still on hold is offered
     /// for `HoldReturnRules.stillOnHoldWindow` after it.
     var joinedAt: Date?

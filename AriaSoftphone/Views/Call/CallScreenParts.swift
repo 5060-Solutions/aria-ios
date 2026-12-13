@@ -110,7 +110,7 @@ struct OtherCallCard: View {
 
     private var status: String {
         switch call.state {
-        case .incoming: return String(localized: "Incoming call")
+        case .incoming: return call.isReturning ? ReturningCallLabel.status : String(localized: "Incoming call")
         case .connecting: return call.connectingStatus
         case .onHold: return String(localized: "On hold")
         case .connected:

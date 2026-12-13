@@ -2739,6 +2739,13 @@ public struct CallOffer: Equatable, Hashable {
      * Never dial from this alone: wait for `fetch_originate_refer`.
      */
     public var originate: OriginateMarker?
+    /**
+     * Set when the INVITE carries X-Aria-Returning: the PBX is ringing the
+     * user's own call back to them (after a failed move). The caller is the
+     * far party. Show "Your call is coming back"; it is still an incoming
+     * call. An emergency call may come back several times.
+     */
+    public var returning: CallReturning?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2756,7 +2763,13 @@ public struct CallOffer: Equatable, Hashable {
          * Set when the PBX asks this device to place a call (click to call).
          * Accepting the offer then answers with inactive media and starts none.
          * Never dial from this alone: wait for `fetch_originate_refer`.
-         */originate: OriginateMarker?) {
+         */originate: OriginateMarker?, 
+        /**
+         * Set when the INVITE carries X-Aria-Returning: the PBX is ringing the
+         * user's own call back to them (after a failed move). The caller is the
+         * far party. Show "Your call is coming back"; it is still an incoming
+         * call. An emergency call may come back several times.
+         */returning: CallReturning? = nil) {
         self.callToken = callToken
         self.callerUri = callerUri
         self.callerName = callerName
@@ -2765,6 +2778,7 @@ public struct CallOffer: Equatable, Hashable {
         self.holdReturnId = holdReturnId
         self.holdReturnName = holdReturnName
         self.originate = originate
+        self.returning = returning
     }
 
     
@@ -2790,7 +2804,8 @@ public struct FfiConverterTypeCallOffer: FfiConverterRustBuffer {
                 moveId: FfiConverterOptionString.read(from: &buf), 
                 holdReturnId: FfiConverterOptionString.read(from: &buf), 
                 holdReturnName: FfiConverterOptionString.read(from: &buf), 
-                originate: FfiConverterOptionTypeOriginateMarker.read(from: &buf)
+                originate: FfiConverterOptionTypeOriginateMarker.read(from: &buf), 
+                returning: FfiConverterOptionTypeCallReturning.read(from: &buf)
         )
     }
 
@@ -2803,6 +2818,7 @@ public struct FfiConverterTypeCallOffer: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.holdReturnId, into: &buf)
         FfiConverterOptionString.write(value.holdReturnName, into: &buf)
         FfiConverterOptionTypeOriginateMarker.write(value.originate, into: &buf)
+        FfiConverterOptionTypeCallReturning.write(value.returning, into: &buf)
     }
 }
 
@@ -4158,6 +4174,81 @@ public func FfiConverterTypeCallQuality_lift(_ buf: RustBuffer) throws -> CallQu
 #endif
 @Sendable public func FfiConverterTypeCallQuality_lower(_ value: CallQuality) -> RustBuffer {
     return FfiConverterTypeCallQuality.lower(value)
+}
+
+
+
+/**
+ * Why the PBX is ringing a call back to the user (X-Aria-Returning).
+ */
+
+public enum CallReturning: Equatable, Hashable {
+    
+    /**
+     * `move`: a call move failed and the old device was already gone.
+     */
+    case move
+    /**
+     * A value this core does not know yet; still a call coming back.
+     */
+    case other
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CallReturning: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCallReturning: FfiConverterRustBuffer {
+    typealias SwiftType = CallReturning
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CallReturning {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .move
+        
+        case 2: return .other
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CallReturning, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .move:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .other:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCallReturning_lift(_ buf: RustBuffer) throws -> CallReturning {
+    return try FfiConverterTypeCallReturning.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCallReturning_lower(_ value: CallReturning) -> RustBuffer {
+    return FfiConverterTypeCallReturning.lower(value)
 }
 
 
@@ -5565,6 +5656,30 @@ fileprivate struct FfiConverterOptionTypeOriginateRefer: FfiConverterRustBuffer 
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeOriginateRefer.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCallReturning: FfiConverterRustBuffer {
+    typealias SwiftType = CallReturning?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCallReturning.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCallReturning.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }

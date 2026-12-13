@@ -823,6 +823,49 @@ final class CallMoveModel: ObservableObject {
     }
 }
 
+/// A call the PBX rings back to the user because a move failed and the
+/// device it was on had already let go (`X-Aria-Returning`). The caller is
+/// the far party, named as usual.
+enum ReturningCallLabel {
+    /// The status line on the app's incoming screen.
+    static var status: String { String(localized: "Your call is coming back") }
+
+    /// CallKit has one line for the caller: the far party, then why it rings.
+    static func callKitName(name: String) -> String {
+        String(localized: "\(name) · Your call is coming back")
+    }
+
+    /// One "Missed call" notice per far party for calls coming back: an
+    /// emergency call is rung again every 30 seconds, and each unanswered
+    /// round would otherwise post one more. Every round still gets its
+    /// history row.
+    static let missedNotices = MissedNoticeGate(window: 120)
+
+    final class MissedNoticeGate {
+        private let window: TimeInterval
+        private var lastNotice: [String: Date] = [:]
+
+        init(window: TimeInterval) { self.window = window }
+
+        /// Whether to post the notice for `remoteUri` now; true at most once
+        /// per `window` for the same party.
+        func claim(remoteUri: String, now: Date = Date()) -> Bool {
+            lastNotice = lastNotice.filter { now.timeIntervalSince($0.value) < window }
+            guard lastNotice[remoteUri] == nil else { return false }
+            lastNotice[remoteUri] = now
+            return true
+        }
+    }
+
+    /// Whether an offer saying the call is coming back should relabel this
+    /// call: it is still ringing, not yet marked, and no other label (Hold
+    /// for me, a move, a call to place) has the line.
+    static func needsRelabel(_ call: ActiveCall) -> Bool {
+        call.state == .incoming && !call.isReturning && call.holdReturnId == nil
+            && call.originate == nil && call.movedFromLabel == nil
+    }
+}
+
 enum CallMoveLabel {
     /// How a moved call this phone did not ask for is named when it rings.
     static func unrequested(name: String, from device: String?) -> String {

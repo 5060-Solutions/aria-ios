@@ -76,6 +76,28 @@
     "%@ · %@" : {
       "shouldTranslate" : false
     },
+    "%@ · Your call is coming back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Ihr Anruf kommt zurück"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Tu llamada vuelve a ti"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Votre appel vous revient"
+          }
+        }
+      }
+    },
     "%lld left · %lld of %lld segments" : {
       "localizations" : {
         "es" : {
@@ -9645,6 +9667,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre ligne professionnelle, sur votre %@."
+          }
+        }
+      }
+    },
+    "Your call is coming back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ihr Anruf kommt zurück"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu llamada vuelve a ti"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre appel vous revient"
           }
         }
       }

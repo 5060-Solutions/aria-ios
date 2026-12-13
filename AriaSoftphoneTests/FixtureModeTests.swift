@@ -40,7 +40,7 @@ final class FixtureModeTests: XCTestCase {
             "10-voicemail-playing", "11-settings", "12-forwarding", "13-connection-sheet",
             "14-messages", "15-messages-thread",
             "05-in-call-unencrypted", "05-in-call-hold-for-me", "02-hold-waiting", "04-incoming-hold-return",
-            "04-call-waiting", "05-move-to",
+            "04-call-waiting", "05-move-to", "04-incoming-coming-back",
         ])
     }
 
