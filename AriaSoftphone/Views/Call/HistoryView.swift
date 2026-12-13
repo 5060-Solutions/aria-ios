@@ -321,7 +321,8 @@ extension CallRecord {
             return "\(label) · \(length)"
         case .transferred: return String(localized: "Transferred") + " · \(length)"
         case .answeredElsewhere: return String(localized: "Answered elsewhere")
-        case .missed: return String(localized: "Missed")
+        case .missed:
+            return isMissedOnAnotherCall ? String(localized: "Missed while on another call") : String(localized: "Missed")
         case .rejected: return String(localized: "Declined")
         case .cancelled: return String(localized: "Cancelled")
         case .heldForYou: return String(localized: "Holding for you")

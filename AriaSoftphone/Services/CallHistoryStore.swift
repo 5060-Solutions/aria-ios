@@ -23,6 +23,11 @@ struct CallRecord: Codable, Identifiable, Equatable {
     /// record of the call. Kept whatever the setting says; the setting only
     /// decides whether it is shown.
     var callerVerification: CallerVerification?
+    /// Turned away as busy while the user was on another call. The PBX cannot
+    /// CANCEL a device that already answered busy, so whether someone else
+    /// took the call is unknown. Nil (not stored) for any other call, and for
+    /// records saved before this existed.
+    var missedOnAnotherCall: Bool?
 
     var displayName: String {
         if let name = remoteName, !name.isEmpty { return name }
@@ -48,6 +53,21 @@ struct CallRecord: Codable, Identifiable, Equatable {
         self.startedAt = startedAt
         self.duration = max(0, duration)
         self.outcome = outcome
+    }
+
+    /// A missed incoming call, filed now; `onAnotherCall` when it was turned
+    /// away as busy because the user was already on a call.
+    static func missedCall(remoteUri: String, remoteName: String?, onAnotherCall: Bool,
+                           at startedAt: Date = Date()) -> CallRecord {
+        var record = CallRecord(direction: .inbound, remoteUri: remoteUri, remoteName: remoteName,
+                                startedAt: startedAt, duration: 0, outcome: .missed)
+        if onAnotherCall { record.missedOnAnotherCall = true }
+        return record
+    }
+
+    /// Missed while the user was on another call: see `missedOnAnotherCall`.
+    var isMissedOnAnotherCall: Bool {
+        isMissed && missedOnAnotherCall == true
     }
 
     /// The record for a call that has just ended.

@@ -44,10 +44,13 @@ enum LocalNotifications {
         }
     }
 
-    /// The content of a missed-call alert.
-    static func missedCallContent(remoteUri: String, remoteName: String?) -> UNMutableNotificationContent {
+    /// The content of a missed-call alert; `onAnotherCall` for a ring turned
+    /// away as busy while the user was on a call.
+    static func missedCallContent(
+        remoteUri: String, remoteName: String?, onAnotherCall: Bool = false
+    ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = String(localized: "Missed call")
+        content.title = onAnotherCall ? String(localized: "Missed while on another call") : String(localized: "Missed call")
         let name = remoteName.flatMap { $0.isEmpty ? nil : $0 }
         if let name = name, name != remoteUri {
             content.body = "\(name) (\(remoteUri))"
@@ -63,10 +66,13 @@ enum LocalNotifications {
 
     /// Post a missed-call alert. Dropped silently when the user has not
     /// allowed notifications.
-    static func postMissedCall(remoteUri: String, remoteName: String?, center: UNUserNotificationCenter = .current()) {
+    static func postMissedCall(
+        remoteUri: String, remoteName: String?, onAnotherCall: Bool = false,
+        center: UNUserNotificationCenter = .current()
+    ) {
         let request = UNNotificationRequest(
             identifier: "missed-\(UUID().uuidString)",
-            content: missedCallContent(remoteUri: remoteUri, remoteName: remoteName),
+            content: missedCallContent(remoteUri: remoteUri, remoteName: remoteName, onAnotherCall: onAnotherCall),
             trigger: nil
         )
         center.add(request) { error in
