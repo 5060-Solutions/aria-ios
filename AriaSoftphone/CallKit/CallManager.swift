@@ -282,7 +282,10 @@ class CallManager: NSObject, ObservableObject {
                 // A round of a call coming back that was already filed
                 // missed in the last ten minutes is not filed again.
                 if !comingBack || ReturningCallLabel.missedNotices.claim(remoteUri: callerUri) {
-                    self.recordMissedCall(remoteUri: callerUri, remoteName: callerName, notify: holdReturnId == nil)
+                    // The PBX cannot CANCEL a device that answered busy, so
+                    // this phone never learns whether someone else took it.
+                    self.recordMissedCall(remoteUri: callerUri, remoteName: callerName,
+                                          notify: holdReturnId == nil, onAnotherCall: true)
                 }
                 if let holdReturnId { self.onUnansweredHoldReturn(holdReturnId) }
                 DispatchQueue.global(qos: .utility).async {
@@ -1028,15 +1031,13 @@ class CallManager: NSObject, ObservableObject {
     }
 
     /// Record an incoming call that never became one of ours.
-    private func recordMissedCall(remoteUri: String, remoteName: String?, notify: Bool = true) {
-        if notify { LocalNotifications.postMissedCall(remoteUri: remoteUri, remoteName: remoteName) }
-        CallHistoryStore.shared.add(CallRecord(
-            direction: .inbound,
-            remoteUri: remoteUri,
-            remoteName: remoteName,
-            startedAt: Date(),
-            duration: 0,
-            outcome: .missed
+    private func recordMissedCall(remoteUri: String, remoteName: String?, notify: Bool,
+                                  onAnotherCall: Bool) {
+        if notify {
+            LocalNotifications.postMissedCall(remoteUri: remoteUri, remoteName: remoteName, onAnotherCall: onAnotherCall)
+        }
+        CallHistoryStore.shared.add(CallRecord.missedCall(
+            remoteUri: remoteUri, remoteName: remoteName, onAnotherCall: onAnotherCall
         ))
     }
 

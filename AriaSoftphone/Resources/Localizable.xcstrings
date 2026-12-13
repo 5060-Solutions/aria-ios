@@ -5183,6 +5183,28 @@
         }
       }
     },
+    "Missed while on another call" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perdida durante otra llamada"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verpasst während eines anderen Anrufs"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manqué pendant un autre appel"
+          }
+        }
+      }
+    },
     "Models" : {
       "localizations" : {
         "es" : {
