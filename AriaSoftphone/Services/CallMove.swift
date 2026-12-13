@@ -835,25 +835,38 @@ enum ReturningCallLabel {
         String(localized: "\(name) · Your call is coming back")
     }
 
-    /// One "Missed call" notice per far party for calls coming back: an
-    /// emergency call is rung again every 30 seconds, and each unanswered
-    /// round would otherwise post one more. Every round still gets its
-    /// history row.
-    static let missedNotices = MissedNoticeGate(window: 120)
+    /// One missed call, in history and as a notice, per far party for calls
+    /// coming back in ten minutes: the PBX rings the call again every 30
+    /// seconds (`Reason: SIP;cause=480` ends each round), and each unanswered
+    /// round would otherwise file and post one more.
+    static let missedNotices = MissedNoticeGate(window: 600)
 
+    /// The window runs from the first missed round, so a call that keeps
+    /// coming back for longer than it is filed again once per window.
     final class MissedNoticeGate {
         private let window: TimeInterval
         private var lastNotice: [String: Date] = [:]
+        private let lock = NSLock()
 
         init(window: TimeInterval) { self.window = window }
 
         /// Whether to post the notice for `remoteUri` now; true at most once
         /// per `window` for the same party.
         func claim(remoteUri: String, now: Date = Date()) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
             lastNotice = lastNotice.filter { now.timeIntervalSince($0.value) < window }
             guard lastNotice[remoteUri] == nil else { return false }
             lastNotice[remoteUri] = now
             return true
+        }
+
+        /// The call coming back from `remoteUri` was answered (here or
+        /// elsewhere): the next time it comes back unanswered is a new miss.
+        func release(remoteUri: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            lastNotice[remoteUri] = nil
         }
     }
 

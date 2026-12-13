@@ -279,9 +279,11 @@ class CallManager: NSObject, ObservableObject {
                 if error == nil {
                     self.provider.reportCall(with: uuid, endedAt: Date(), reason: .unanswered)
                 }
-                let notify = holdReturnId == nil
-                    && (!comingBack || ReturningCallLabel.missedNotices.claim(remoteUri: callerUri))
-                self.recordMissedCall(remoteUri: callerUri, remoteName: callerName, notify: notify)
+                // A round of a call coming back that was already filed
+                // missed in the last ten minutes is not filed again.
+                if !comingBack || ReturningCallLabel.missedNotices.claim(remoteUri: callerUri) {
+                    self.recordMissedCall(remoteUri: callerUri, remoteName: callerName, notify: holdReturnId == nil)
+                }
                 if let holdReturnId { self.onUnansweredHoldReturn(holdReturnId) }
                 DispatchQueue.global(qos: .utility).async {
                     try? SipEngineManager.shared.ensureReady()
@@ -970,7 +972,14 @@ class CallManager: NSObject, ObservableObject {
         AppLog.shared.log("call", "\(call.direction == .inbound ? "In" : "Out") \(call.remoteUri) ended: \(outcome.rawValue)")
         var named = call
         named.remoteName = CallerNames.shared.resolve(uri: call.remoteUri, current: call.remoteName)
-        if Self.recordsHistory(call) {
+        // A call coming back rings in 30 s rounds until answered: one missed
+        // row and one notice stand for all of a far party's rounds.
+        let repeatRound = Self.foldsIntoEarlierMiss(call, outcome: outcome)
+            && !ReturningCallLabel.missedNotices.claim(remoteUri: call.remoteUri)
+        if call.isReturning, outcome == .answered || outcome == .answeredElsewhere {
+            ReturningCallLabel.missedNotices.release(remoteUri: call.remoteUri)
+        }
+        if Self.recordsHistory(call), !repeatRound {
             CallHistoryStore.shared.add(CallRecord(call: named, outcome: outcome))
         }
         defer { NotificationCenter.default.post(name: Self.callEndedNotification, object: nil) }
@@ -978,8 +987,7 @@ class CallManager: NSObject, ObservableObject {
         if let callId = call.callId {
             RecordingsStore.shared.finish(callId: callId, path: nil)
         }
-        if Self.notifiesMissedCall(call, outcome: outcome),
-           !call.isReturning || ReturningCallLabel.missedNotices.claim(remoteUri: call.remoteUri) {
+        if Self.notifiesMissedCall(call, outcome: outcome), !repeatRound {
             LocalNotifications.postMissedCall(remoteUri: call.remoteUri, remoteName: call.remoteName)
         }
         if let holdReturnId = call.holdReturnId, call.connectedAt == nil {
@@ -1010,6 +1018,13 @@ class CallManager: NSObject, ObservableObject {
     /// and sends its own Hold for me alert when nobody answered.
     static func notifiesMissedCall(_ call: ActiveCall, outcome: CallOutcome) -> Bool {
         outcome == .missed && call.holdReturnId == nil && Self.recordsHistory(call)
+    }
+
+    /// Whether a missed call is a round of a call coming back
+    /// (`X-Aria-Returning`), which is filed and notified once per far party
+    /// in `ReturningCallLabel.missedNotices`' window, not once per round.
+    static func foldsIntoEarlierMiss(_ call: ActiveCall, outcome: CallOutcome) -> Bool {
+        outcome == .missed && call.isReturning && call.holdReturnId == nil && recordsHistory(call)
     }
 
     /// Record an incoming call that never became one of ours.
@@ -1044,7 +1059,7 @@ class CallManager: NSObject, ObservableObject {
 
         switch info.state {
         case .ended:
-            var ending = CallEnding.resolve(for: call, reason: info.endReason)
+            var ending = CallEnding.resolve(for: call, reason: info.endReason, cancelReason: info.cancelReason)
             // The PBX ended this leg after moving the call to another
             // device: "Moved to <device>", recorded as moved on. An older
             // gateway reports a remote hangup, inferred from a move this
@@ -1790,8 +1805,13 @@ struct CallEnding: Equatable {
     let callKitReason: CXCallEndedReason?
     let outcome: CallOutcome
 
-    static func resolve(for call: ActiveCall, reason: EndReason?) -> CallEnding {
+    static func resolve(for call: ActiveCall, reason: EndReason?, cancelReason: CancelReason? = nil) -> CallEnding {
         let connected = call.connectedAt != nil
+        // The PBX canceled the ring because another device or person
+        // answered (`Reason: SIP;cause=200`): never a missed call.
+        if cancelReason == .answeredElsewhere, !connected, call.direction == .inbound {
+            return CallEnding(callKitReason: .answeredElsewhere, outcome: .answeredElsewhere)
+        }
         switch reason {
         case .remoteHangup:
             return CallEnding(callKitReason: .remoteEnded, outcome: connected ? .answered : unconnectedRemoteEnd(call))
