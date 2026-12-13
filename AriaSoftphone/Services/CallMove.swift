@@ -823,6 +823,62 @@ final class CallMoveModel: ObservableObject {
     }
 }
 
+/// A call the PBX rings back to the user because a move failed and the
+/// device it was on had already let go (`X-Aria-Returning`). The caller is
+/// the far party, named as usual.
+enum ReturningCallLabel {
+    /// The status line on the app's incoming screen.
+    static var status: String { String(localized: "Your call is coming back") }
+
+    /// CallKit has one line for the caller: the far party, then why it rings.
+    static func callKitName(name: String) -> String {
+        String(localized: "\(name) · Your call is coming back")
+    }
+
+    /// One missed call, in history and as a notice, per far party for calls
+    /// coming back in ten minutes: the PBX rings the call again every 30
+    /// seconds (`Reason: SIP;cause=480` ends each round), and each unanswered
+    /// round would otherwise file and post one more.
+    static let missedNotices = MissedNoticeGate(window: 600)
+
+    /// The window runs from the first missed round, so a call that keeps
+    /// coming back for longer than it is filed again once per window.
+    final class MissedNoticeGate {
+        private let window: TimeInterval
+        private var lastNotice: [String: Date] = [:]
+        private let lock = NSLock()
+
+        init(window: TimeInterval) { self.window = window }
+
+        /// Whether to post the notice for `remoteUri` now; true at most once
+        /// per `window` for the same party.
+        func claim(remoteUri: String, now: Date = Date()) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            lastNotice = lastNotice.filter { now.timeIntervalSince($0.value) < window }
+            guard lastNotice[remoteUri] == nil else { return false }
+            lastNotice[remoteUri] = now
+            return true
+        }
+
+        /// The call coming back from `remoteUri` was answered (here or
+        /// elsewhere): the next time it comes back unanswered is a new miss.
+        func release(remoteUri: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            lastNotice[remoteUri] = nil
+        }
+    }
+
+    /// Whether an offer saying the call is coming back should relabel this
+    /// call: it is still ringing, not yet marked, and no other label (Hold
+    /// for me, a move, a call to place) has the line.
+    static func needsRelabel(_ call: ActiveCall) -> Bool {
+        call.state == .incoming && !call.isReturning && call.holdReturnId == nil
+            && call.originate == nil && call.movedFromLabel == nil
+    }
+}
+
 enum CallMoveLabel {
     /// How a moved call this phone did not ask for is named when it rings.
     static func unrequested(name: String, from device: String?) -> String {

@@ -275,6 +275,16 @@ final class CallScreenFixesUITests: AriaUITestCase {
         wait(for: [named], timeout: 25)
     }
 
+    /// A call the PBX rings back after a failed move says so, under the far
+    /// party's name.
+    func testACallComingBackSaysSo() {
+        launch("incoming-coming-back")
+        XCTAssertTrue(element("call.comingBack").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Your call is coming back"].exists)
+        XCTAssertEqual(element("call.name").label, "Priya Raman")
+        XCTAssertFalse(app.staticTexts["Incoming call"].exists)
+    }
+
     /// The same once the call is connected.
     func testTheConnectedHeaderNamesTheCallerWhenTheDirectoryArrives() {
         launch("in-call", extra: ["-FixtureLateDirectory"])

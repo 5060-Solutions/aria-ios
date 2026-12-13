@@ -116,6 +116,10 @@ enum FixtureData {
             call.holdReturnId = "fx-hold-1"
             call.holdReturnName = "Acme Bank"
             return [call]
+        case .incomingComingBack:
+            var call = incoming()
+            call.isReturning = true
+            return [call]
         case .moveTo where ProcessInfo.processInfo.arguments.contains("-FixtureBusyCallScreen"):
             // Everything that can add a row above the timer: a long name, the
             // caller verification label, the recording badge, a call on hold.

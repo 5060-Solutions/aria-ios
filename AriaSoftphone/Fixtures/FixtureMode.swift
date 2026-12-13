@@ -168,13 +168,17 @@ enum FixtureScene: String, CaseIterable {
     case callWaiting = "call-waiting"
     /// Extra: the in-call screen with the Move to… sheet open.
     case moveTo = "move-to"
+    /// Extra: the incoming screen for a call coming back after a failed move.
+    case incomingComingBack = "incoming-coming-back"
 
     /// The DESIGN.md §8 file number, e.g. "05". An extra takes the number of
     /// the screen it is a variant of.
     var number: String {
         if self == .inCallUnencrypted || self == .inCallHoldForMe || self == .moveTo { return Self.inCall.number }
         if self == .holdWaiting { return Self.dialer.number }
-        if self == .incomingHoldReturn || self == .callWaiting { return Self.incomingCall.number }
+        if self == .incomingHoldReturn || self == .callWaiting || self == .incomingComingBack {
+            return Self.incomingCall.number
+        }
         let index = Self.allCases.firstIndex(of: self)! + 1
         return String(format: "%02d", index)
     }

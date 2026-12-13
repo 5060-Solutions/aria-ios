@@ -36,6 +36,9 @@ struct IncomingPush: Equatable {
     var holdReturnId: String? = nil
     /// `X-Aria-Hold-Return-Name`: who is back.
     var holdReturnName: String? = nil
+    /// `returning` (`X-Aria-Returning`): the PBX is ringing the user's own
+    /// call back to them after a move failed. Any value counts.
+    var returning: Bool = false
     /// `originateId` and `originateTo`: the call is one this user asked this
     /// phone to place (`X-Aria-Originate`). Only a well-formed pair counts;
     /// anything else is an ordinary call. The push alone never places a call:
@@ -103,6 +106,7 @@ struct IncomingPush: Equatable {
             moveFrom: string("moveFrom", "move_from"),
             holdReturnId: string("holdReturnId", "hold_return_id"),
             holdReturnName: string("holdReturnName", "hold_return_name"),
+            returning: string("returning") != nil,
             originate: originate,
             callerVerification: CallerVerification.parse(payload)
         ))
@@ -208,6 +212,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
             moveFrom: parsed.moveFrom,
             holdReturnId: parsed.holdReturnId,
             holdReturnName: parsed.holdReturnName,
+            returning: parsed.returning,
             originate: parsed.originate,
             callerVerification: parsed.callerVerification
         ) { error in

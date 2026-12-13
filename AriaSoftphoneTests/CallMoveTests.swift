@@ -1,5 +1,6 @@
 import AriaKit
 import XCTest
+import CallKit
 @testable import AriaSoftphone
 
 /// Moving a call between the user's devices, against the contract's shapes.
@@ -867,5 +868,184 @@ extension CallMoveTests {
         XCTAssertFalse(CallEnding.isDropped(pulled, reason: .noMedia))
         pulled.stayedOnOtherDevice = true
         XCTAssertFalse(CallManager.recordsHistory(pulled), "the call went on on the other device")
+    }
+}
+
+/// A call the PBX rings back to the user after a move failed
+/// (`X-Aria-Returning`): labeled from the push, or from the offer when the
+/// push did not say.
+final class ReturningCallTests: XCTestCase {
+    private func parse(_ payload: [AnyHashable: Any]) throws -> IncomingPush {
+        try IncomingPush.parse(payload, configuredGateway: "https://gw.example.com").get()
+    }
+
+    func testThePushSaysWhetherTheCallIsComingBack() throws {
+        XCTAssertTrue(try parse(["callToken": "t", "returning": "move"]).returning)
+        XCTAssertTrue(try parse(["callToken": "t", "returning": "park"]).returning, "any value counts")
+        XCTAssertFalse(try parse(["callToken": "t", "returning": ""]).returning)
+        XCTAssertFalse(try parse(["callToken": "t"]).returning)
+    }
+
+    func testACallComingBackNeverPlaysRingback() {
+        var call = ActiveCall(uuid: UUID(), callToken: "tok-rt-rb", remoteUri: "+15550001111", remoteName: "Ann Lee",
+                              direction: .inbound, state: .incoming)
+        call.isReturning = true
+        XCTAssertFalse(RingbackPolicy.shouldPlay([call]))
+        call.state = .connecting
+        XCTAssertFalse(RingbackPolicy.shouldPlay([call]), "answering it is not dialing")
+    }
+
+    func testRepeatedRingsBackPostOneMissedNoticePerParty() {
+        let gate = ReturningCallLabel.MissedNoticeGate(window: 600)
+        let start = Date()
+        XCTAssertTrue(gate.claim(remoteUri: "911", now: start))
+        XCTAssertFalse(gate.claim(remoteUri: "911", now: start.addingTimeInterval(30)), "the next round")
+        XCTAssertFalse(gate.claim(remoteUri: "911", now: start.addingTimeInterval(590)), "still the same call")
+        XCTAssertTrue(gate.claim(remoteUri: "+15550001111", now: start.addingTimeInterval(30)), "another party")
+        XCTAssertTrue(gate.claim(remoteUri: "911", now: start.addingTimeInterval(1200)), "after the window")
+    }
+
+    @MainActor
+    func testAPushThatIsAlsoAHoldReturnOrMoveKeepsThatLabel() {
+        let manager = CallManager.shared
+        var updates: [CXCallUpdate] = []
+        manager.onIncomingReport = { updates.append($0) }
+        defer {
+            manager.onIncomingReport = nil
+            manager.loadFixture(calls: [])
+        }
+        manager.reportPushIncomingCall(
+            uuid: UUID(), callToken: "tok-rt-9", callerUri: "+15550001111", callerName: "Ann Lee",
+            holdReturnId: "hw-1", holdReturnName: "Acme Bank", returning: true
+        ) { _ in }
+        XCTAssertEqual(updates.last?.localizedCallerName, "They're back — Acme Bank")
+        XCTAssertEqual(manager.registry.call(callToken: "tok-rt-9")?.isReturning, false)
+        manager.loadFixture(calls: [])
+        manager.reportPushIncomingCall(
+            uuid: UUID(), callToken: "tok-rt-10", callerUri: "+15550001111", callerName: "Ann Lee",
+            moveId: "m-unknown", moveFrom: "Desk", returning: true
+        ) { _ in }
+        XCTAssertEqual(updates.last?.localizedCallerName, "Ann Lee · Moving call from Desk")
+        XCTAssertEqual(manager.registry.call(callToken: "tok-rt-10")?.isReturning, false)
+    }
+
+    func testTheLabels() {
+        XCTAssertEqual(ReturningCallLabel.status, "Your call is coming back")
+        XCTAssertEqual(ReturningCallLabel.callKitName(name: "Ann Lee"), "Ann Lee · Your call is coming back")
+    }
+
+    private func offer(_ token: String, returning: CallReturning?) -> CallOffer {
+        CallOffer(callToken: token, callerUri: "+15550001111", callerName: "Ann Lee", sdpOffer: "",
+                  moveId: nil, holdReturnId: nil, holdReturnName: nil, originate: nil, returning: returning)
+    }
+
+    @MainActor
+    func testThePushLabelsTheRingWithTheFarParty() {
+        let manager = CallManager.shared
+        var updates: [CXCallUpdate] = []
+        manager.onIncomingReport = { updates.append($0) }
+        defer {
+            manager.onIncomingReport = nil
+            manager.loadFixture(calls: [])
+        }
+        manager.reportPushIncomingCall(
+            uuid: UUID(), callToken: "tok-rt-1", callerUri: "+15550001111", callerName: "Ann Lee",
+            returning: true
+        ) { _ in }
+        XCTAssertEqual(updates.map(\.localizedCallerName), ["Ann Lee · Your call is coming back"])
+        XCTAssertEqual(updates.first?.remoteHandle?.value, "+15550001111")
+        let call = manager.registry.call(callToken: "tok-rt-1")
+        XCTAssertEqual(call?.isReturning, true)
+        XCTAssertEqual(call?.remoteName, "Ann Lee", "the app's own screen names the far party")
+        XCTAssertEqual(call?.direction, .inbound)
+
+        manager.loadFixture(calls: [])
+        updates = []
+        manager.reportPushIncomingCall(
+            uuid: UUID(), callToken: "tok-rt-2", callerUri: "sip-unknown-rt", callerName: nil,
+            returning: true
+        ) { _ in }
+        XCTAssertEqual(updates.map(\.localizedCallerName), ["sip-unknown-rt · Your call is coming back"])
+    }
+
+    @MainActor
+    func testAnOrdinaryPushIsNotLabeled() {
+        let manager = CallManager.shared
+        var updates: [CXCallUpdate] = []
+        manager.onIncomingReport = { updates.append($0) }
+        defer {
+            manager.onIncomingReport = nil
+            manager.loadFixture(calls: [])
+        }
+        manager.reportPushIncomingCall(
+            uuid: UUID(), callToken: "tok-rt-3", callerUri: "+15550001111", callerName: "Ann Lee"
+        ) { _ in }
+        XCTAssertEqual(updates.map(\.localizedCallerName), ["Ann Lee"])
+        XCTAssertEqual(manager.registry.call(callToken: "tok-rt-3")?.isReturning, false)
+    }
+
+    @MainActor
+    func testTheOfferRelabelsARingThePushDidNotLabel() {
+        let manager = CallManager.shared
+        var updates: [CXCallUpdate] = []
+        manager.onIncomingReport = { updates.append($0) }
+        defer {
+            manager.onIncomingReport = nil
+            manager.loadFixture(calls: [])
+        }
+        let call = ActiveCall(uuid: UUID(), callToken: "tok-rt-4", remoteUri: "+15550001111", remoteName: "Ann Lee",
+                              direction: .inbound, state: .incoming)
+        manager.loadFixture(calls: [call])
+        manager.offerReceived(offer("tok-rt-4", returning: .move))
+        XCTAssertEqual(manager.registry.call(callToken: "tok-rt-4")?.isReturning, true)
+        XCTAssertEqual(manager.registry.call(callToken: "tok-rt-4")?.remoteName, "Ann Lee", "only CallKit is relabeled")
+        XCTAssertEqual(updates.map(\.localizedCallerName), ["Ann Lee · Your call is coming back"])
+
+        // Once is enough: a second offer (or one for a labeled call) does not
+        // update CallKit again.
+        manager.offerReceived(offer("tok-rt-4", returning: .move))
+        XCTAssertEqual(updates.count, 1)
+    }
+
+    @MainActor
+    func testTheOfferLeavesOrdinaryAndAnsweredCallsAlone() {
+        let manager = CallManager.shared
+        var updates: [CXCallUpdate] = []
+        manager.onIncomingReport = { updates.append($0) }
+        defer {
+            manager.onIncomingReport = nil
+            manager.loadFixture(calls: [])
+        }
+        let ringing = ActiveCall(uuid: UUID(), callToken: "tok-rt-5", remoteUri: "+15550001111", remoteName: "Ann Lee",
+                                 direction: .inbound, state: .incoming)
+        var holdReturn = ActiveCall(uuid: UUID(), callToken: "tok-rt-6", remoteUri: "+15550002222", remoteName: "Acme",
+                                    direction: .inbound, state: .incoming)
+        holdReturn.holdReturnId = "hw-1"
+        manager.loadFixture(calls: [ringing, holdReturn])
+        manager.offerReceived(offer("tok-rt-5", returning: nil))
+        manager.offerReceived(offer("tok-rt-6", returning: .move))
+        XCTAssertEqual(manager.registry.call(callToken: "tok-rt-5")?.isReturning, false)
+        XCTAssertEqual(manager.registry.call(callToken: "tok-rt-6")?.isReturning, false, "They're back keeps its line")
+        XCTAssertTrue(updates.isEmpty)
+
+        // An offer that is also a hold return, or a move, leaves the line to them.
+        let plain = ActiveCall(uuid: UUID(), callToken: "tok-rt-7", remoteUri: "+15550003333", remoteName: "Bo",
+                               direction: .inbound, state: .incoming)
+        let unrequestedMove = ActiveCall(uuid: UUID(), callToken: "tok-rt-8", remoteUri: "+15550004444",
+                                         remoteName: "Cy · Moving call from Desk", direction: .inbound, state: .incoming)
+        manager.loadFixture(calls: [plain, unrequestedMove])
+        manager.offerReceived(CallOffer(
+            callToken: "tok-rt-7", callerUri: "+15550003333", callerName: "Bo", sdpOffer: "",
+            moveId: nil, holdReturnId: "hw-2", holdReturnName: nil, originate: nil, returning: .move))
+        manager.offerReceived(CallOffer(
+            callToken: "tok-rt-8", callerUri: "+15550004444", callerName: "Cy", sdpOffer: "",
+            moveId: "m-1", holdReturnId: nil, holdReturnName: nil, originate: nil, returning: .move))
+        XCTAssertEqual(manager.registry.call(callToken: "tok-rt-7")?.isReturning, false)
+        XCTAssertEqual(manager.registry.call(callToken: "tok-rt-8")?.isReturning, false)
+        XCTAssertTrue(updates.isEmpty)
+
+        var answered = ringing
+        answered.state = .connected
+        XCTAssertFalse(ReturningCallLabel.needsRelabel(answered))
     }
 }

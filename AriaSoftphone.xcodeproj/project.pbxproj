@@ -266,6 +266,7 @@
 		EE7A57813A3F4A2B0C0FE83A /* CaptureBufferTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D4F96E115AB633A11B30CE /* CaptureBufferTests.swift */; };
 		EE9FADDB11605BDADFAD4689 /* ActivityRefresher.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC3EF068B7199B2FE8D0C28B /* ActivityRefresher.swift */; };
 		EEF12637383E7F4B84EB5724 /* OriginateCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94967915FF9E08A8B38AD9A4 /* OriginateCall.swift */; };
+		EF516D64587AF7A303FAA12A /* AnsweredElsewhereTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12E4FC6F722DE815D6B590E3 /* AnsweredElsewhereTests.swift */; };
 		EFDDB8A5C566647EE6E9A4AE /* AriaKit in Frameworks */ = {isa = PBXBuildFile; productRef = 6230BA39AADFE89379B4099A /* AriaKit */; };
 		F0CC25A816844F8610C52FFB /* HoldForMeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 917E1D921D1858B26B88E604 /* HoldForMeViews.swift */; };
 		F0FAD2A121A30CCAB0AEA43E /* PbxApiClient+HoldForMe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CE252665B182CF3A9C58E32 /* PbxApiClient+HoldForMe.swift */; };
@@ -393,6 +394,7 @@
 		122F5D32F405133DC375137B /* AtRest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtRest.swift; sourceTree = "<group>"; };
 		125317FA44A9C196C3BE928E /* CallManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallManager.swift; sourceTree = "<group>"; };
 		12806AA2B3C5D135F1023260 /* RedirectPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedirectPolicyTests.swift; sourceTree = "<group>"; };
+		12E4FC6F722DE815D6B590E3 /* AnsweredElsewhereTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnsweredElsewhereTests.swift; sourceTree = "<group>"; };
 		162A12814415B4D40DD6035A /* CallFromDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallFromDevice.swift; sourceTree = "<group>"; };
 		1634116E43F625EA79E97CDD /* CompanyDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanyDirectory.swift; sourceTree = "<group>"; };
 		165B067590BCE0C22FB61F15 /* GlanceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlanceStore.swift; sourceTree = "<group>"; };
@@ -844,6 +846,7 @@
 		4673075F20BDA2019463BC31 /* AriaSoftphoneTests */ = {
 			isa = PBXGroup;
 			children = (
+				12E4FC6F722DE815D6B590E3 /* AnsweredElsewhereTests.swift */,
 				5D6F5663F8C060330B74FD18 /* AppLockTests.swift */,
 				172E8916674071B88BA08D91 /* AtRestTests.swift */,
 				6845D56A3352CC31954CAE9A /* AudioConversionTests.swift */,
@@ -1642,6 +1645,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EF516D64587AF7A303FAA12A /* AnsweredElsewhereTests.swift in Sources */,
 				E41CC4414430B47CE4DE76C3 /* AppLockTests.swift in Sources */,
 				E1DC701B21C9CCF9EE2A3BC8 /* AtRestTests.swift in Sources */,
 				80FC14C0EB49B84D765A0887 /* AudioConversionTests.swift in Sources */,

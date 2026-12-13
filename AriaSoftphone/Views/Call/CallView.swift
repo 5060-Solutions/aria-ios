@@ -587,6 +587,9 @@ struct CallView: View {
                 statusText(OriginateLabel.answerPrompt, systemImage: "antenna.radiowaves.left.and.right", ringing: true)
             case .incoming where shown.holdReturnId != nil:
                 holdReturnStatus(shown)
+            case .incoming where shown.isReturning:
+                statusText(ReturningCallLabel.status, systemImage: "arrow.uturn.backward", ringing: true)
+                    .accessibilityIdentifier("call.comingBack")
             case .incoming:
                 statusText(String(localized: "Incoming call"), systemImage: "antenna.radiowaves.left.and.right",
                            ringing: true)
