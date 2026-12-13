@@ -242,7 +242,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
                 } catch {
                     AppLog.shared.log("app", "Failed to handle push notification: \(error)")
                     DispatchQueue.main.async {
-                        CallManager.shared.failIncomingCall(uuid: uuid)
+                        CallManager.shared.offerFetchFailed(uuid: uuid, error: error)
                         completion()
                     }
                 }

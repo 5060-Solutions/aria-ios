@@ -467,6 +467,45 @@ class CallManager: NSObject, ObservableObject {
         finishCall(refused, outcome: .failed)
     }
 
+    /// What to do with a pushed call whose offer could not be fetched.
+    enum OfferFailure: Equatable {
+        case fail
+        case awaitEnded
+    }
+
+    /// The core's `ENDED_BEFORE_OFFER`, in the `CallFailed` message when no
+    /// gateway instance had the offer because the call had already ended.
+    static let endedBeforeOfferMarker = "the call ended before its offer was fetched"
+
+    /// How long a ring the core said ended before its offer was fetched is
+    /// left for its `Ended` event before it is ended as missed anyway.
+    var endedBeforeOfferBackstop: TimeInterval = 3
+
+    /// `.awaitEnded` when the call ended before its offer was fetched: the
+    /// core has already sent `Ended` with the reason (answered elsewhere, the
+    /// caller gave up). Anything else fails the ring as before.
+    static func offerFailure(for error: Error) -> OfferFailure {
+        if case .CallFailed(let message) = error as? MobileError, message.contains(endedBeforeOfferMarker) {
+            return .awaitEnded
+        }
+        return .fail
+    }
+
+    /// The offer fetch for a pushed call failed. A call that ended before it
+    /// was fetched is ended by the core's `Ended` (queued to the main queue
+    /// before this runs), so it is filed for what happened, never missed for
+    /// a call answered elsewhere; if no `Ended` comes, the backstop ends it.
+    func offerFetchFailed(uuid: UUID, error: Error) {
+        switch Self.offerFailure(for: error) {
+        case .fail:
+            failIncomingCall(uuid: uuid)
+        case .awaitEnded:
+            DispatchQueue.main.asyncAfter(deadline: .now() + endedBeforeOfferBackstop) { [weak self] in
+                self?.failIncomingCall(uuid: uuid)
+            }
+        }
+    }
+
     /// The offer for a pushed call could not be fetched: end it in CallKit.
     /// Only a call that is still ringing — answering does not need the offer,
     /// so a late failure must not end a call the user has picked up.
