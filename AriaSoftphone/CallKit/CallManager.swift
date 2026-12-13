@@ -274,6 +274,10 @@ class CallManager: NSObject, ObservableObject {
             // be answered properly. It is still reported first, as PushKit
             // requires, then ended.
             finishedTokens.insert(callToken)
+            // Labeled only when the user is on another call: one up (held
+            // or not), being placed, or a Move here pull. A call that only
+            // rings in beside it (two callers at once) leaves a plain miss.
+            let onAnotherCall = Self.isOnAnotherCall(registry.calls)
             reportIncomingCall(uuid: uuid, callerUri: callerUri, callerName: kitName) { [weak self] error in
                 guard let self = self else { return }
                 if error == nil {
@@ -285,7 +289,7 @@ class CallManager: NSObject, ObservableObject {
                     // The PBX cannot CANCEL a device that answered busy, so
                     // this phone never learns whether someone else took it.
                     self.recordMissedCall(remoteUri: callerUri, remoteName: callerName,
-                                          notify: holdReturnId == nil, onAnotherCall: true)
+                                          notify: holdReturnId == nil, onAnotherCall: onAnotherCall)
                 }
                 if let holdReturnId { self.onUnansweredHoldReturn(holdReturnId) }
                 DispatchQueue.global(qos: .utility).async {
@@ -461,6 +465,45 @@ class CallManager: NSObject, ObservableObject {
         hangUpInEngine(refused)
         originateFailedNotice = OriginateFailedNotice()
         finishCall(refused, outcome: .failed)
+    }
+
+    /// What to do with a pushed call whose offer could not be fetched.
+    enum OfferFailure: Equatable {
+        case fail
+        case awaitEnded
+    }
+
+    /// The core's `ENDED_BEFORE_OFFER`, in the `CallFailed` message when no
+    /// gateway instance had the offer because the call had already ended.
+    static let endedBeforeOfferMarker = "the call ended before its offer was fetched"
+
+    /// How long a ring the core said ended before its offer was fetched is
+    /// left for its `Ended` event before it is ended as missed anyway.
+    var endedBeforeOfferBackstop: TimeInterval = 3
+
+    /// `.awaitEnded` when the call ended before its offer was fetched: the
+    /// core has already sent `Ended` with the reason (answered elsewhere, the
+    /// caller gave up). Anything else fails the ring as before.
+    static func offerFailure(for error: Error) -> OfferFailure {
+        if case .CallFailed(let message) = error as? MobileError, message.contains(endedBeforeOfferMarker) {
+            return .awaitEnded
+        }
+        return .fail
+    }
+
+    /// The offer fetch for a pushed call failed. A call that ended before it
+    /// was fetched is ended by the core's `Ended` (queued to the main queue
+    /// before this runs), so it is filed for what happened, never missed for
+    /// a call answered elsewhere; if no `Ended` comes, the backstop ends it.
+    func offerFetchFailed(uuid: UUID, error: Error) {
+        switch Self.offerFailure(for: error) {
+        case .fail:
+            failIncomingCall(uuid: uuid)
+        case .awaitEnded:
+            DispatchQueue.main.asyncAfter(deadline: .now() + endedBeforeOfferBackstop) { [weak self] in
+                self?.failIncomingCall(uuid: uuid)
+            }
+        }
     }
 
     /// The offer for a pushed call could not be fetched: end it in CallKit.
@@ -979,7 +1022,10 @@ class CallManager: NSObject, ObservableObject {
         // row and one notice stand for all of a far party's rounds.
         let repeatRound = Self.foldsIntoEarlierMiss(call, outcome: outcome)
             && !ReturningCallLabel.missedNotices.claim(remoteUri: call.remoteUri)
-        if call.isReturning, outcome == .answered || outcome == .answeredElsewhere {
+        // Taken up here (however that call later ended: hung up, moved on,
+        // transferred) or elsewhere: the next time it comes back unanswered
+        // is a new miss.
+        if call.isReturning, call.isConnected || outcome == .answeredElsewhere {
             ReturningCallLabel.missedNotices.release(remoteUri: call.remoteUri)
         }
         if Self.recordsHistory(call), !repeatRound {
@@ -1028,6 +1074,13 @@ class CallManager: NSObject, ObservableObject {
     /// in `ReturningCallLabel.missedNotices`' window, not once per round.
     static func foldsIntoEarlierMiss(_ call: ActiveCall, outcome: CallOutcome) -> Bool {
         outcome == .missed && call.isReturning && call.holdReturnId == nil && recordsHistory(call)
+    }
+
+    /// Whether a ring turned away busy beside `calls` was missed because the
+    /// user is on another call: any call up (held or not), being placed, or
+    /// a Move here pull, i.e. anything past ringing in and not ended.
+    static func isOnAnotherCall(_ calls: [ActiveCall]) -> Bool {
+        calls.contains { $0.state != .incoming && $0.state != .ended }
     }
 
     /// Record an incoming call that never became one of ours.

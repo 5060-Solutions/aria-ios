@@ -107,4 +107,32 @@ final class AnsweredElsewhereTests: XCTestCase {
         manager.updateCallState(info: ended(third, .callerCancelled, cancel: .roundEnded))
         XCTAssertEqual(records(uri).map(\.outcome), [.missed, .answeredElsewhere, .missed])
     }
+    func testARoundAnsweredHereThenMovedOnLetsTheNextMissBeFiled() {
+        // Round one is missed and filed. Round two is answered here and later
+        // moved on to another device (filed as moved on, not "answered").
+        // When that move fails too, the call comes back again; its missed
+        // round must be filed and notified, not folded into round one.
+        let manager = CallManager.shared
+        let uri = "+1555\(UUID().uuidString)"
+        defer { manager.loadFixture(calls: []) }
+        let first = ringing("tok-mv-1-\(uri)", uri: uri, returning: true)
+        manager.loadFixture(calls: [first])
+        manager.updateCallState(info: ended(first, .callerCancelled, cancel: .roundEnded))
+
+        var second = ringing("tok-mv-2-\(uri)", uri: uri, returning: true)
+        second.callId = "call-mv-2-\(uri)"
+        second.connectedAt = Date()
+        second.state = .connected
+        manager.loadFixture(calls: [second])
+        manager.updateCallState(info: CallInfo(
+            callId: second.callId!, remoteUri: uri, remoteName: second.remoteName, state: .ended,
+            direction: .inbound, muted: false, onHold: false, durationSecs: 60,
+            endReason: .moved, cancelReason: nil))
+        XCTAssertNil(manager.registry[second.uuid])
+
+        let third = ringing("tok-mv-3-\(uri)", uri: uri, returning: true)
+        manager.loadFixture(calls: [third])
+        manager.updateCallState(info: ended(third, .callerCancelled, cancel: .roundEnded))
+        XCTAssertEqual(records(uri).map(\.outcome), [.missed, .transferred, .missed])
+    }
 }

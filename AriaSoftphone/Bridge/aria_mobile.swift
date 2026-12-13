@@ -891,6 +891,15 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
      * The offer is kept (about a minute) for `accept_incoming_call`, which
      * then does not fetch it again, and a STUN lookup starts in the
      * background so the answer can carry the public address at once.
+     *
+     * When no gateway instance has the offer any more because the call
+     * already ended (answered on another device, or the caller gave up,
+     * before this device fetched it), `Ended` is reported for
+     * `incoming-<call_token>` with `end_reason` and `cancel_reason` as for
+     * any canceled ring, and this throws `CallFailed` whose message is
+     * "the call ended before its offer was fetched". End the ring from the
+     * `Ended` (it may be delivered after this returns), not as a plain
+     * missed call. Any other missing offer throws `CallFailed` as before.
      */
     func handlePushNotification(payload: PushCallPayload) throws  -> CallOffer
     
@@ -1637,6 +1646,15 @@ open func getTxAudioLevel(callId: String) -> Float  {
      * The offer is kept (about a minute) for `accept_incoming_call`, which
      * then does not fetch it again, and a STUN lookup starts in the
      * background so the answer can carry the public address at once.
+     *
+     * When no gateway instance has the offer any more because the call
+     * already ended (answered on another device, or the caller gave up,
+     * before this device fetched it), `Ended` is reported for
+     * `incoming-<call_token>` with `end_reason` and `cancel_reason` as for
+     * any canceled ring, and this throws `CallFailed` whose message is
+     * "the call ended before its offer was fetched". End the ring from the
+     * `Ended` (it may be delivered after this returns), not as a plain
+     * missed call. Any other missing offer throws `CallFailed` as before.
      */
 open func handlePushNotification(payload: PushCallPayload)throws  -> CallOffer  {
     return try  FfiConverterTypeCallOffer_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
