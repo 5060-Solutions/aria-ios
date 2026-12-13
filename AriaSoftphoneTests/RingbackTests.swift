@@ -190,6 +190,54 @@ final class RingbackTests: XCTestCase {
         XCTAssertTrue(RingbackPolicy.shouldPlay([held, outgoing(.ringing)]))
     }
 
+    func testDoesNotPlayWhileTheUserTalksOnAnotherCall() {
+        // The held call was resumed while the second call still rings out:
+        // the user is listening to the resumed call, and the tone would play
+        // over its audio.
+        var talking = incoming(state: .connected)
+        talking.connectedAt = Date()
+        XCTAssertFalse(RingbackPolicy.shouldPlay([talking, outgoing(.ringing)]))
+    }
+
+    /// The first call, connected and held (`held`) or talking.
+    private func firstCall(held: Bool) -> ActiveCall {
+        var call = incoming(state: held ? .onHold : .connected)
+        call.isRinging = false
+        call.callId = "in-1"
+        call.connectedAt = Date()
+        call.isOnHold = held
+        return call
+    }
+
+    func testResumingAHeldCallAndHoldingItAgainBringsRingbackBack() {
+        // End to end with the real bridge (no engine: it keeps the request
+        // and its suppression, which is what decides whether the tone plays).
+        let bridge = iOSAudioBridge()
+        controller = RingbackController(output: bridge, scheduler: clock)
+        let ringing = outgoing(.ringing)
+        func publish(firstHeld: Bool) {
+            controller.update(shouldPlay: RingbackPolicy.shouldPlay([firstCall(held: firstHeld), ringing]))
+        }
+        var toneOn: Bool { bridge.ringbackRequested && !bridge.ringbackSuppressed }
+
+        publish(firstHeld: true)
+        clock.advance(delay)
+        XCTAssertTrue(toneOn, "the second call rings out while the first is held")
+
+        // The user resumes the first call; its audio starts.
+        publish(firstHeld: false)
+        bridge.onPlaybackAudio(samples: [Int16](repeating: 100, count: 160), sampleRate: 8000)
+        clock.advance(delay)
+        XCTAssertFalse(toneOn, "no ringback over the resumed call")
+
+        // The user holds it again: the second call is still ringing.
+        publish(firstHeld: true)
+        clock.advance(delay)
+        XCTAssertTrue(toneOn, "ringback comes back for the call still ringing")
+
+        bridge.stopRingback()
+    }
+
     // MARK: - Controller
 
     func testStartsOnlyAfterTheDelayOnceRinging() {

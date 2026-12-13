@@ -9,9 +9,12 @@ import Foundation
 /// Pure decisions for the local ringback tone.
 enum RingbackPolicy {
     /// Ringback plays while any call this phone placed is ringing at the far
-    /// end: not answered, not ended.
+    /// end (not answered, not ended) and the user is listening to it: not
+    /// while they talk on another call. A held call resumed while the second
+    /// call still rings out has the user's ear, and the tone would play over
+    /// its audio; it comes back when that call is held again.
     static func shouldPlay(_ calls: [ActiveCall]) -> Bool {
-        calls.contains(where: wantsRingback)
+        calls.contains(where: wantsRingback) && !calls.contains { $0.isConnected && !$0.isOnHold }
     }
 
     /// Whether `call` is one this phone dialed and is still ringing. Never an
