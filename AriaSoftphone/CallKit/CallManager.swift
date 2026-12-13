@@ -979,7 +979,10 @@ class CallManager: NSObject, ObservableObject {
         // row and one notice stand for all of a far party's rounds.
         let repeatRound = Self.foldsIntoEarlierMiss(call, outcome: outcome)
             && !ReturningCallLabel.missedNotices.claim(remoteUri: call.remoteUri)
-        if call.isReturning, outcome == .answered || outcome == .answeredElsewhere {
+        // Taken up here (however that call later ended: hung up, moved on,
+        // transferred) or elsewhere: the next time it comes back unanswered
+        // is a new miss.
+        if call.isReturning, call.isConnected || outcome == .answeredElsewhere {
             ReturningCallLabel.missedNotices.release(remoteUri: call.remoteUri)
         }
         if Self.recordsHistory(call), !repeatRound {
