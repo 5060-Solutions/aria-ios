@@ -976,6 +976,9 @@ class CallManager: NSObject, ObservableObject {
         // row and one notice stand for all of a far party's rounds.
         let repeatRound = Self.foldsIntoEarlierMiss(call, outcome: outcome)
             && !ReturningCallLabel.missedNotices.claim(remoteUri: call.remoteUri)
+        if call.isReturning, outcome == .answered || outcome == .answeredElsewhere {
+            ReturningCallLabel.missedNotices.release(remoteUri: call.remoteUri)
+        }
         if Self.recordsHistory(call), !repeatRound {
             CallHistoryStore.shared.add(CallRecord(call: named, outcome: outcome))
         }
@@ -1021,7 +1024,7 @@ class CallManager: NSObject, ObservableObject {
     /// (`X-Aria-Returning`), which is filed and notified once per far party
     /// in `ReturningCallLabel.missedNotices`' window, not once per round.
     static func foldsIntoEarlierMiss(_ call: ActiveCall, outcome: CallOutcome) -> Bool {
-        outcome == .missed && call.isReturning && call.holdReturnId == nil
+        outcome == .missed && call.isReturning && call.holdReturnId == nil && recordsHistory(call)
     }
 
     /// Record an incoming call that never became one of ours.

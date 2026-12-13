@@ -55,11 +55,12 @@ final class AnsweredElsewhereTests: XCTestCase {
 
     func testAnEndedRingAnsweredElsewhereIsFiledAnsweredElsewhere() {
         let manager = CallManager.shared
-        let uri = "+15550007001"
+        let uri = "+1555\(UUID().uuidString)"
         let call = ringing("tok-ae-1", uri: uri)
         manager.loadFixture(calls: [call])
         defer { manager.loadFixture(calls: []) }
-        manager.updateCallState(info: ended(call, .answeredElsewhere, cancel: .answeredElsewhere))
+        // How a cause=200 CANCEL can arrive: the reason on its own.
+        manager.updateCallState(info: ended(call, .callerCancelled, cancel: .answeredElsewhere))
         XCTAssertNil(manager.registry[call.uuid])
         XCTAssertEqual(records(uri).first?.outcome, .answeredElsewhere)
         XCTAssertEqual(records(uri).first?.isMissed, false)
@@ -67,7 +68,7 @@ final class AnsweredElsewhereTests: XCTestCase {
 
     func testRoundsOfACallComingBackAreFiledOnce() {
         let manager = CallManager.shared
-        let uri = "+1555000\(Int.random(in: 7100...7999))"
+        let uri = "+1555\(UUID().uuidString)"
         defer { manager.loadFixture(calls: []) }
         for round in 1...3 {
             let call = ringing("tok-rt-round-\(round)-\(uri)", uri: uri, returning: true)
@@ -81,7 +82,7 @@ final class AnsweredElsewhereTests: XCTestCase {
 
     func testOrdinaryMissedCallsFromOneCallerAreEachFiled() {
         let manager = CallManager.shared
-        let uri = "+1555000\(Int.random(in: 8100...8999))"
+        let uri = "+1555\(UUID().uuidString)"
         defer { manager.loadFixture(calls: []) }
         for n in 1...2 {
             let call = ringing("tok-plain-\(n)-\(uri)", uri: uri)
@@ -89,5 +90,21 @@ final class AnsweredElsewhereTests: XCTestCase {
             manager.updateCallState(info: ended(call, .callerCancelled, cancel: nil))
         }
         XCTAssertEqual(records(uri).count, 2)
+    }
+
+    func testARoundAnsweredHereLetsTheNextMissBeFiled() {
+        let manager = CallManager.shared
+        let uri = "+1555\(UUID().uuidString)"
+        defer { manager.loadFixture(calls: []) }
+        let first = ringing("tok-rel-1-\(uri)", uri: uri, returning: true)
+        manager.loadFixture(calls: [first])
+        manager.updateCallState(info: ended(first, .callerCancelled, cancel: .roundEnded))
+        let second = ringing("tok-rel-2-\(uri)", uri: uri, returning: true)
+        manager.loadFixture(calls: [second])
+        manager.updateCallState(info: ended(second, .callerCancelled, cancel: .answeredElsewhere))
+        let third = ringing("tok-rel-3-\(uri)", uri: uri, returning: true)
+        manager.loadFixture(calls: [third])
+        manager.updateCallState(info: ended(third, .callerCancelled, cancel: .roundEnded))
+        XCTAssertEqual(records(uri).map(\.outcome), [.missed, .answeredElsewhere, .missed])
     }
 }
