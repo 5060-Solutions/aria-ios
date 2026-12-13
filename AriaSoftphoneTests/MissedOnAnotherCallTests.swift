@@ -125,4 +125,48 @@ final class MissedOnAnotherCallTests: XCTestCase {
         XCTAssertEqual(filed.first?.outcome, .missed)
         XCTAssertEqual(filed.first?.summary, Self.label)
     }
+    /// Turns a ring away busy next to `calls` and returns what was filed.
+    @MainActor
+    private func turnAway(beside calls: [ActiveCall]) -> [CallRecord] {
+        let manager = CallManager.shared
+        let uri = "+1555\(UUID().uuidString)"
+        manager.loadFixture(calls: calls)
+        defer { manager.loadFixture(calls: []) }
+        let done = expectation(description: "turned away")
+        manager.reportPushIncomingCall(
+            uuid: UUID(), callToken: "tok-away-\(uri)", callerUri: uri, callerName: "Ann Lee"
+        ) { error in
+            XCTAssertEqual(error as? CallManagerError, .busy)
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 10)
+        return CallHistoryStore.shared.records.filter { $0.remoteUri == uri }
+    }
+
+    /// Two calls ringing in at once (two callers, a hunt group): the user is
+    /// on no call, so the second is a plain missed call.
+    @MainActor
+    func testARingTurnedAwayWhileAnotherOnlyRingsInIsAPlainMiss() {
+        let ringing = ActiveCall(uuid: UUID(), callToken: "tok-ring-\(UUID().uuidString)", remoteUri: "+15550000003",
+                                 remoteName: nil, direction: .inbound, state: .incoming)
+        let filed = turnAway(beside: [ringing])
+        XCTAssertEqual(filed.count, 1)
+        XCTAssertEqual(filed.first?.outcome, .missed)
+        XCTAssertEqual(filed.first?.summary, "Missed")
+        XCTAssertNil(filed.first?.missedOnAnotherCall)
+    }
+
+    /// A ring while the user is placing a call (dialing, or ringing out):
+    /// they are on another call.
+    @MainActor
+    func testARingTurnedAwayWhilePlacingACallIsMissedWhileOnAnotherCall() {
+        for ringingOut in [false, true] {
+            var placing = ActiveCall(uuid: UUID(), callToken: nil, remoteUri: "+15550000004", remoteName: nil,
+                                     direction: .outbound, state: .connecting)
+            placing.isRinging = ringingOut
+            let filed = turnAway(beside: [placing])
+            XCTAssertEqual(filed.count, 1)
+            XCTAssertEqual(filed.first?.summary, Self.label, ringingOut ? "ringing out" : "dialing")
+        }
+    }
 }

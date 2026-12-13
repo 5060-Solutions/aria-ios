@@ -274,6 +274,10 @@ class CallManager: NSObject, ObservableObject {
             // be answered properly. It is still reported first, as PushKit
             // requires, then ended.
             finishedTokens.insert(callToken)
+            // Labeled only when the user is on another call: one up (held
+            // or not), being placed, or a Move here pull. A call that only
+            // rings in beside it (two callers at once) leaves a plain miss.
+            let onAnotherCall = Self.isOnAnotherCall(registry.calls)
             reportIncomingCall(uuid: uuid, callerUri: callerUri, callerName: kitName) { [weak self] error in
                 guard let self = self else { return }
                 if error == nil {
@@ -285,7 +289,7 @@ class CallManager: NSObject, ObservableObject {
                     // The PBX cannot CANCEL a device that answered busy, so
                     // this phone never learns whether someone else took it.
                     self.recordMissedCall(remoteUri: callerUri, remoteName: callerName,
-                                          notify: holdReturnId == nil, onAnotherCall: true)
+                                          notify: holdReturnId == nil, onAnotherCall: onAnotherCall)
                 }
                 if let holdReturnId { self.onUnansweredHoldReturn(holdReturnId) }
                 DispatchQueue.global(qos: .utility).async {
@@ -1031,6 +1035,13 @@ class CallManager: NSObject, ObservableObject {
     /// in `ReturningCallLabel.missedNotices`' window, not once per round.
     static func foldsIntoEarlierMiss(_ call: ActiveCall, outcome: CallOutcome) -> Bool {
         outcome == .missed && call.isReturning && call.holdReturnId == nil && recordsHistory(call)
+    }
+
+    /// Whether a ring turned away busy beside `calls` was missed because the
+    /// user is on another call: any call up (held or not), being placed, or
+    /// a Move here pull, i.e. anything past ringing in and not ended.
+    static func isOnAnotherCall(_ calls: [ActiveCall]) -> Bool {
+        calls.contains { $0.state != .incoming && $0.state != .ended }
     }
 
     /// Record an incoming call that never became one of ours.
