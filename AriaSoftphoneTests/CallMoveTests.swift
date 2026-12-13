@@ -896,12 +896,13 @@ final class ReturningCallTests: XCTestCase {
     }
 
     func testRepeatedRingsBackPostOneMissedNoticePerParty() {
-        let gate = ReturningCallLabel.MissedNoticeGate(window: 120)
+        let gate = ReturningCallLabel.MissedNoticeGate(window: 600)
         let start = Date()
         XCTAssertTrue(gate.claim(remoteUri: "911", now: start))
         XCTAssertFalse(gate.claim(remoteUri: "911", now: start.addingTimeInterval(30)), "the next round")
+        XCTAssertFalse(gate.claim(remoteUri: "911", now: start.addingTimeInterval(590)), "still the same call")
         XCTAssertTrue(gate.claim(remoteUri: "+15550001111", now: start.addingTimeInterval(30)), "another party")
-        XCTAssertTrue(gate.claim(remoteUri: "911", now: start.addingTimeInterval(150)), "after the window")
+        XCTAssertTrue(gate.claim(remoteUri: "911", now: start.addingTimeInterval(1200)), "after the window")
     }
 
     @MainActor

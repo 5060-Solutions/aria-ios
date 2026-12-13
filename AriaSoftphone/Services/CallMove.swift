@@ -835,11 +835,11 @@ enum ReturningCallLabel {
         String(localized: "\(name) · Your call is coming back")
     }
 
-    /// One "Missed call" notice per far party for calls coming back: an
-    /// emergency call is rung again every 30 seconds, and each unanswered
-    /// round would otherwise post one more. Every round still gets its
-    /// history row.
-    static let missedNotices = MissedNoticeGate(window: 120)
+    /// One missed call, in history and as a notice, per far party for calls
+    /// coming back in ten minutes: the PBX rings the call again every 30
+    /// seconds (`Reason: SIP;cause=480` ends each round), and each unanswered
+    /// round would otherwise file and post one more.
+    static let missedNotices = MissedNoticeGate(window: 600)
 
     final class MissedNoticeGate {
         private let window: TimeInterval

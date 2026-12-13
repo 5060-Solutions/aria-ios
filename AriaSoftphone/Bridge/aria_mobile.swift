@@ -2606,6 +2606,12 @@ public struct CallInfo: Equatable, Hashable {
      * `call_is_encrypted`. See "Media encryption" in the README.
      */
     public var encrypted: Bool
+    /**
+     * On the `Ended` of an unanswered incoming call the PBX canceled: why,
+     * when the gateway said. Null otherwise (the caller gave up: a missed
+     * call, as before).
+     */
+    public var cancelReason: CancelReason?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2632,7 +2638,12 @@ public struct CallInfo: Equatable, Hashable {
          * before `Connected` and whenever the far side declined SRTP: the app
          * must then say the call is not encrypted. Same value as
          * `call_is_encrypted`. See "Media encryption" in the README.
-         */encrypted: Bool = false) {
+         */encrypted: Bool = false, 
+        /**
+         * On the `Ended` of an unanswered incoming call the PBX canceled: why,
+         * when the gateway said. Null otherwise (the caller gave up: a missed
+         * call, as before).
+         */cancelReason: CancelReason? = nil) {
         self.callId = callId
         self.remoteUri = remoteUri
         self.remoteName = remoteName
@@ -2646,6 +2657,7 @@ public struct CallInfo: Equatable, Hashable {
         self.recording = recording
         self.codec = codec
         self.encrypted = encrypted
+        self.cancelReason = cancelReason
     }
 
     
@@ -2676,7 +2688,8 @@ public struct FfiConverterTypeCallInfo: FfiConverterRustBuffer {
                 inConference: FfiConverterBool.read(from: &buf), 
                 recording: FfiConverterBool.read(from: &buf), 
                 codec: FfiConverterOptionString.read(from: &buf), 
-                encrypted: FfiConverterBool.read(from: &buf)
+                encrypted: FfiConverterBool.read(from: &buf), 
+                cancelReason: FfiConverterOptionTypeCancelReason.read(from: &buf)
         )
     }
 
@@ -2694,6 +2707,7 @@ public struct FfiConverterTypeCallInfo: FfiConverterRustBuffer {
         FfiConverterBool.write(value.recording, into: &buf)
         FfiConverterOptionString.write(value.codec, into: &buf)
         FfiConverterBool.write(value.encrypted, into: &buf)
+        FfiConverterOptionTypeCancelReason.write(value.cancelReason, into: &buf)
     }
 }
 
@@ -4358,6 +4372,89 @@ public func FfiConverterTypeCallState_lift(_ buf: RustBuffer) throws -> CallStat
 
 
 /**
+ * Why the PBX canceled an incoming call that rang here (the gateway's
+ * `cancel_reason`, from the CANCEL's RFC 3326 `Reason`).
+ */
+
+public enum CancelReason: Equatable, Hashable {
+    
+    /**
+     * Another device or person answered (`SIP;cause=200`). Not a missed
+     * call: show "Answered elsewhere" if a history row is kept, no missed
+     * notification. `end_reason` is `AnsweredElsewhere`.
+     * Key "not missed" off `end_reason == AnsweredElsewhere`: a call seen
+     * answered elsewhere without a CANCEL has no `cancel_reason`.
+     */
+    case answeredElsewhere
+    /**
+     * One 30 s round of a call coming back (`returning`) timed out and the
+     * PBX rings it again (`SIP;cause=480`). File at most one missed call per
+     * far party for the rounds, and notify once. `end_reason` is
+     * `CallerCancelled`.
+     */
+    case roundEnded
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CancelReason: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCancelReason: FfiConverterRustBuffer {
+    typealias SwiftType = CancelReason
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CancelReason {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .answeredElsewhere
+        
+        case 2: return .roundEnded
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CancelReason, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .answeredElsewhere:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .roundEnded:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCancelReason_lift(_ buf: RustBuffer) throws -> CancelReason {
+    return try FfiConverterTypeCancelReason.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCancelReason_lower(_ value: CancelReason) -> RustBuffer {
+    return FfiConverterTypeCancelReason.lower(value)
+}
+
+
+
+/**
  * Why a call ended. Set only on the `Ended` event.
  */
 
@@ -5680,6 +5777,30 @@ fileprivate struct FfiConverterOptionTypeCallReturning: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCallReturning.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCancelReason: FfiConverterRustBuffer {
+    typealias SwiftType = CancelReason?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCancelReason.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCancelReason.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
