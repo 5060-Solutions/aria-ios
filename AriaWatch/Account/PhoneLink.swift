@@ -109,10 +109,20 @@ final class PhoneLink: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Pair messages and the phone's call outcomes, queued in arrival order:
+    /// outcomes sent after a pair land after its wipe of another account.
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        guard userInfo["kind"] as? String == WatchMessageKind.pair.rawValue else { return }
-        DispatchQueue.main.async { [weak self] in
-            self?.enqueue { await $0.handlePair(userInfo) }
+        switch userInfo["kind"] as? String {
+        case WatchMessageKind.pair.rawValue:
+            DispatchQueue.main.async { [weak self] in
+                self?.enqueue { await $0.handlePair(userInfo) }
+            }
+        case WatchMessageKind.recentOutcomes.rawValue:
+            DispatchQueue.main.async { [weak self] in
+                self?.enqueue { $0.handleRecentOutcomes(userInfo) }
+            }
+        default:
+            return
         }
     }
 }

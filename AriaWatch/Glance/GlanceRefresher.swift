@@ -15,12 +15,17 @@ struct GlanceRefresher {
     /// False once the account the refresh started for is gone: its answers
     /// are dropped.
     let isCurrent: () -> Bool
+    /// The phone's own outcomes for the PBX's records: a call answered on
+    /// another device is not a missed call.
+    let outcomes: () -> [String: RecentOutcome]
 
-    init(pbx: WatchPBX, store: GlanceStore, ownExtension: String, isCurrent: @escaping () -> Bool = { true }) {
+    init(pbx: WatchPBX, store: GlanceStore, ownExtension: String, isCurrent: @escaping () -> Bool = { true },
+         outcomes: @escaping () -> [String: RecentOutcome] = { [:] }) {
         self.pbx = pbx
         self.store = store
         self.ownExtension = ownExtension
         self.isCurrent = isCurrent
+        self.outcomes = outcomes
     }
 
     /// Fetches voicemail and recents; a part that fails keeps its stored value.
@@ -33,7 +38,7 @@ struct GlanceRefresher {
         } catch {}
         do {
             let calls = try await pbx.recentCalls(limit: RecentsModel.limit)
-            missed = Recents.missed(in: Recents.from(calls, ownExtension: ownExtension), since: store.recentsSeenAt)
+            missed = Recents.missed(in: Recents.from(calls, ownExtension: ownExtension, outcomes: outcomes()), since: store.recentsSeenAt)
         } catch {}
         store.update(when: isCurrent) { glance in
             if let unread { glance.unreadVoicemail = unread }

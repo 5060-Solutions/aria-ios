@@ -1,7 +1,8 @@
 import AriaKit
 import Foundation
 
-/// Applies what the iPhone sends: pair messages and the pairing state.
+/// Applies what the iPhone sends: pair messages, the pairing state and the
+/// phone's call outcomes.
 ///
 /// Messages hold the SIP password: never log them.
 struct WatchPairingHandler {
@@ -71,6 +72,13 @@ struct WatchPairingHandler {
         }
         store.wipe()
         store.lastUnpairedGeneration = max(store.lastUnpairedGeneration, state.generation)
+    }
+
+    /// The phone's outcomes for the calls in Recents: the newest replace the
+    /// last. Read for the held account only (`heldAccountOutcomes`).
+    func handleRecentOutcomes(_ message: [String: Any]) {
+        guard let outcomes = WatchRecentOutcomes.from(message: message) else { return }
+        store.recentOutcomes = outcomes
     }
 
     private func signInAndReply(generation: Int64) async {

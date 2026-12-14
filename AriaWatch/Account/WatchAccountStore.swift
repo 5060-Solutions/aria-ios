@@ -16,6 +16,7 @@ final class WatchAccountStore {
         static let lastUnpairedGeneration = "watch.lastUnpairedGeneration"
         static let needsPairing = "watch.needsPairing"
         static let deviceRegistrationRefused = "watch.deviceRegistrationRefused"
+        static let recentOutcomes = "watch.recentOutcomes"
     }
 
     /// `WatchAccountPayload` without the password.
@@ -131,14 +132,29 @@ final class WatchAccountStore {
         set { defaults.set(newValue, forKey: Key.deviceRegistrationRefused) }
     }
 
+    /// The phone's own outcomes for the PBX's call records, as it last sent
+    /// them (`WatchRecentOutcomes`).
+    var recentOutcomes: WatchRecentOutcomes? {
+        get { WatchRecentOutcomes.decode(defaults.data(forKey: Key.recentOutcomes)) }
+        set { defaults.set(newValue?.encoded(), forKey: Key.recentOutcomes) }
+    }
+
+    /// The phone's outcomes when they are about the held account's calls;
+    /// none otherwise, and none before the phone has sent any.
+    var heldAccountOutcomes: [String: RecentOutcome] {
+        guard let held = heldIdentity, let recentOutcomes else { return [:] }
+        return recentOutcomes.outcomes(tenantDomain: held.tenantDomain, extensionNumber: held.extensionNumber)
+    }
+
     /// Forget the account, the session, the last "Talk on" choice, the
-    /// complication's counts and any voicemail audio left behind; keeps
+    /// phone's call outcomes, the complication's counts and any voicemail audio left behind; keeps
     /// `lastUnpairedGeneration`.
     func wipe() {
         KeychainStore.remove(KeychainStore.sipPasswordKey)
         KeychainStore.remove(KeychainStore.jwtKey)
         for key in [Key.account, Key.extensionId, Key.tenantId, Key.pbxDeviceId, Key.heldGeneration,
-                    Key.needsPairing, Key.deviceRegistrationRefused, UserDefaultsLastChoiceStore.key] {
+                    Key.needsPairing, Key.deviceRegistrationRefused, Key.recentOutcomes,
+                    UserDefaultsLastChoiceStore.key] {
             defaults.removeObject(forKey: key)
         }
         pendingRemovals.prune { _ in false }

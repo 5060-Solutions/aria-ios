@@ -11,6 +11,8 @@ public enum WatchMessageKind: String {
     /// The unpaired watch app asks the iPhone to offer setup. Never pairs by
     /// itself: the person still taps Set Up on the iPhone.
     case setupRequest = "setup-request"
+    /// The phone's own outcomes for calls the PBX lists (`WatchRecentOutcomes`).
+    case recentOutcomes = "recent-outcomes"
 }
 
 private let kindKey = "kind"
@@ -18,23 +20,23 @@ private let bodyKey = "body"
 /// Key of the phone's application context: `["pairing": <JSON Data>]`.
 private let contextKey = "pairing"
 
-private func makeEncoder() -> JSONEncoder {
+func makeEncoder() -> JSONEncoder {
     let encoder = JSONEncoder()
     encoder.keyEncodingStrategy = .convertToSnakeCase
     return encoder
 }
 
-private func makeDecoder() -> JSONDecoder {
+func makeDecoder() -> JSONDecoder {
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     return decoder
 }
 
-private func encodeMessage<T: Encodable>(_ kind: WatchMessageKind, _ value: T) throws -> [String: Any] {
+func encodeMessage<T: Encodable>(_ kind: WatchMessageKind, _ value: T) throws -> [String: Any] {
     [kindKey: kind.rawValue, bodyKey: try makeEncoder().encode(value)]
 }
 
-private func decodeMessage<T: Decodable>(_ kind: WatchMessageKind, _ message: [String: Any], as type: T.Type) -> T? {
+func decodeMessage<T: Decodable>(_ kind: WatchMessageKind, _ message: [String: Any], as type: T.Type) -> T? {
     guard message[kindKey] as? String == kind.rawValue,
           let data = message[bodyKey] as? Data else { return nil }
     return try? makeDecoder().decode(type, from: data)

@@ -64,6 +64,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         MainActor.assumeIsolated {
             WatchConnectedReporter.shared.attach(to: WatchPairingController.shared)
             WatchPairingController.shared.activate()
+            // The watch's Recents say what History says about each call.
+            WatchPairingController.shared.followHistory(CallHistoryStore.shared)
         }
 
         // Rebuild the SIP engine from the stored account. Without this the

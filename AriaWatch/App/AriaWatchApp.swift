@@ -32,9 +32,11 @@ struct AriaWatchApp: App {
     private func refreshGlance() async {
         guard let account = WatchServices.store.account, WatchServices.store.jwt != nil,
               !WatchServices.store.needsPairing else { return }
-        let glance = AccountGlance(account: WatchServices.store)
+        let store = WatchServices.store
+        let glance = AccountGlance(account: store)
         await GlanceRefresher(pbx: WatchServices.pbx, store: .shared,
-                              ownExtension: account.extensionNumber, isCurrent: glance.isCurrent).refresh()
+                              ownExtension: account.extensionNumber, isCurrent: glance.isCurrent,
+                              outcomes: { store.heldAccountOutcomes }).refresh()
     }
 
     @ViewBuilder

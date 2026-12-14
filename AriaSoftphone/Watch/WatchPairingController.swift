@@ -1,4 +1,5 @@
 import AriaKit
+import Combine
 import Foundation
 import UIKit
 
@@ -252,6 +253,11 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
     /// Signed out: the account is about to be cleared and must not be sent
     /// again. Lifted by the next sign-in (`accountAdded`).
     private var autoSetUpBlocked = false
+    /// History's newest outcomes for the watch's Recents, and the last ones
+    /// sent to the watch set up now (nil: none sent to it yet).
+    private var recentOutcomes: WatchRecentOutcomes?
+    private var sentRecentOutcomes: WatchRecentOutcomes?
+    private var historyFeed: AnyCancellable?
 
     init(link: WatchLink, store: WatchPairingStore, account: @escaping (Int64) -> WatchAccountPayload?,
          removals: WatchRemovalQueue, now: @escaping () -> Int64,
@@ -305,6 +311,7 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         let section = WatchSectionState.resolve(status: status, session: session)
         if section != self.section { self.section = section }
         if autoSetUp != store.autoSetUp { autoSetUp = store.autoSetUp }
+        sendRecentOutcomesIfDue()
         onChange?()
     }
 
@@ -438,6 +445,9 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         store.deviceId = nil
         store.paired = true
         store.pending = true
+        // A new setup may be another account: the watch gets the outcomes
+        // again, after the pair (`refresh` below).
+        sentRecentOutcomes = nil
         // Set up (by a tap or on its own): no longer declined or failed.
         store.notNowWatchId = nil
         store.failedWatchId = nil
@@ -610,6 +620,7 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
         store.deviceId = nil
         store.paired = false
         store.pending = false
+        sentRecentOutcomes = nil
         lastError = nil
         refresh()
     }
@@ -619,6 +630,44 @@ final class WatchPairingController: ObservableObject, WatchSessionStateProviding
             try link.updateState(try state.context())
         } catch {
             AppLog.shared.log("Watch", "Could not publish the pairing state")
+        }
+    }
+
+    // MARK: - Recents outcomes
+
+    /// Keep the watch's Recents in step with History: what History says about
+    /// the calls it matched to the PBX's records (`WatchRecentOutcomes`).
+    func followHistory(_ history: CallHistoryStore,
+                       account: @escaping () -> AccountSettings = { AccountSettings.load() }) {
+        historyFeed = history.$records
+            .map { records in
+                let settings = account()
+                return WatchRecentOutcomes(records: records, tenantDomain: settings.domain,
+                                           extensionNumber: settings.username)
+            }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] outcomes in
+                MainActor.assumeIsolated { self?.shareRecentOutcomes(outcomes) }
+            }
+    }
+
+    /// History's newest outcomes: sent to a set-up watch now, or once one is
+    /// set up. Only a change is sent.
+    func shareRecentOutcomes(_ outcomes: WatchRecentOutcomes) {
+        recentOutcomes = outcomes
+        sendRecentOutcomesIfDue()
+    }
+
+    private func sendRecentOutcomesIfDue() {
+        guard let recentOutcomes, recentOutcomes != sentRecentOutcomes,
+              store.paired, !unpairing, link.hasWatchApp else { return }
+        do {
+            // Holds record ids and outcomes only, never a number or a name.
+            link.transferReplacingQueued(try recentOutcomes.message())
+            sentRecentOutcomes = recentOutcomes
+        } catch {
+            AppLog.shared.log("Watch", "Could not encode the recent call outcomes")
         }
     }
 
