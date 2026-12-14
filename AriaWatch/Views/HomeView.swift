@@ -22,9 +22,10 @@ struct HomeView: View {
         _voicemail = State(initialValue: VoicemailModel(pbx: pbx, glance: glance))
         _messages = State(initialValue: MessagesModel(pbx: pbx))
         _chat = State(initialValue: ChatModel(pbx: pbx))
+        let accountStore = state.store
         _recents = State(initialValue: RecentsModel(
-            pbx: pbx, ownExtension: state.store.account?.extensionNumber ?? "",
-            seen: { glance.seen($0) }, glance: glance))
+            pbx: pbx, ownExtension: accountStore.account?.extensionNumber ?? "",
+            seen: { glance.seen($0) }, glance: glance, outcomes: { accountStore.heldAccountOutcomes }))
         _forwarding = State(initialValue: ForwardingModel(pbx: pbx))
         // One per account, like the models above; the scope keeps another
         // account's copy on disk from ever being shown.

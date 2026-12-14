@@ -46,11 +46,23 @@ extension RecentCall {
     func named(by directory: WatchDirectory?) -> RecentCall {
         guard name == nil, let found = directory?.name(for: number) else { return self }
         return RecentCall(id: id, name: found, number: number, dialable: dialable, outbound: outbound,
-                          missed: missed, startedAt: startedAt)
+                          missed: missed, startedAt: startedAt, outcome: outcome)
+    }
+
+    /// The phone's History words for an outcome only the phone knows; nil to
+    /// go by the PBX's record.
+    var outcomeLabel: String? {
+        switch outcome {
+        case .answeredElsewhere: return String(localized: "Answered elsewhere")
+        case .missedOnAnotherCall: return String(localized: "Missed while on another call")
+        case .declined: return String(localized: "Declined")
+        case nil: return nil
+        }
     }
 
     /// What VoiceOver says for the call's icon.
     var directionLabel: String {
+        if let outcomeLabel { return outcomeLabel }
         if missed { return String(localized: "Missed") }
         return outbound ? String(localized: "Outgoing") : String(localized: "Incoming")
     }
@@ -83,6 +95,14 @@ private struct RecentRow: View {
                 Text(call.name ?? (call.number.isEmpty ? String(localized: "Unknown") : call.number))
                     .foregroundStyle(call.missed ? .red : .primary)
                     .lineLimit(1)
+                if let label = call.outcomeLabel {
+                    Text(label)
+                        .font(.caption2)
+                        .foregroundStyle(call.missed ? .red : .secondary)
+                        .lineLimit(2)
+                        // The icon already says it to VoiceOver.
+                        .accessibilityHidden(true)
+                }
                 Text(call.startedAt, format: .dateTime.month().day().hour().minute())
                     .font(.caption2)
                     .foregroundStyle(.secondary)

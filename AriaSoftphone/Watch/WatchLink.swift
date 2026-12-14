@@ -44,11 +44,20 @@ protocol WatchLink: WatchSessionStateProviding {
     func activate()
     /// WCSession.transferUserInfo: queued, delivered when the watch app next runs.
     func transfer(_ message: [String: Any])
+    /// `transfer`, first canceling any message of the same kind still queued:
+    /// for messages where only the newest counts.
+    func transferReplacingQueued(_ message: [String: Any])
     /// WCSession.updateApplicationContext.
     func updateState(_ context: [String: Any]) throws
     /// Cancel every queued pair message that hasn't reached the watch yet: it
     /// holds the SIP password.
     func cancelPendingTransfers()
+}
+
+extension WatchLink {
+    func transferReplacingQueued(_ message: [String: Any]) {
+        transfer(message)
+    }
 }
 
 /// `WatchLink` over the default `WCSession`.
@@ -89,6 +98,14 @@ final class WCWatchLink: NSObject, WatchLink, WCSessionDelegate {
 
     func transfer(_ message: [String: Any]) {
         session?.transferUserInfo(message)
+    }
+
+    func transferReplacingQueued(_ message: [String: Any]) {
+        guard let session, let kind = message["kind"] as? String else { return transfer(message) }
+        for queued in session.outstandingUserInfoTransfers where queued.userInfo["kind"] as? String == kind {
+            queued.cancel()
+        }
+        session.transferUserInfo(message)
     }
 
     func updateState(_ context: [String: Any]) throws {
