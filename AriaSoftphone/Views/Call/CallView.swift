@@ -6,6 +6,7 @@ import SwiftUI
 /// Incoming calls show Decline and Answer, which morph into the in-call
 /// controls when answered.
 struct CallView: View {
+    @AppStorage(CallVideo.preference) private var videoEnabled = false
     @EnvironmentObject var callManager: CallManager
     @EnvironmentObject var sipEngine: SipEngineManager
 
@@ -504,7 +505,10 @@ struct CallView: View {
     private func callerHeader(_ shown: ActiveCall?) -> some View {
         VStack(spacing: Space.s) {
             // Left out at accessibility sizes, leaving room for the controls.
-            if !isLargeText {
+            if let shown, videoEnabled, shown.videoEligible, let id = shown.callId, callManager.otherCalls.isEmpty {
+                CallVideoTile(callId: id, hangUp: { callManager.endCall(uuid: shown.uuid) })
+                    .id(shown.uuid)
+            } else if !isLargeText {
                 CallerAvatar(uri: callManager.isInConference ? "" : (shown?.remoteUri ?? ""),
                              name: headerName(shown), size: metrics.avatar, onGlass: true)
                     .glassEffectID("avatar", in: glass)
@@ -780,13 +784,25 @@ struct CallView: View {
     private func answerOrHangUp(_ shown: ActiveCall?) -> some View {
         if let shown, phase(of: shown) == .incoming {
             if callManager.otherCalls.isEmpty {
+                if videoEnabled && shown.offersVideo {
+                    Button {
+                        callManager.answerCall(uuid: shown.uuid, video: true)
+                    } label: {
+                        Label("Answer with video", systemImage: "video.fill")
+                            .padding(.horizontal, 10)
+                    }
+                    .buttonStyle(.glass)
+                    .tint(.white)
+                    .accessibilityHint("You can preview your camera before choosing to share.")
+                    .accessibilityIdentifier("call.answerVideo")
+                }
                 HStack(spacing: Space.xxxl + Space.xl) {
                     CallActionButton(role: .hangUp, accessibilityLabel: String(localized: "Decline"),
                                      caption: String(localized: "Decline"), glassID: "hangup", namespace: glass) {
                         callManager.endCall(uuid: shown.uuid)
                     }
-                    CallActionButton(role: .answer, accessibilityLabel: String(localized: "Answer"),
-                                     caption: String(localized: "Answer"), glassID: "answer", namespace: glass) {
+                    CallActionButton(role: .answer, accessibilityLabel: videoEnabled && shown.offersVideo ? String(localized: "Answer with audio") : String(localized: "Answer"),
+                                     caption: videoEnabled && shown.offersVideo ? String(localized: "Audio") : String(localized: "Answer"), glassID: "answer", namespace: glass) {
                         callManager.answerCall(uuid: shown.uuid)
                     }
                 }

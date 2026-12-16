@@ -318,6 +318,28 @@
         }
       }
     },
+    "Adds a video option to the keypad and compatible incoming calls. Your camera stays off until you preview it. Sharing always needs a second tap." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade video al teclado y a las llamadas entrantes compatibles. La cámara se enciende al abrir la vista previa. Para compartir, toca de nuevo."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fügt eine Videooption zum Ziffernblock und bei passenden eingehenden Anrufen hinzu. Die Kamera bleibt bis zur Vorschau aus. Tippe erneut, um das Video zu teilen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoute l’option vidéo au clavier et aux appels entrants compatibles. La caméra reste éteinte jusqu’à l’aperçu. Touchez une deuxième fois pour partager."
+          }
+        }
+      }
+    },
     "Advanced" : {
       "localizations" : {
         "es" : {
@@ -494,6 +516,28 @@
         }
       }
     },
+    "Allow camera access in Settings to preview video. Audio continues." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite el acceso a la cámara en Ajustes para ver la vista previa. El audio continúa."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube für die Vorschau den Kamerazugriff in den Einstellungen. Der Ton bleibt an."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez la caméra dans Réglages pour voir l’aperçu. Le son reste actif."
+          }
+        }
+      }
+    },
     "Allow camera access in Settings to scan your setup code." : {
       "localizations" : {
         "es" : {
@@ -512,6 +556,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autorisez l’accès à l’appareil photo dans Réglages pour scanner votre code de configuration."
+          }
+        }
+      }
+    },
+    "Allow video calls" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir videollamadas"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videoanrufe erlauben"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser les appels vidéo"
           }
         }
       }
@@ -556,6 +622,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Répondre"
+          }
+        }
+      }
+    },
+    "Answer with audio" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contestar con audio"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Audio annehmen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répondre en audio"
+          }
+        }
+      }
+    },
+    "Answer with video" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contestar con video"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Video annehmen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répondre en vidéo"
           }
         }
       }
@@ -868,6 +978,72 @@
         }
       }
     },
+    "Audio" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        }
+      }
+    },
+    "Audio only" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo audio"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Audio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio uniquement"
+          }
+        }
+      }
+    },
+    "Camera unavailable. Audio continues." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cámara no disponible. El audio continúa."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera nicht verfügbar. Der Ton bleibt an."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caméra indisponible. Le son reste actif."
+          }
+        }
+      }
+    },
     "Change Photo" : {
       "localizations" : {
         "de" : {
@@ -996,6 +1172,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appel d’urgence"
+          }
+        }
+      }
+    },
+    "Encrypted video" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video cifrado"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschlüsseltes Video"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidéo chiffrée"
           }
         }
       }
@@ -1242,6 +1440,28 @@
         }
       }
     },
+    "Only you" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo tú"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur du"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous seul"
+          }
+        }
+      }
+    },
     "Open Watch App" : {
       "localizations" : {
         "de" : {
@@ -1260,6 +1480,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir l’app Watch"
+          }
+        }
+      }
+    },
+    "Open video" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir video"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video öffnen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir la vidéo"
           }
         }
       }
@@ -1326,6 +1568,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Personnels"
+          }
+        }
+      }
+    },
+    "Preview camera" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista previa de la cámara"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameravorschau"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aperçu de la caméra"
           }
         }
       }
@@ -1484,6 +1748,94 @@
         }
       }
     },
+    "Share video" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir video"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video teilen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager la vidéo"
+          }
+        }
+      }
+    },
+    "Sharing" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartiendo"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird geteilt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partage en cours"
+          }
+        }
+      }
+    },
+    "Stop video" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener video"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video stoppen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter la vidéo"
+          }
+        }
+      }
+    },
+    "Switch camera" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar cámara"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera wechseln"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer de caméra"
+          }
+        }
+      }
+    },
     "That photo can't be used. Try another one." : {
       "localizations" : {
         "de" : {
@@ -1616,6 +1968,28 @@
         }
       }
     },
+    "To scan your setup code or preview your camera for optional video calls." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para escanear el código de configuración o previsualizar la cámara en videollamadas opcionales."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Scannen des Einrichtungscodes oder für die Kameravorschau bei optionalen Videoanrufen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour scanner le code de configuration ou vérifier la caméra pour les appels vidéo facultatifs."
+          }
+        }
+      }
+    },
     "Too many attempts. Wait a few minutes, then try again." : {
       "localizations" : {
         "es" : {
@@ -1634,6 +2008,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trop de tentatives. Patientez quelques minutes, puis réessayez."
+          }
+        }
+      }
+    },
+    "Unencrypted video" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video sin cifrar"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unverschlüsseltes Video"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidéo non chiffrée"
           }
         }
       }
@@ -1700,6 +2096,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utiliser Aria sur votre Apple Watch ?"
+          }
+        }
+      }
+    },
+    "Video call" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videollamada"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videoanruf"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appel vidéo"
+          }
+        }
+      }
+    },
+    "Video calls" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videollamadas"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videoanrufe"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appels vidéo"
+          }
+        }
+      }
+    },
+    "Waiting for video" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando video"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warten auf Video"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de la vidéo"
+          }
+        }
+      }
+    },
+    "You can preview your camera before choosing to share." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes ver la vista previa de la cámara antes de compartir."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst das Kamerabild vor dem Teilen prüfen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous pouvez vérifier l’aperçu avant de partager."
           }
         }
       }
@@ -6257,28 +6741,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ne continuez que si vous attendiez un lien de configuration de %@. Le lien ne peut servir qu’une fois."
-          }
-        }
-      }
-    },
-    "Only to scan your setup code." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solo para escanear tu código de configuración."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nur zum Scannen deines Einrichtungscodes."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uniquement pour scanner votre code de configuration."
           }
         }
       }

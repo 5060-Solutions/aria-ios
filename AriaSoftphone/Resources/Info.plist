@@ -54,7 +54,7 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Aria uses Bluetooth only if you turn it on in Settings, so this device can notice your other devices nearby and offer to continue a call here. It only listens, and works best while the app is open or you are on a call.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Aria uses the camera only to scan the setup QR code from your phone system.</string>
+	<string>Aria uses the camera to scan your setup QR code and preview video calls. Your video is sent only when you choose to share it.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Aria shows your contacts so you can search and call them. Your contacts stay on this device.</string>
 	<key>NSFaceIDUsageDescription</key>

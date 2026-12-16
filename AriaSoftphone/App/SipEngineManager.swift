@@ -803,12 +803,15 @@ class SipEngineManager: ObservableObject {
     }
 
     /// Accept an incoming call.
-    func acceptCall(callToken: String, codecs: [AudioCodec] = CodecPreferences.load().ordered) throws -> CallInfo {
+    func acceptCall(callToken: String, video: Bool = false, codecs: [AudioCodec] = CodecPreferences.load().ordered) throws -> CallInfo {
         guard let engine = engine else {
             throw SipError.notConfigured
         }
         return try withAuthRetry {
-            try engine.acceptIncomingCall(callToken: callToken, preferredCodecs: codecs)
+            if video {
+                return try engine.acceptVideoCall(callToken: callToken, preferredCodecs: codecs, videoCodecs: [.h264])
+            }
+            return try engine.acceptIncomingCall(callToken: callToken, preferredCodecs: codecs)
         }
     }
 
@@ -833,10 +836,15 @@ class SipEngineManager: ObservableObject {
     ///
     /// `callId` comes from `newOutgoingCallId()`, chosen before dialing so the
     /// call can be hung up at any point.
+    func videoSession(callId: String) -> VideoSession? {
+        engine?.videoSession(callId: callId)
+    }
+
     func makeCall(
         callId: String,
         uri: String,
         credentials: SipCredentials,
+        video: Bool = false,
         codecs: [AudioCodec] = CodecPreferences.load().ordered
     ) throws -> CallInfo {
         guard let engine = engine else {
@@ -846,6 +854,10 @@ class SipEngineManager: ObservableObject {
         // Ringing and Ended for the attempt, so a retry would be a new call
         // behind the user's back. Renew so the next attempt works.
         do {
+            if video {
+                return try engine.makeVideoCallWithId(callId: callId, uri: uri, credentials: credentials,
+                                                      preferredCodecs: codecs, videoCodecs: [.h264])
+            }
             return try engine.makeCallWithId(callId: callId, uri: uri, credentials: credentials, preferredCodecs: codecs)
         } catch where Self.isAuthFailure(error) {
             GatewayTokenRenewer.shared.renewInBackground()

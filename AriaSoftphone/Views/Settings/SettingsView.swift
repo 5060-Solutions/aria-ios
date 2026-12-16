@@ -84,6 +84,7 @@ struct SettingsView: View {
 
                     if hasAccount {
                         CallingSection()
+                        VideoSettingsSection()
                         CallHandoffSection()
                         HoldForMeSection()
                         CallerVerificationSection()

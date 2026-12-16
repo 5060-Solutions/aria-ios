@@ -90,6 +90,25 @@ Alert pushes with `data.type == "hold_wait"` and `aps.category` `HOLD_WAIT` get 
 
 For whoever signs the build: register the App ID `com.solutions5060.aria.ios.holdactivity` (the Live Activity extension) and give it a provisioning profile. No App Group is needed.
 
+## One-to-one video
+
+Video is off by default. Turn on **Allow video calls** in Settings and use the video
+button on the keypad or choose a video answer inside the app. Ordinary
+answers keep the call audio-only. Both phones and any anchoring PBX relay
+must agree on video. An audio-only answer keeps the voice call connected.
+
+**Preview camera** opens a local preview after permission. Only **Share
+video** sends camera frames. **Stop video**, dismissing the panel, hold
+and leaving the foreground stop sharing. Returning to the call needs a
+new Share action. Check the encryption label on the video panel.
+
+AVFoundation and VideoToolbox handle H.264 constrained baseline at level 3.1. The camera targets 640 × 360 or 360 × 640 at up to 24 fps.
+Build with the matching `aria-mobile-core` video revision and regenerate
+bindings and native libraries together. For example, from this checkout
+run `RUST_DIR=../aria-mobile-core-video AI=0 ./build-rust.sh debug`.
+
+`CallVideoTests` exercises H.264 encode, transport format and decode in the simulator. Use an iPhone for capture and interruption checks.
+
 ## Requirements
 
 - iOS 26.0+ (the deployment target in `project.yml`)

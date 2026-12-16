@@ -7,11 +7,16 @@ struct CallFromDeviceMenu: View {
     @ObservedObject private var model = OriginateModel.shared
     let number: String
     let size: CGFloat
+    var video: (() -> Void)? = nil
     let onPlaced: () -> Void
 
     var body: some View {
         if model.offersMenu(for: number) {
             Menu {
+                if let video, CallVideo.mayDial(number) {
+                    Button("Video call", systemImage: "video.fill", action: video)
+                    Divider()
+                }
                 ForEach(model.devices) { device in
                     Button {
                         Task {
@@ -32,6 +37,16 @@ struct CallFromDeviceMenu: View {
             .disabled(model.isBusy)
             .accessibilityLabel(Text("Call from another device"))
             .accessibilityIdentifier("dialer.callFromDevice")
+        } else if let video, CallVideo.mayDial(number) {
+            Button(action: video) {
+                Image(systemName: "video.fill")
+                    .font(.title2)
+                    .foregroundStyle(AriaColor.primary)
+                    .frame(width: size, height: size)
+                    .contentShape(.circle)
+            }
+            .accessibilityLabel(Text("Video call"))
+            .accessibilityIdentifier("dialer.video")
         } else {
             Color.clear.frame(width: size, height: size).accessibilityHidden(true)
         }
