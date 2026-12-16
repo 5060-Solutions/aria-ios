@@ -90,6 +90,13 @@ Alert pushes with `data.type == "hold_wait"` and `aps.category` `HOLD_WAIT` get 
 
 For whoever signs the build: register the App ID `com.solutions5060.aria.ios.holdactivity` (the Live Activity extension) and give it a provisioning profile. No App Group is needed.
 
+## Audio codecs
+
+Opus, G.711 µ-law and G.711 A-law are enabled by default. To add G.722
+wideband audio, enable it in the codec settings and move it below Opus.
+G.722 uses 16 kHz audio with an 8 kHz RTP clock. Existing codec choices
+stay in place after an upgrade. G.729 is also available on compatible routes.
+
 ## One-to-one video
 
 Video is off by default. Turn on **Allow video calls** in Settings and use the video

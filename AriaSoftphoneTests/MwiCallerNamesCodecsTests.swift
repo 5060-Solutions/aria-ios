@@ -24,6 +24,17 @@ final class CodecPreferencesTests: XCTestCase {
         XCTAssertEqual(CodecPreferences.load(from: defaults).ordered, [.pcma, .pcmu])
     }
 
+    func testWidebandG722CanFollowOpusWithoutOverridingSavedSettings() {
+        defaults.set(["opus:1", "pcmu:1", "pcma:0", "g729:0"], forKey: CodecPreferences.storageKey)
+        var prefs = CodecPreferences.load(from: defaults)
+        XCTAssertEqual(prefs.ordered, [.opus, .pcmu])
+        prefs.entries.move(fromOffsets: [4], toOffset: 1)
+        prefs.entries[1].enabled = true
+        prefs.save(to: defaults)
+        XCTAssertEqual(CodecPreferences.load(from: defaults).ordered, [.opus, .g722, .pcmu])
+        XCTAssertEqual(CodecPreferences.displayName(sdpName: "G722"), "G.722")
+    }
+
     func testNothingEnabledStillOffersG711() {
         var prefs = CodecPreferences.standard
         for index in prefs.entries.indices { prefs.entries[index].enabled = false }
@@ -33,7 +44,7 @@ final class CodecPreferencesTests: XCTestCase {
     func testUnknownAndMissingStoredEntries() {
         defaults.set(["pcma:1", "bogus:1", "pcma:0"], forKey: CodecPreferences.storageKey)
         let prefs = CodecPreferences.load(from: defaults)
-        XCTAssertEqual(prefs.entries.map(\.codec), [.pcma, .opus, .pcmu, .g729])
+        XCTAssertEqual(prefs.entries.map(\.codec), [.pcma, .opus, .pcmu, .g729, .g722])
         XCTAssertEqual(prefs.ordered, [.pcma], "codecs missing from storage come back off")
     }
 }

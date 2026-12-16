@@ -1092,7 +1092,7 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
     /**
      * Start recording a connected call to a new WAV file at `path`
      * (replaced if it exists): 16-bit PCM mono at the call's codec rate
-     * (8000 Hz, or 48000 Hz for Opus), the far end and this end mixed, plus
+     * (8000 Hz, 16000 Hz for G.722 or 48000 Hz for Opus), the far end and this end mixed, plus
      * the other far end while the call is in a conference. Held time is
      * recorded as silence. Reports the call with `recording` true. Throws
      * `InvalidState` for an unknown, ringing or already recorded call, and
@@ -2021,7 +2021,7 @@ open func setMute(callId: String, muted: Bool)throws   {try rustCallWithError(Ff
     /**
      * Start recording a connected call to a new WAV file at `path`
      * (replaced if it exists): 16-bit PCM mono at the call's codec rate
-     * (8000 Hz, or 48000 Hz for Opus), the far end and this end mixed, plus
+     * (8000 Hz, 16000 Hz for G.722 or 48000 Hz for Opus), the far end and this end mixed, plus
      * the other far end while the call is in a conference. Held time is
      * recorded as silence. Reports the call with `recording` true. Throws
      * `InvalidState` for an unknown, ringing or already recorded call, and
@@ -4422,6 +4422,7 @@ public enum AudioCodec: Equatable, Hashable {
     case pcma
     case opus
     case g729
+    case g722
 
 
 
@@ -4451,6 +4452,8 @@ public struct FfiConverterTypeAudioCodec: FfiConverterRustBuffer {
         
         case 4: return .g729
         
+        case 5: return .g722
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -4474,6 +4477,10 @@ public struct FfiConverterTypeAudioCodec: FfiConverterRustBuffer {
         case .g729:
             writeInt(&buf, Int32(4))
         
+
+        case .g722:
+            writeInt(&buf, Int32(5))
+
         }
     }
 }
