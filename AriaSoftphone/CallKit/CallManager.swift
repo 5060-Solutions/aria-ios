@@ -20,7 +20,13 @@ class CallManager: NSObject, ObservableObject {
     @Published private(set) var registry = CallRegistry() {
         // Every change to the calls passes here, so no single path has to
         // remember to stop ringback.
-        didSet { ringback.update(shouldPlay: RingbackPolicy.shouldPlay(registry.calls)) }
+        didSet {
+            let calls = registry.calls
+            ringback.update(shouldPlay: RingbackPolicy.shouldPlay(calls))
+            SipEngineManager.shared.audioBridge.setCaptureEnabled(calls.contains {
+                $0.isConnected && !$0.isOnHold && $0.state != .ended && $0.originate == nil
+            })
+        }
     }
     /// The ringback tone for an outgoing call that is ringing. Main queue only.
     private lazy var ringback = RingbackController(output: SipEngineManager.shared.audioBridge)
@@ -988,6 +994,8 @@ class CallManager: NSObject, ObservableObject {
             $0.callId = callId
             $0.state = $0.isOnHold ? .onHold : .connected
             $0.connectedAt = now
+            $0.isRinging = false
+            $0.hasEarlyMedia = false
             if $0.holdReturnId != nil { $0.joinedAt = now }
         }
 
@@ -1146,11 +1154,12 @@ class CallManager: NSObject, ObservableObject {
             }
             finishCall(ended, outcome: ending.outcome)
             return
-        case .ringing:
-            // The core reports this as soon as it dials, before any 180 or
-            // 183; ringback waits `RingbackController.startDelay` from here.
-            if call.direction == .outbound, !call.isRinging {
-                registry.modify(uuid: call.uuid) { $0.isRinging = true }
+        case .dialing, .ringing, .earlyMedia:
+            if call.direction == .outbound, !call.isConnected {
+                registry.modify(uuid: call.uuid) {
+                    $0.isRinging = info.state == .ringing
+                    $0.hasEarlyMedia = info.state == .earlyMedia
+                }
             }
         case .connected, .onHold:
             if call.connectedAt == nil {
@@ -1659,7 +1668,7 @@ struct ActiveCall: Identifiable {
     }
     /// The id the engine's events carry for this call, known before it
     /// connects: `incoming-<call_token>` for an incoming call, and for an
-    /// outgoing one the id from its first `.ringing` event.
+    /// outgoing one the id from its first `.dialing` event.
     var engineCallId: String?
 
     var remoteUri: String
@@ -1721,9 +1730,9 @@ struct ActiveCall: Identifiable {
     /// the device it came from, so it is not a call of this phone's.
     var stayedOnOtherDevice = false
 
-    /// The core reported an outgoing call ringing (`CallState.ringing`). It
-    /// does so at dial time, not on 180/183 (aria-mobile-core #29).
+    /// Outgoing 180/183 status. Only one of these can be true at a time.
     var isRinging = false
+    var hasEarlyMedia = false
 
     /// A "Move here" pull.
     var isPull: Bool { pullCallId != nil }
@@ -1735,6 +1744,8 @@ struct ActiveCall: Identifiable {
     /// for a pull, else "Calling…" or "Connecting…".
     var connectingStatus: String {
         if isPull { return String(localized: "Moving call here…") }
+        if direction == .outbound && isRinging { return String(localized: "Ringing…") }
+        if hasEarlyMedia { return String(localized: "Connecting…") }
         return direction == .outbound ? String(localized: "Calling…") : String(localized: "Connecting…")
     }
 

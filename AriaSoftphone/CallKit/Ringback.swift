@@ -1,10 +1,8 @@
 import AVFoundation
 import Foundation
 
-// Ringback: the ringing tone the caller hears while the far end rings. The
-// core starts media only once a call is answered and the PBX sends no early
-// media, so without a local tone an outgoing call is silent until answered.
-// Same behavior as the Android app (aria-android #78).
+// The core distinguishes dialing, remote ringing and provisional audio.
+// Only a bodyless 180 or 183 calls for a local tone.
 
 /// Pure decisions for the local ringback tone.
 enum RingbackPolicy {
@@ -14,7 +12,9 @@ enum RingbackPolicy {
     /// call still rings out has the user's ear, and the tone would play over
     /// its audio; it comes back when that call is held again.
     static func shouldPlay(_ calls: [ActiveCall]) -> Bool {
-        calls.contains(where: wantsRingback) && !calls.contains { $0.isConnected && !$0.isOnHold }
+        calls.contains(where: wantsRingback) && !calls.contains {
+            ($0.isConnected && !$0.isOnHold) || $0.hasEarlyMedia
+        }
     }
 
     /// Whether `call` is one this phone dialed and is still ringing. Never an
@@ -43,74 +43,25 @@ protocol RingbackOutput: AnyObject {
     func stopRingback()
 }
 
-/// Runs an action later on the caller's queue.
-protocol RingbackScheduler {
-    /// Runs `action` after `delay`; the returned closure cancels it if it has
-    /// not run yet.
-    func schedule(after delay: TimeInterval, _ action: @escaping () -> Void) -> () -> Void
-}
-
-/// Schedules on the main queue, where `CallManager` changes its calls.
-struct MainQueueRingbackScheduler: RingbackScheduler {
-    func schedule(after delay: TimeInterval, _ action: @escaping () -> Void) -> () -> Void {
-        let work = DispatchWorkItem(block: action)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-        return { work.cancel() }
-    }
-}
-
-/// Starts the tone `startDelay` after ringback becomes wanted and stops it
-/// (or cancels the pending start) as soon as it no longer is, whatever
-/// updates come in between. One start attempt per ringing period: a tone
-/// that fails to start is not retried on every update.
-///
-/// The delay is there because the core reports `Ringing` for an outgoing
-/// call as soon as it dials, before the far end sends 180 or 183
-/// (aria-mobile-core #29). A call that fails at once (busy, not found,
-/// unreachable) must not ring first; a call that really rings loses only the
-/// first moment of the tone.
+/// One start attempt per transition to real ringing. A repeated SIP
+/// response must neither interrupt the cadence nor retry a failed output.
 final class RingbackController {
-    /// How long after dialing the tone starts: longer than an instant
-    /// failure takes to come back.
-    static let startDelay: TimeInterval = 1.5
-
     private let output: RingbackOutput
-    private let scheduler: RingbackScheduler
-    private let startDelay: TimeInterval
-
-    /// Ringback is wanted (an outgoing call is ringing).
     private(set) var wanted = false
-    /// The tone is playing.
     private(set) var playing = false
-    /// Cancels the delayed start, while one is pending.
-    private var cancelPendingStart: (() -> Void)?
 
-    init(
-        output: RingbackOutput,
-        scheduler: RingbackScheduler = MainQueueRingbackScheduler(),
-        startDelay: TimeInterval = RingbackController.startDelay
-    ) {
+    init(output: RingbackOutput) {
         self.output = output
-        self.scheduler = scheduler
-        self.startDelay = startDelay
     }
 
     func update(shouldPlay: Bool) {
         guard shouldPlay != wanted else { return }
         wanted = shouldPlay
         if shouldPlay {
-            cancelPendingStart = scheduler.schedule(after: startDelay) { [weak self] in
-                guard let self = self else { return }
-                self.cancelPendingStart = nil
-                if self.wanted { self.playing = self.output.startRingback() }
-            }
-        } else {
-            cancelPendingStart?()
-            cancelPendingStart = nil
-            if playing {
-                playing = false
-                output.stopRingback()
-            }
+            playing = output.startRingback()
+        } else if playing {
+            playing = false
+            output.stopRingback()
         }
     }
 }

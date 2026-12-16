@@ -925,7 +925,7 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
     
     /**
      * `make_call_with_id` with an id the core picks. The app learns the id
-     * only from the `Ringing` event, which is delivered asynchronously, so
+     * only from the `Dialing` event, which is delivered asynchronously, so
      * it cannot reliably hang up before then. Prefer `make_call_with_id`.
      */
     func makeCall(uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec]) throws  -> CallInfo
@@ -934,7 +934,7 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
      * Make an outgoing call through the gateway under `call_id`, which the
      * app chose, normally with `new_outgoing_call_id()`: `outgoing-`
      * followed by 1-64 characters from `[A-Za-z0-9_-]`. Blocks until the far
-     * end answers or the call fails, after reporting `Ringing`.
+     * end answers or the call fails, after reporting `Dialing`.
      *
      * Throws `InvalidState` for a malformed id, or one that is in use or
      * was used recently, and, without using the id up or reporting
@@ -1703,7 +1703,7 @@ open func isRecording(callId: String) -> Bool  {
     
     /**
      * `make_call_with_id` with an id the core picks. The app learns the id
-     * only from the `Ringing` event, which is delivered asynchronously, so
+     * only from the `Dialing` event, which is delivered asynchronously, so
      * it cannot reliably hang up before then. Prefer `make_call_with_id`.
      */
 open func makeCall(uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec])throws  -> CallInfo  {
@@ -1722,7 +1722,7 @@ open func makeCall(uri: String, credentials: SipCredentials, preferredCodecs: [A
      * Make an outgoing call through the gateway under `call_id`, which the
      * app chose, normally with `new_outgoing_call_id()`: `outgoing-`
      * followed by 1-64 characters from `[A-Za-z0-9_-]`. Blocks until the far
-     * end answers or the call fails, after reporting `Ringing`.
+     * end answers or the call fails, after reporting `Dialing`.
      *
      * Throws `InvalidState` for a malformed id, or one that is in use or
      * was used recently, and, without using the id up or reporting
@@ -4293,11 +4293,23 @@ public enum CallState: Equatable, Hashable {
     
     case idle
     case incoming
+    /**
+     * 180 or 183 without SDP. Play local ringback only in this state.
+     */
     case ringing
     case connecting
     case connected
     case onHold
     case ended
+    /**
+     * Outgoing call setup, including 100 Trying. Play no local ringback.
+     */
+    case dialing
+    /**
+     * Incoming audio on a provisional 180 or 183. Start playback alone.
+     * No capture, outgoing RTP or local ringback until the call is answered.
+     */
+    case earlyMedia
 
 
 
@@ -4333,6 +4345,10 @@ public struct FfiConverterTypeCallState: FfiConverterRustBuffer {
         
         case 7: return .ended
         
+        case 8: return .dialing
+
+        case 9: return .earlyMedia
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -4367,6 +4383,14 @@ public struct FfiConverterTypeCallState: FfiConverterRustBuffer {
         
         case .ended:
             writeInt(&buf, Int32(7))
+
+
+        case .dialing:
+            writeInt(&buf, Int32(8))
+
+
+        case .earlyMedia:
+            writeInt(&buf, Int32(9))
         
         }
     }
