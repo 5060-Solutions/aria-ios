@@ -10,6 +10,24 @@ import Foundation
 /// The preview uses nothing up; only the redeem, after the user confirmed
 /// the preview, consumes the link.
 struct SetupLinkService {
+    // Only this origin is dedicated to setup. Self-hosted PBXs can serve
+    // both endpoints on the same host and may use a custom port.
+    private static let hostedSetupOrigin = "https://provision.ariaroute.com"
+
+    static func accountApi(for serverHost: String) -> String {
+        let origin = "https://\(serverHost)"
+        return origin == hostedSetupOrigin ? ManualSetup.defaultApiUrl : origin
+    }
+
+    /// Older builds stored the setup origin as the login address. Limit the
+    /// repair to the exact value they wrote and an existing Aria tenant.
+    static func repairHostedApi(in defaults: UserDefaults = .standard) {
+        let account = AccountSettings.load(from: defaults)
+        guard account.isProvisioned, account.apiUrl == hostedSetupOrigin,
+              account.domain.lowercased().hasSuffix(".ariaroute.com") else { return }
+        defaults.set(ManualSetup.defaultApiUrl, forKey: AccountSettings.Key.apiUrl)
+    }
+
     var preview: (String) throws -> ProvisionPreview
     var redeem: (String) throws -> ProvisionedAccount
 
@@ -65,8 +83,7 @@ struct SetupLinkService {
 
 extension ProvisioningCredentials {
     /// The account a redeemed setup link returned, in the shape the rest of
-    /// sign-in uses. The PBX API is the setup server itself: setup links are
-    /// served by the API at `https://<server_host>/provision/softphone/...`.
+    /// sign-in uses. Preview and redemption keep the original issuer.
     init(redeemed account: ProvisionedAccount) {
         let transport = isValidTransport(account.transport) ? account.transport.lowercased() : AccountSettings.defaultTransport
         let defaultPort = transport == "tls" ? 5061 : 5060
@@ -78,7 +95,7 @@ extension ProvisioningCredentials {
             displayName: account.displayName,
             transport: transport,
             voicemail: account.voicemail ?? "",
-            apiUrl: "https://\(account.serverHost)",
+            apiUrl: SetupLinkService.accountApi(for: account.serverHost),
             tenantDomain: account.domain
         )
     }

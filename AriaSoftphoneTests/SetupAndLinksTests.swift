@@ -241,6 +241,50 @@ final class DeepLinkTests: XCTestCase {
 }
 
 final class SetupLinkTests: XCTestCase {
+    func testHostedLinkKeepsIssuerAndUsesAccountApiForSignIn() {
+        let account = ProvisionedAccount(
+            username: "101", authUsername: nil, password: "pw", domain: "acme.ariaroute.com",
+            transport: "tls", port: 5061, outboundProxy: "edge.ariaroute.com:5061", voicemail: "*97",
+            srtp: nil, tenantName: "Acme", displayName: "Sam", serverHost: "provision.ariaroute.com"
+        )
+        let credentials = ProvisioningCredentials(redeemed: account)
+        XCTAssertEqual(account.serverHost, "provision.ariaroute.com")
+        XCTAssertEqual(credentials.apiUrl, "https://api.ariaroute.com")
+        XCTAssertEqual(credentials.server, "edge.ariaroute.com")
+        XCTAssertEqual(credentials.tenantDomain, "acme.ariaroute.com")
+        for host in ["provision.ariaroute.com:8443", "provision.ariaroute.com.example.org", "api.example.org"] {
+            XCTAssertEqual(SetupLinkService.accountApi(for: host), "https://\(host)")
+        }
+    }
+
+    func testRepairOnlyUpdatesAnExistingHostedSetupAddress() throws {
+        let suite = "SetupLinkTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = AccountSettings.Key.apiUrl
+        let old = "https://provision.ariaroute.com"
+        defaults.set(old, forKey: key)
+        SetupLinkService.repairHostedApi(in: defaults)
+        XCTAssertEqual(defaults.string(forKey: key), old)
+        defaults.set("101", forKey: AccountSettings.Key.username)
+        defaults.set("acme.ariaroute.com.example.org", forKey: AccountSettings.Key.domain)
+        SetupLinkService.repairHostedApi(in: defaults)
+        XCTAssertEqual(defaults.string(forKey: key), old)
+        defaults.set("acme.ariaroute.com", forKey: AccountSettings.Key.domain)
+        defaults.set("edge.ariaroute.com", forKey: AccountSettings.Key.registrar)
+        for origin in [old + ":8443", old + ".example.org", old + "/custom", "https://api.example.org"] {
+            defaults.set(origin, forKey: key)
+            SetupLinkService.repairHostedApi(in: defaults)
+            XCTAssertEqual(defaults.string(forKey: key), origin)
+        }
+        defaults.set(old, forKey: key)
+        SetupLinkService.repairHostedApi(in: defaults)
+        SetupLinkService.repairHostedApi(in: defaults)
+        XCTAssertEqual(defaults.string(forKey: key), "https://api.ariaroute.com")
+        XCTAssertEqual(defaults.string(forKey: AccountSettings.Key.registrar), "edge.ariaroute.com")
+        XCTAssertEqual(defaults.string(forKey: AccountSettings.Key.username), "101")
+    }
+
     func testVersionedLinksAreToldApartFromLegacyOnes() {
         XCTAssertTrue(SetupLinkService.isVersionedLink("aria://provision?v=1&url=x"))
         XCTAssertTrue(SetupLinkService.isVersionedLink("ARIA://Provision?v=1&url=x"))
