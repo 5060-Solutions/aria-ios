@@ -37,6 +37,10 @@ final class WatchSignInTests: XCTestCase {
         let register = StubURLProtocol.requests.first { $0.path == "/api/v1/devices/register" }
         XCTAssertEqual(register?.body?["platform"] as? String, WatchPlatform.platform)
         XCTAssertEqual(register?.body?["device_name"] as? String, WatchPlatform.deviceName)
+        XCTAssertEqual(register?.body?["app_version"] as? String, WatchPlatform.appVersion)
+        XCTAssertNotNil(register?.body?["app_version"])
+        XCTAssertTrue(WatchPlatform.deviceName.hasPrefix("Apple Watch"))
+        XCTAssertNil(WatchPlatform.deviceName.firstIndex(where: { "(),;".contains($0) }))
         XCTAssertEqual(register?.headers["Authorization"], "Bearer jwt-new")
         XCTAssertEqual(store.jwt, "jwt-new")
         XCTAssertEqual(store.extensionId, "e1")

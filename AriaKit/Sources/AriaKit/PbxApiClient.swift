@@ -163,15 +163,19 @@ public class PbxApiClient {
         jwt: String,
         pushToken: String,
         platform: String,
-        deviceName: String? = nil
+        deviceName: String? = nil,
+        appVersion: String? = nil
     ) async throws -> DeviceResponse {
         var body: [String: Any] = [
             "push_token": pushToken,
             "platform": platform,
         ]
-        // Only when given, so the iPhone's request stays unchanged.
-        if let deviceName {
-            body["device_name"] = deviceName
+        // Only when something is left after sanitizing; never a user-assigned name.
+        if let name = DeviceReport.sanitize(deviceName) {
+            body["device_name"] = name
+        }
+        if let version = DeviceReport.sanitize(appVersion) {
+            body["app_version"] = version
         }
 
         let data: Data
