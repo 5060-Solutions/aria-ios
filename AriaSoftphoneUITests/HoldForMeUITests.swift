@@ -24,8 +24,18 @@ final class HoldForMeUITests: AriaUITestCase {
         let assistant = element("holdForMe.greeting.assistant")
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: assistant)
         waitForExpectations(timeout: 5)
+        let start = element("holdForMe.start")
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(assistant.isHittable)
+        XCTAssertLessThanOrEqual(assistant.frame.maxY, start.frame.minY,
+                                 "The last greeting should be visible above Start")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "hold-greetings"
+        shot.lifetime = .keepAlways
+        add(shot)
         assistant.tap()
-        element("holdForMe.start").tap()
+        XCTAssertTrue(assistant.wait(for: \.isSelected, toEqual: true, timeout: 3))
+        start.tap()
         XCTAssertTrue(fixtureEvent("holdForMe.started:assistant"))
         XCTAssertTrue(element("holdForMe.start").waitForNonExistence(timeout: 5), "the sheet closes")
     }
