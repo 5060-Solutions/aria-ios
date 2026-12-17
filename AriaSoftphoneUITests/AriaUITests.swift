@@ -112,11 +112,38 @@ final class DialerUITests: AriaUITestCase {
         XCTAssertEqual(number.value as? String, "1 0 0 2")
     }
 
+    func testVideoAndAudioStayVisibleWhenAnotherDeviceCanPlaceTheCall() {
+        launch("dialer", extra: ["-video.enableOneToOne", "YES"])
+        XCTAssertTrue(element("dialKey.1").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("dialer.video").exists)
+        for digit in ["1", "0", "0", "2"] {
+            element("dialKey.\(digit)").tap()
+        }
+        let video = element("dialer.video")
+        let audio = element("dialer.call")
+        let devices = element("dialer.callFromDevice")
+        XCTAssertTrue(devices.waitForExistence(timeout: 5))
+        XCTAssertTrue(video.isHittable)
+        XCTAssertTrue(audio.isHittable)
+        XCTAssertTrue(devices.isHittable)
+        XCTAssertFalse(video.frame.intersects(audio.frame))
+        XCTAssertFalse(video.frame.intersects(devices.frame))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "video-dialer"
+        shot.lifetime = .keepAlways
+        add(shot)
+        video.tap()
+        XCTAssertTrue(element("call.screen").waitForExistence(timeout: 4))
+        assertNoSystemAlert()
+    }
+
     func testAnEmergencyNumberGoesToTheNativeDialerNotVoIP() {
-        launch("dialer")
+        launch("dialer", extra: ["-video.enableOneToOne", "YES"])
         for digit in ["9", "1", "1"] {
             element("dialKey.\(digit)").tap()
         }
+        XCTAssertFalse(element("dialer.video").exists)
+        XCTAssertFalse(element("dialer.callFromDevice").exists)
         element("dialer.call").tap()
 
         let handoff = element("fixture.emergencyHandoff")
@@ -130,6 +157,7 @@ final class DialerUITests: AriaUITestCase {
         for digit in ["1", "0", "0", "2"] {
             element("dialKey.\(digit)").tap()
         }
+        XCTAssertFalse(element("dialer.video").exists)
         element("dialer.call").tap()
         XCTAssertTrue(element("call.screen").waitForExistence(timeout: 3))
         XCTAssertFalse(element("fixture.emergencyHandoff").exists)
