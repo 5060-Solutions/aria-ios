@@ -95,7 +95,9 @@ final class NavigationUITests: AriaUITestCase {
         XCTAssertTrue(element("dialKey.5").waitForExistence(timeout: 5))
         try XCTSkipIf(isSidebarLayout, "the iPad sidebar has a Settings row instead")
         element("dialer.settings").tap()
-        XCTAssertTrue(app.switches["settings.dnd"].firstMatch.waitForExistence(timeout: 5), "Settings is open")
+        XCTAssertTrue(element("settings.menu.calling").waitForExistence(timeout: 5), "Settings is open")
+        XCTAssertTrue(app.searchFields.firstMatch.exists)
+        XCTAssertFalse(element("settings.dnd").exists)
     }
 }
 
@@ -110,11 +112,38 @@ final class DialerUITests: AriaUITestCase {
         XCTAssertEqual(number.value as? String, "1 0 0 2")
     }
 
+    func testVideoAndAudioStayVisibleWhenAnotherDeviceCanPlaceTheCall() {
+        launch("dialer", extra: ["-video.enableOneToOne", "YES"])
+        XCTAssertTrue(element("dialKey.1").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("dialer.video").exists)
+        for digit in ["1", "0", "0", "2"] {
+            element("dialKey.\(digit)").tap()
+        }
+        let video = element("dialer.video")
+        let audio = element("dialer.call")
+        let devices = element("dialer.callFromDevice")
+        XCTAssertTrue(devices.waitForExistence(timeout: 5))
+        XCTAssertTrue(video.isHittable)
+        XCTAssertTrue(audio.isHittable)
+        XCTAssertTrue(devices.isHittable)
+        XCTAssertFalse(video.frame.intersects(audio.frame))
+        XCTAssertFalse(video.frame.intersects(devices.frame))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "video-dialer"
+        shot.lifetime = .keepAlways
+        add(shot)
+        video.tap()
+        XCTAssertTrue(element("call.screen").waitForExistence(timeout: 4))
+        assertNoSystemAlert()
+    }
+
     func testAnEmergencyNumberGoesToTheNativeDialerNotVoIP() {
-        launch("dialer")
+        launch("dialer", extra: ["-video.enableOneToOne", "YES"])
         for digit in ["9", "1", "1"] {
             element("dialKey.\(digit)").tap()
         }
+        XCTAssertFalse(element("dialer.video").exists)
+        XCTAssertFalse(element("dialer.callFromDevice").exists)
         element("dialer.call").tap()
 
         let handoff = element("fixture.emergencyHandoff")
@@ -128,6 +157,7 @@ final class DialerUITests: AriaUITestCase {
         for digit in ["1", "0", "0", "2"] {
             element("dialKey.\(digit)").tap()
         }
+        XCTAssertFalse(element("dialer.video").exists)
         element("dialer.call").tap()
         XCTAssertTrue(element("call.screen").waitForExistence(timeout: 3))
         XCTAssertFalse(element("fixture.emergencyHandoff").exists)
@@ -135,8 +165,58 @@ final class DialerUITests: AriaUITestCase {
 }
 
 final class CallingSettingsUITests: AriaUITestCase {
+    func testSearchOpensCodecsAndBackKeepsTheResults() {
+        launch("settings")
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Opus")
+        XCTAssertTrue(element("settings.menu.advanced").waitForExistence(timeout: 3))
+        XCTAssertFalse(element("settings.menu.account").exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "settings-opus"
+        shot.lifetime = .keepAlways
+        add(shot)
+        search.typeText("\n")
+        XCTAssertTrue(element("codec.opus").waitForExistence(timeout: 5))
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(element("settings.menu.advanced").waitForExistence(timeout: 3))
+        XCTAssertEqual(search.value as? String, "Opus")
+        XCTAssertFalse(element("settings.menu.account").exists)
+    }
+
+    func testDirectoryPhotoActionsStayCollapsedAndRemovalRequiresConfirmation() {
+        launch("settings", extra: ["-FixtureLateDirectory"])
+        element("settings.menu.account").tap()
+        let edit = element("settings.photo.edit")
+        XCTAssertTrue(edit.waitForExistence(timeout: 12))
+        XCTAssertFalse(element("settings.photo.remove").exists)
+        edit.tap()
+        let remove = element("settings.photo.remove")
+        XCTAssertTrue(remove.waitForExistence(timeout: 3))
+        XCTAssertTrue(element("settings.photo.choose").exists)
+        remove.tap()
+        XCTAssertTrue(element("settings.photo.confirmRemove").waitForExistence(timeout: 3))
+        // Never submit the destructive action or touch the photo library.
+    }
+
+    func testAccountKeepsSignOutBehindConfirmation() {
+        launch("settings")
+        element("settings.menu.account").tap()
+        let signOut = element("settings.signOut")
+        XCTAssertTrue(signOut.waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "settings-account"
+        shot.lifetime = .keepAlways
+        add(shot)
+        signOut.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 3))
+    }
+
     func testDoNotDisturbToggles() {
         launch("settings")
+        element("settings.menu.calling").tap()
+        XCTAssertTrue(element("settings.videoCalls").waitForExistence(timeout: 5))
         let dnd = app.switches["settings.dnd"].firstMatch
         XCTAssertTrue(dnd.waitForExistence(timeout: 5))
         let before = dnd.value as? String
@@ -249,6 +329,23 @@ final class CallEncryptionUITests: AriaUITestCase {
 }
 
 final class CallScreenFixesUITests: AriaUITestCase {
+    func testTransferAndHangUpFitWithoutScrolling() {
+        for (scene, action) in [("in-call", "call.transfer"), ("in-call-two-calls", "call.completeTransfer")] {
+            launch(scene)
+            let hangUp = element("call.hangUp")
+            let transfer = element(action)
+            XCTAssertTrue(hangUp.waitForExistence(timeout: 5))
+            XCTAssertTrue(transfer.waitForExistence(timeout: 5))
+            let window = app.windows.firstMatch.frame
+            XCTAssertTrue(window.contains(hangUp.frame) && hangUp.isHittable, scene)
+            XCTAssertTrue(window.contains(transfer.frame) && transfer.isHittable, scene)
+            // The pinned footer starts 16 pt above Hang Up. Even a
+            // partially clipped control can still report as hittable.
+            XCTAssertLessThanOrEqual(transfer.frame.maxY, hangUp.frame.minY - 16, scene)
+            app.terminate()
+        }
+    }
+
     /// The keypad sheet covers the call screen's Hang-up, so End call is in
     /// the sheet: on screen, tappable, and it ends the call.
     func testEndCallIsReachableWithTheKeypadOpen() {
@@ -257,6 +354,10 @@ final class CallScreenFixesUITests: AriaUITestCase {
         element("call.keypad").tap()
         let end = element("keypad.endCall")
         XCTAssertTrue(end.waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "call-keypad"
+        shot.lifetime = .keepAlways
+        add(shot)
         XCTAssertTrue(end.isHittable, "End call can be tapped with the keypad open")
         XCTAssertTrue(app.windows.firstMatch.frame.contains(end.frame), "End call is on screen: \(end.frame)")
         end.tap()

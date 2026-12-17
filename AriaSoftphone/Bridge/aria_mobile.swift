@@ -688,6 +688,24 @@ fileprivate struct FfiConverterString: FfiConverter {
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
+    }
+}
+
 
 
 
@@ -716,6 +734,12 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
      * are already live (see `get_calls`); the call stays offered.
      */
     func acceptIncomingCall(callToken: String, preferredCodecs: [AudioCodec]) throws  -> CallInfo
+
+    /**
+     * Answer a video offer after explicit user approval. Unsupported video
+     * is rejected independently and audio can still connect.
+     */
+    func acceptVideoCall(callToken: String, preferredCodecs: [AudioCodec], videoCodecs: [VideoCodec]) throws  -> CallInfo
     
     func aiAvailable()  -> Bool
     
@@ -925,7 +949,7 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
     
     /**
      * `make_call_with_id` with an id the core picks. The app learns the id
-     * only from the `Ringing` event, which is delivered asynchronously, so
+     * only from the `Dialing` event, which is delivered asynchronously, so
      * it cannot reliably hang up before then. Prefer `make_call_with_id`.
      */
     func makeCall(uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec]) throws  -> CallInfo
@@ -934,7 +958,7 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
      * Make an outgoing call through the gateway under `call_id`, which the
      * app chose, normally with `new_outgoing_call_id()`: `outgoing-`
      * followed by 1-64 characters from `[A-Za-z0-9_-]`. Blocks until the far
-     * end answers or the call fails, after reporting `Ringing`.
+     * end answers or the call fails, after reporting `Dialing`.
      *
      * Throws `InvalidState` for a malformed id, or one that is in use or
      * was used recently, and, without using the id up or reporting
@@ -953,6 +977,12 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
      */
     func makeCallWithId(callId: String, uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec]) throws  -> CallInfo
     
+    /**
+     * Offer video for this call only. Pass platform-supported encoders
+     * and decoders in preference order. The existing methods are audio-only.
+     */
+    func makeVideoCallWithId(callId: String, uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec], videoCodecs: [VideoCodec]) throws  -> CallInfo
+
     /**
      * Notify the core of a network path change: Wi-Fi/cellular switch, a
      * new IP, back online, and on returning to the foreground. Returns at
@@ -1062,7 +1092,7 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
     /**
      * Start recording a connected call to a new WAV file at `path`
      * (replaced if it exists): 16-bit PCM mono at the call's codec rate
-     * (8000 Hz, or 48000 Hz for Opus), the far end and this end mixed, plus
+     * (8000 Hz, 16000 Hz for G.722 or 48000 Hz for Opus), the far end and this end mixed, plus
      * the other far end while the call is in a conference. Held time is
      * recorded as silence. Reports the call with `recording` true. Throws
      * `InvalidState` for an unknown, ringing or already recorded call, and
@@ -1171,6 +1201,11 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
      */
     func updatePushToken(deviceId: String, newToken: String) throws 
     
+    /**
+     * Present only on a connected call that negotiated a video track.
+     */
+    func videoSession(callId: String)  -> VideoSession?
+
 }
 /**
  * The main mobile SIP engine interface.
@@ -1266,6 +1301,22 @@ open func acceptIncomingCall(callToken: String, preferredCodecs: [AudioCodec])th
             self.uniffiCloneHandle(),
         FfiConverterString.lower(callToken),
         FfiConverterSequenceTypeAudioCodec.lower(preferredCodecs),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * Answer a video offer after explicit user approval. Unsupported video
+     * is rejected independently and audio can still connect.
+     */
+open func acceptVideoCall(callToken: String, preferredCodecs: [AudioCodec], videoCodecs: [VideoCodec])throws  -> CallInfo  {
+    return try  FfiConverterTypeCallInfo_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_video_call(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callToken),
+        FfiConverterSequenceTypeAudioCodec.lower(preferredCodecs),
+        FfiConverterSequenceTypeVideoCodec.lower(videoCodecs),uniffiCallStatus
     )
 })
 }
@@ -1703,7 +1754,7 @@ open func isRecording(callId: String) -> Bool  {
     
     /**
      * `make_call_with_id` with an id the core picks. The app learns the id
-     * only from the `Ringing` event, which is delivered asynchronously, so
+     * only from the `Dialing` event, which is delivered asynchronously, so
      * it cannot reliably hang up before then. Prefer `make_call_with_id`.
      */
 open func makeCall(uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec])throws  -> CallInfo  {
@@ -1722,7 +1773,7 @@ open func makeCall(uri: String, credentials: SipCredentials, preferredCodecs: [A
      * Make an outgoing call through the gateway under `call_id`, which the
      * app chose, normally with `new_outgoing_call_id()`: `outgoing-`
      * followed by 1-64 characters from `[A-Za-z0-9_-]`. Blocks until the far
-     * end answers or the call fails, after reporting `Ringing`.
+     * end answers or the call fails, after reporting `Dialing`.
      *
      * Throws `InvalidState` for a malformed id, or one that is in use or
      * was used recently, and, without using the id up or reporting
@@ -1752,6 +1803,24 @@ open func makeCallWithId(callId: String, uri: String, credentials: SipCredential
 })
 }
     
+    /**
+     * Offer video for this call only. Pass platform-supported encoders
+     * and decoders in preference order. The existing methods are audio-only.
+     */
+open func makeVideoCallWithId(callId: String, uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec], videoCodecs: [VideoCodec])throws  -> CallInfo  {
+    return try  FfiConverterTypeCallInfo_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_make_video_call_with_id(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),
+        FfiConverterString.lower(uri),
+        FfiConverterTypeSipCredentials_lower(credentials),
+        FfiConverterSequenceTypeAudioCodec.lower(preferredCodecs),
+        FfiConverterSequenceTypeVideoCodec.lower(videoCodecs),uniffiCallStatus
+    )
+})
+}
+
     /**
      * Notify the core of a network path change: Wi-Fi/cellular switch, a
      * new IP, back online, and on returning to the foreground. Returns at
@@ -1952,7 +2021,7 @@ open func setMute(callId: String, muted: Bool)throws   {try rustCallWithError(Ff
     /**
      * Start recording a connected call to a new WAV file at `path`
      * (replaced if it exists): 16-bit PCM mono at the call's codec rate
-     * (8000 Hz, or 48000 Hz for Opus), the far end and this end mixed, plus
+     * (8000 Hz, 16000 Hz for G.722 or 48000 Hz for Opus), the far end and this end mixed, plus
      * the other far end while the call is in a conference. Held time is
      * recorded as silence. Reports the call with `recording` true. Throws
      * `InvalidState` for an unknown, ringing or already recorded call, and
@@ -2133,6 +2202,19 @@ open func updatePushToken(deviceId: String, newToken: String)throws   {try rustC
 }
 }
     
+    /**
+     * Present only on a connected call that negotiated a video track.
+     */
+open func videoSession(callId: String) -> VideoSession?  {
+    return try!  FfiConverterOptionTypeVideoSession.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_ariamobileengine_video_session(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(callId),uniffiCallStatus
+    )
+})
+}
+
 
     
 }
@@ -2176,6 +2258,218 @@ public func FfiConverterTypeAriaMobileEngine_lift(_ handle: UInt64) throws -> Ar
 #endif
 @Sendable public func FfiConverterTypeAriaMobileEngine_lower(_ value: AriaMobileEngine) -> UInt64 {
     return FfiConverterTypeAriaMobileEngine.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Bound to one negotiated call. Hangup invalidates retained handles.
+ * Only compressed frames cross the language boundary. All methods return
+ * immediately. Poll on a media worker rather than the UI thread.
+ */
+public protocol VideoSessionProtocol: AnyObject, Sendable {
+
+    func info()  -> VideoInfo
+
+    func receiveFrame()  -> VideoFrame?
+
+    /**
+     * Request a new keyframe from the remote encoder after decoder loss.
+     */
+    func requestKeyframe()
+
+    /**
+     * Capture time is monotonic microseconds, not wall-clock time.
+     * False means the frame was dropped or sending is disabled.
+     */
+    func sendFrame(data: Data, captureTimeUs: UInt64)  -> Bool
+
+    /**
+     * False after hangup or if the peer cannot receive. A hold disables
+     * sending. The host must stop the camera and explicitly resume.
+     */
+    func setSending(enabled: Bool)  -> Bool
+
+    /**
+     * True when the local platform encoder should produce a sync frame.
+     */
+    func takeKeyframeRequest()  -> Bool
+
+}
+/**
+ * Bound to one negotiated call. Hangup invalidates retained handles.
+ * Only compressed frames cross the language boundary. All methods return
+ * immediately. Poll on a media worker rather than the UI thread.
+ */
+open class VideoSession: VideoSessionProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aria_mobile_core_fn_clone_videosession(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aria_mobile_core_fn_free_videosession(handle, $0) }
+    }
+
+
+
+
+open func info() -> VideoInfo  {
+    return try!  FfiConverterTypeVideoInfo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_videosession_info(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+
+open func receiveFrame() -> VideoFrame?  {
+    return try!  FfiConverterOptionTypeVideoFrame.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_videosession_receive_frame(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * Request a new keyframe from the remote encoder after decoder loss.
+     */
+open func requestKeyframe()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_videosession_request_keyframe(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+
+    /**
+     * Capture time is monotonic microseconds, not wall-clock time.
+     * False means the frame was dropped or sending is disabled.
+     */
+open func sendFrame(data: Data, captureTimeUs: UInt64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_videosession_send_frame(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(data),
+        FfiConverterUInt64.lower(captureTimeUs),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * False after hangup or if the peer cannot receive. A hold disables
+     * sending. The host must stop the camera and explicitly resume.
+     */
+open func setSending(enabled: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_videosession_set_sending(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(enabled),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * True when the local platform encoder should produce a sync frame.
+     */
+open func takeKeyframeRequest() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_method_videosession_take_keyframe_request(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+
+
+
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVideoSession: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = VideoSession
+
+    public static func lift(_ handle: UInt64) throws -> VideoSession {
+        return VideoSession(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: VideoSession) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoSession {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: VideoSession, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoSession_lift(_ handle: UInt64) throws -> VideoSession {
+    return try FfiConverterTypeVideoSession.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVideoSession_lower(_ value: VideoSession) -> UInt64 {
+    return FfiConverterTypeVideoSession.lower(value)
 }
 
 
@@ -3967,6 +4261,158 @@ public func FfiConverterTypeSipCredentials_lift(_ buf: RustBuffer) throws -> Sip
 
 
 /**
+ * One complete Annex B access unit or raw VP8 picture. The timestamp
+ * wraps at 2^32 ticks of the remote 90 kHz clock.
+ */
+public struct VideoFrame: Equatable, Hashable {
+    public var data: Data
+    public var timestamp: UInt32
+    public var keyframe: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(data: Data, timestamp: UInt32, keyframe: Bool) {
+        self.data = data
+        self.timestamp = timestamp
+        self.keyframe = keyframe
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VideoFrame: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVideoFrame: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoFrame {
+        return
+            try VideoFrame(
+                data: FfiConverterData.read(from: &buf),
+                timestamp: FfiConverterUInt32.read(from: &buf),
+                keyframe: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VideoFrame, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.data, into: &buf)
+        FfiConverterUInt32.write(value.timestamp, into: &buf)
+        FfiConverterBool.write(value.keyframe, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoFrame_lift(_ buf: RustBuffer) throws -> VideoFrame {
+    return try FfiConverterTypeVideoFrame.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVideoFrame_lower(_ value: VideoFrame) -> RustBuffer {
+    return FfiConverterTypeVideoFrame.lower(value)
+}
+
+
+/**
+ * Transport state. Host applications still need local user consent and
+ * camera permission before enabling transmission.
+ */
+public struct VideoInfo: Equatable, Hashable {
+    public var codec: VideoCodec
+    public var encrypted: Bool
+    public var canSend: Bool
+    public var canReceive: Bool
+    public var sending: Bool
+    public var paused: Bool
+    public var ended: Bool
+    public var sentPackets: UInt64
+    public var receivedPackets: UInt64
+    public var droppedFrames: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(codec: VideoCodec, encrypted: Bool, canSend: Bool, canReceive: Bool, sending: Bool, paused: Bool, ended: Bool, sentPackets: UInt64, receivedPackets: UInt64, droppedFrames: UInt64) {
+        self.codec = codec
+        self.encrypted = encrypted
+        self.canSend = canSend
+        self.canReceive = canReceive
+        self.sending = sending
+        self.paused = paused
+        self.ended = ended
+        self.sentPackets = sentPackets
+        self.receivedPackets = receivedPackets
+        self.droppedFrames = droppedFrames
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VideoInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVideoInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoInfo {
+        return
+            try VideoInfo(
+                codec: FfiConverterTypeVideoCodec.read(from: &buf),
+                encrypted: FfiConverterBool.read(from: &buf),
+                canSend: FfiConverterBool.read(from: &buf),
+                canReceive: FfiConverterBool.read(from: &buf),
+                sending: FfiConverterBool.read(from: &buf),
+                paused: FfiConverterBool.read(from: &buf),
+                ended: FfiConverterBool.read(from: &buf),
+                sentPackets: FfiConverterUInt64.read(from: &buf),
+                receivedPackets: FfiConverterUInt64.read(from: &buf),
+                droppedFrames: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VideoInfo, into buf: inout [UInt8]) {
+        FfiConverterTypeVideoCodec.write(value.codec, into: &buf)
+        FfiConverterBool.write(value.encrypted, into: &buf)
+        FfiConverterBool.write(value.canSend, into: &buf)
+        FfiConverterBool.write(value.canReceive, into: &buf)
+        FfiConverterBool.write(value.sending, into: &buf)
+        FfiConverterBool.write(value.paused, into: &buf)
+        FfiConverterBool.write(value.ended, into: &buf)
+        FfiConverterUInt64.write(value.sentPackets, into: &buf)
+        FfiConverterUInt64.write(value.receivedPackets, into: &buf)
+        FfiConverterUInt64.write(value.droppedFrames, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoInfo_lift(_ buf: RustBuffer) throws -> VideoInfo {
+    return try FfiConverterTypeVideoInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVideoInfo_lower(_ value: VideoInfo) -> RustBuffer {
+    return FfiConverterTypeVideoInfo.lower(value)
+}
+
+
+/**
  * Audio codec selection.
  */
 
@@ -3976,6 +4422,7 @@ public enum AudioCodec: Equatable, Hashable {
     case pcma
     case opus
     case g729
+    case g722
 
 
 
@@ -4005,6 +4452,8 @@ public struct FfiConverterTypeAudioCodec: FfiConverterRustBuffer {
         
         case 4: return .g729
         
+        case 5: return .g722
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -4028,6 +4477,10 @@ public struct FfiConverterTypeAudioCodec: FfiConverterRustBuffer {
         case .g729:
             writeInt(&buf, Int32(4))
         
+
+        case .g722:
+            writeInt(&buf, Int32(5))
+
         }
     }
 }
@@ -4293,11 +4746,23 @@ public enum CallState: Equatable, Hashable {
     
     case idle
     case incoming
+    /**
+     * 180 or 183 without SDP. Play local ringback only in this state.
+     */
     case ringing
     case connecting
     case connected
     case onHold
     case ended
+    /**
+     * Outgoing call setup, including 100 Trying. Play no local ringback.
+     */
+    case dialing
+    /**
+     * Incoming audio on a provisional 180 or 183. Start playback alone.
+     * No capture, outgoing RTP or local ringback until the call is answered.
+     */
+    case earlyMedia
 
 
 
@@ -4333,6 +4798,10 @@ public struct FfiConverterTypeCallState: FfiConverterRustBuffer {
         
         case 7: return .ended
         
+        case 8: return .dialing
+
+        case 9: return .earlyMedia
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -4367,6 +4836,14 @@ public struct FfiConverterTypeCallState: FfiConverterRustBuffer {
         
         case .ended:
             writeInt(&buf, Int32(7))
+
+
+        case .dialing:
+            writeInt(&buf, Int32(8))
+
+
+        case .earlyMedia:
+            writeInt(&buf, Int32(9))
         
         }
     }
@@ -4978,6 +5455,75 @@ public func FfiConverterTypeProvisionError_lift(_ buf: RustBuffer) throws -> Pro
 @Sendable public func FfiConverterTypeProvisionError_lower(_ value: ProvisionError) -> RustBuffer {
     return FfiConverterTypeProvisionError.lower(value)
 }
+
+
+/**
+ * Encoded access units passed between the camera pipeline and RTP.
+ */
+
+public enum VideoCodec: Equatable, Hashable {
+
+    case h264
+    case vp8
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VideoCodec: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVideoCodec: FfiConverterRustBuffer {
+    typealias SwiftType = VideoCodec
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoCodec {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .h264
+
+        case 2: return .vp8
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VideoCodec, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .h264:
+            writeInt(&buf, Int32(1))
+
+
+        case .vp8:
+            writeInt(&buf, Int32(2))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVideoCodec_lift(_ buf: RustBuffer) throws -> VideoCodec {
+    return try FfiConverterTypeVideoCodec.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVideoCodec_lower(_ value: VideoCodec) -> RustBuffer {
+    return FfiConverterTypeVideoCodec.lower(value)
+}
+
 
 
 
@@ -5611,6 +6157,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeVideoSession: FfiConverterRustBuffer {
+    typealias SwiftType = VideoSession?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeVideoSession.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeVideoSession.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAiCallInsight: FfiConverterRustBuffer {
     typealias SwiftType = AiCallInsight?
 
@@ -5771,6 +6341,30 @@ fileprivate struct FfiConverterOptionTypeOriginateRefer: FfiConverterRustBuffer 
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeOriginateRefer.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeVideoFrame: FfiConverterRustBuffer {
+    typealias SwiftType = VideoFrame?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeVideoFrame.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeVideoFrame.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -6071,6 +6665,31 @@ fileprivate struct FfiConverterSequenceTypeAudioCodec: FfiConverterRustBuffer {
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeVideoCodec: FfiConverterRustBuffer {
+    typealias SwiftType = [VideoCodec]
+
+    public static func write(_ value: [VideoCodec], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeVideoCodec.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [VideoCodec] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [VideoCodec]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeVideoCodec.read(from: &buf))
+        }
+        return seq
+    }
+}
 /**
  * Initialize the Rust runtime. Must be called once at app startup.
  */
@@ -6102,6 +6721,17 @@ public func newOutgoingCallId() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_aria_mobile_core_fn_func_new_outgoing_call_id(uniffiCallStatus
+    )
+})
+}
+/**
+ * Compatible video codecs in an incoming offer. No devices or sockets open.
+ */
+public func offeredVideoCodecs(sdp: String) -> [VideoCodec]  {
+    return try!  FfiConverterSequenceTypeVideoCodec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_aria_mobile_core_fn_func_offered_video_codecs(
+        FfiConverterString.lower(sdp),uniffiCallStatus
     )
 })
 }
@@ -6171,6 +6801,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aria_mobile_core_checksum_func_new_outgoing_call_id() != 37587) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aria_mobile_core_checksum_func_offered_video_codecs() != 30551) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aria_mobile_core_checksum_func_provision_preview() != 37414) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6181,6 +6814,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_incoming_call() != 47765) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_video_call() != 56460) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_available() != 24487) {
@@ -6279,6 +6915,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call_with_id() != 34753) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_video_call_with_id() != 61218) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change() != 35585) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6340,6 +6979,27 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_push_token() != 64747) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_ariamobileengine_video_session() != 18408) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_videosession_info() != 63729) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_videosession_receive_frame() != 36715) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_videosession_request_keyframe() != 25038) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_videosession_send_frame() != 59321) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_videosession_set_sending() != 2941) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aria_mobile_core_checksum_method_videosession_take_keyframe_request() != 38160) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aria_mobile_core_checksum_constructor_ariamobileengine_new() != 48090) {

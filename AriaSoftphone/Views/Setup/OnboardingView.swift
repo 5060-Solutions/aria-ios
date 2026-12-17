@@ -118,7 +118,7 @@ struct OnboardingView: View {
                               detail: "Names for numbers, and calling people you know.")
                 if method == .qr {
                     PermissionRow(systemImage: "camera.fill", title: "Camera",
-                                  detail: "Only to scan your setup code.")
+                                  detail: "To scan your setup code or preview your camera for optional video calls.")
                 }
             }
             Spacer(minLength: Space.xl)

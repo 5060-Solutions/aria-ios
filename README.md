@@ -34,8 +34,9 @@ Aria puts your business extension on your iPhone. Calls ring like ordinary phone
 - **Visual voicemail** with a badge on the app icon for new messages
 - **QR setup**: scan the code from your administrator, nothing to type
 - English, Spanish, German and French; light and dark
-
-**In the next release** (1.1.0, in App Store review): app lock with Face ID, Require Encryption, encryption at rest for history and recordings, call from another device, caller verification, and opt-in Bluetooth proximity hand-off (off by default).
+- **One-to-one video** with a private preview and a separate Share video button
+- **Searchable settings** for calls, account details, security and codec preferences
+- **Privacy** with app lock, encrypted history and recordings, and an option to require encrypted calls
 
 <table>
   <tr>
@@ -71,8 +72,8 @@ Native iOS softphone built with SwiftUI, CallKit, and PushKit. Uses [aria-mobile
 - **Messages** -- business texting (SMS/MMS) on the numbers a seat is assigned: conversations per inbox with unread state, threads with delivery status, photos, a segment counter, live refresh (WebSocket plus a 15 s poll), and notification taps that open the thread. Uses the extension-login JWT against `/api/v1/tenants/{id}/messaging/...`
 - **Call move** -- a banner ("Call with X on Desk phone · Move here") when a call is live on another of your devices, and "Move to…" in the call's menu. The PBX swaps the device leg and the far party stays connected; this app never sends or accepts SIP `Replaces`. "Move here" pulls the call (the core's `pull_call`, a call to `*11` the PBX answers at once), shown as the pulled call's party, with "Moving call here…" until it is up; a busy call (491) is pulled once more after a second, and a call the PBX node does not hold (404, the other node of a cluster) is moved with the API instead. A move this phone asked for is answered straight away, with no ringing screen (it needs `moveId` in the VoIP push, see below). A call that moves away ends with "Moved to <device>" ("another device" when unknown), and a call whose audio is recovering after a network change shows "Reconnecting…"; the core plays the cues
 - **A call coming back** -- when a move cannot finish and the device the call was on has already let go, the PBX rings the call back to all your devices (`X-Aria-Returning`). It rings as the other party, and the incoming screen and CallKit add "Your call is coming back". An emergency call keeps coming back until it is answered.
-- **Call handoff** -- Settings > Call handoff: suggest nearby calls, move a call when you leave, and an opt-in, off-by-default Bluetooth LE hint. This phone only scans (iOS cannot advertise a token) for the service UUID in `docs/ble-proximity.md` of aria-cloud-pbx, and reports what it hears; reliable while the app is open or a call is up; with the app in the background it is best effort and has no heartbeat, since iOS decides when a scan delivers anything and Aria only reports what it hears then (`bluetooth-central`, which a call handed off from a locked iPhone needs). The PBX's answer to every report is honored: turning Bluetooth off on another device or the web stops the scan. Wi-Fi is reported as a SHA-256 of the interface's subnet, never the SSID, so no Location permission is needed
-- **Hold for me** -- in the call's overflow menu on an answered outgoing call: the PBX waits on hold and rings you when a person answers. A card and a Live Activity show the wait, and Settings > Hold for me sets the default greeting. Hidden unless `GET /api/v1/me` lists `hold_for_me` in `features`
+- **Call handoff** -- Settings → Calls & video → Call handoff: suggest nearby calls, move a call when you leave, and an opt-in, off-by-default Bluetooth LE hint. This phone only scans (iOS cannot advertise a token) for the service UUID in `docs/ble-proximity.md` of aria-cloud-pbx, and reports what it hears; reliable while the app is open or a call is up; with the app in the background it is best effort and has no heartbeat, since iOS decides when a scan delivers anything and Aria only reports what it hears then (`bluetooth-central`, which a call handed off from a locked iPhone needs). The PBX's answer to every report is honored: turning Bluetooth off on another device or the web stops the scan. Wi-Fi is reported as a SHA-256 of the interface's subnet, never the SSID, so no Location permission is needed
+- **Hold for me** -- in the call's overflow menu on an answered outgoing call: the PBX waits on hold and rings you when a person answers. A card and a Live Activity show the wait, and Settings → Calls & video → Hold for me sets the default greeting. Hidden unless `GET /api/v1/me` lists `hold_for_me` in `features`
 - **Voicemail** -- list, play, mark read and delete messages via the Aria PBX API
 - **QR provisioning** -- scan, review the server it points to, then sign in
 - **Outgoing calls** -- routed through the push gateway B2BUA
@@ -89,6 +90,40 @@ Every Hold for me surface is hidden until the PBX offers it (`features` contains
 Alert pushes with `data.type == "hold_wait"` and `aps.category` `HOLD_WAIT` get a "Call again" action that redials `remote_number`; a plain tap opens the app to a banner with the same button. The category is always registered and does nothing unless a PBX that supports Hold for me sends such a push.
 
 For whoever signs the build: register the App ID `com.solutions5060.aria.ios.holdactivity` (the Live Activity extension) and give it a provisioning profile. No App Group is needed.
+
+## Finding a setting
+
+On iPhone, open the gear on the dialer. On iPad, choose **Settings** in the sidebar. Search for **Opus** to open codec preferences, **DND** for Do Not Disturb or **camera** for video calls. Back returns to your results.
+
+Open **Account** for connection details and sign-out. If your company directory supports photos, **Your Photo** lets you change your picture or confirm its removal.
+
+## Audio codecs
+
+Opus, G.711 µ-law and G.711 A-law are enabled by default. To add G.722
+wideband audio, enable it in **Settings → Advanced → Codecs** and move it below Opus.
+G.722 uses 16 kHz audio with an 8 kHz RTP clock. Existing codec choices
+stay in place after an upgrade. G.729 is also available on compatible routes.
+
+## One-to-one video
+
+Video is off by default. Turn on **Allow video calls** in **Settings → Calls & video** and use the video
+button beside Call on the keypad or choose a video answer inside the app. Ordinary
+answers keep the call audio-only. Both phones and any anchoring PBX relay
+must agree on video. An audio-only answer keeps the voice call connected.
+
+When the call connects, tap the video tile to open the controls. If you also have a desk phone, the device picker moves to the top of the dialer when video is available.
+
+**Preview camera** opens a local preview after permission. Only **Share
+video** sends camera frames. **Stop video**, dismissing the panel, hold
+and leaving the foreground stop sharing. Returning to the call needs a
+new Share action. Check the encryption label on the video panel.
+
+AVFoundation and VideoToolbox handle H.264 constrained baseline at level 3.1. The camera targets 640 × 360 or 360 × 640 at up to 24 fps.
+Build with [Aria Mobile Core](https://github.com/5060-Solutions/aria-mobile-core) and regenerate
+bindings and native libraries together. For example, from this checkout
+run `RUST_DIR=../aria-mobile-core AI=0 ./build-rust.sh debug`.
+
+`CallVideoTests` exercises H.264 encode, transport format and decode in the simulator. Use an iPhone for capture and interruption checks.
 
 ## Requirements
 

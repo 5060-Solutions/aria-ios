@@ -5,6 +5,12 @@ import SwiftUI
 final class IPadLayoutTests: XCTestCase {
     // MARK: Dial pad
 
+    func testTransientEmptyGeometryCannotProduceNegativeDialKeys() {
+        XCTAssertEqual(DialPadMetrics.fitting(width: -40, height: -80), .base)
+        XCTAssertEqual(DialPadMetrics.fitting(width: 320, height: -230, rows: 4), .base)
+        XCTAssertEqual(DialPadMetrics.fitting(width: 0, height: 380), .base)
+    }
+
     func testPadGrowsOnALargePhone() {
         // iPhone Pro Max: 440 pt wide, about 600 pt left for the pad.
         let m = DialPadMetrics.fitting(width: 400, height: 600)

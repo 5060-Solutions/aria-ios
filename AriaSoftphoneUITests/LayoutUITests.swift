@@ -122,6 +122,7 @@ final class LayoutUITests: AriaUITestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         launch("settings")
+        element("settings.menu.calling").tap()
         let dnd = element("settings.dnd")
         XCTAssertTrue(dnd.waitForExistence(timeout: 5))
         try XCTSkipUnless(isSidebarLayout, "Settings is a sheet at compact width")

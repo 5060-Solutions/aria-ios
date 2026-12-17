@@ -11,53 +11,68 @@ struct YourPhotoRow: View {
     @State private var isWorking = false
     @State private var errorMessage: String?
 
+    @State private var isExpanded: Bool
+    @State private var confirmRemoval = false
+
+    init(expanded: Bool = false) {
+        _isExpanded = State(initialValue: expanded)
+    }
+
     static func isShown(directory: CompanyDirectory) -> Bool {
         directory.isAvailable && !directory.photoRouteMissing && directory.ownEntry != nil
     }
 
     var body: some View {
         if Self.isShown(directory: directory), let own = directory.ownEntry {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                HStack(spacing: Space.s) {
-                    VStack(alignment: .leading, spacing: Space.hairline) {
-                        Text("Your Photo")
-                            .ariaFont(.body)
-                            .foregroundStyle(AriaColor.onSurface)
-                        Text("Your colleagues see it in their directory and when you call.")
-                            .ariaFont(.bodySmall)
-                            .foregroundStyle(AriaColor.onSurfaceVariant)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if isWorking {
-                        ProgressView()
-                    }
-                }
-                HStack(spacing: Space.s) {
+            DisclosureGroup(isExpanded: $isExpanded) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Your colleagues see it in their directory and when you call.")
+                        .ariaFont(.bodySmall)
+                        .foregroundStyle(AriaColor.onSurfaceVariant)
+                        .fixedSize(horizontal: false, vertical: true)
                     PhotosPicker(selection: $item, matching: .images, photoLibrary: .shared()) {
                         Label(own.photo == nil ? "Choose Photo" : "Change Photo", systemImage: "photo")
+                            .frame(minHeight: ComponentSize.iconButton)
                     }
-                    .disabled(isWorking)
                     .accessibilityIdentifier("settings.photo.choose")
                     if own.photo != nil {
                         Button(role: .destructive) {
-                            Task { await remove() }
+                            confirmRemoval = true
                         } label: {
-                            Text("Remove")
+                            Label("Remove", systemImage: "trash")
+                                .frame(minHeight: ComponentSize.iconButton)
                         }
-                        .disabled(isWorking)
+                        .accessibilityIdentifier("settings.photo.remove")
+                        .confirmationDialog("Remove your photo?", isPresented: $confirmRemoval,
+                                            titleVisibility: .visible) {
+                            Button("Remove", role: .destructive) { Task { await remove() } }
+                                .accessibilityIdentifier("settings.photo.confirmRemove")
+                            Button("Cancel", role: .cancel) {}
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, Space.xs)
                 .ariaFont(.body)
                 .buttonStyle(.borderless)
-                if let errorMessage {
-                    Banner(message: .error(errorMessage))
+                .disabled(isWorking)
+            } label: {
+                HStack(spacing: Space.s) {
+                    Label("Your Photo", systemImage: "camera")
+                        .ariaFont(.body)
+                        .foregroundStyle(AriaColor.onSurface)
+                    if isWorking { ProgressView() }
                 }
+                .frame(minHeight: ComponentSize.row)
+                .accessibilityIdentifier("settings.photo.edit")
             }
-            .padding(.vertical, Space.s)
+            .tint(AriaColor.primary)
             .onChange(of: item) { _, picked in
                 guard let picked else { return }
                 Task { await upload(picked) }
+            }
+            if let errorMessage {
+                Banner(message: .error(errorMessage))
             }
             RowDivider()
         }

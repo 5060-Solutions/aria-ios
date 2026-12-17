@@ -5,7 +5,9 @@ import AudioToolbox
 /// contact match line, the 4×3 keys, and Call with backspace.
 struct DialerView: View {
     @EnvironmentObject var callManager: CallManager
+    @AppStorage(CallVideo.preference) private var videoEnabled = false
     @EnvironmentObject var sipEngine: SipEngineManager
+    @ObservedObject private var originate = OriginateModel.shared
     @ObservedObject private var selfService = SelfService.shared
     @ObservedObject private var history = CallHistoryStore.shared
     @ObservedObject private var directory = ContactDirectory.shared
@@ -90,7 +92,13 @@ struct DialerView: View {
                     showConnection = true
                 }
                 HStack {
-                    HeaderMark()
+                    // Keep the video action visible beside Call even for
+                    // accounts with a desk phone or another online device.
+                    if canDialVideo && originate.offersMenu(for: dialedNumber) {
+                        deviceMenu(size: 44)
+                    } else {
+                        HeaderMark()
+                    }
                     Spacer()
                     // iPhone: Settings is not a tab, so it opens from here.
                     if let showAppSettings {
@@ -223,13 +231,36 @@ struct DialerView: View {
         }
     }
 
+    private var canDialVideo: Bool {
+        videoEnabled && callManager.activeCall == nil && CallVideo.mayDial(dialedNumber)
+    }
+
+    private func deviceMenu(size: CGFloat) -> some View {
+        CallFromDeviceMenu(number: dialedNumber, size: size) { dialedNumber = "" }
+    }
+
     private func bottomRow(_ metrics: DialPadMetrics) -> some View {
         Grid(horizontalSpacing: metrics.gapH) {
             GridRow {
-                CallFromDeviceMenu(number: dialedNumber, size: metrics.key) { dialedNumber = "" }
+                if canDialVideo {
+                    Button {
+                        call(video: true)
+                    } label: {
+                        Image(systemName: "video.fill")
+                            .font(.title2)
+                            .foregroundStyle(AriaColor.primary)
+                            .frame(width: metrics.key, height: metrics.key)
+                            .contentShape(.circle)
+                    }
+                    .disabled(originate.isBusy)
+                    .accessibilityLabel(Text("Video call"))
+                    .accessibilityIdentifier("dialer.video")
+                } else {
+                    deviceMenu(size: metrics.key)
+                }
 
                 CallActionButton(role: .call, accessibilityLabel: String(localized: "Call"),
-                                 diameter: metrics.callButton, action: call)
+                                 diameter: metrics.callButton, action: { call() })
                     .accessibilityIdentifier("dialer.call")
                     .accessibilityHint(dialedNumber.isEmpty ? Text("Shows the last number you called") : Text(""))
                     .frame(width: metrics.key)
@@ -278,7 +309,7 @@ struct DialerView: View {
         keyTaps += 1
     }
 
-    private func call() {
+    private func call(video: Bool = false) {
         guard !dialedNumber.isEmpty else {
             // As in Phone: an empty Call brings back the last number dialed.
             if let last = history.records.first(where: { $0.direction == .outbound }) {
@@ -286,7 +317,7 @@ struct DialerView: View {
             }
             return
         }
-        switch callManager.startOutgoingCall(uri: dialedNumber) {
+        switch callManager.startOutgoingCall(uri: dialedNumber, video: video) {
         case .placed:
             dialedNumber = ""
         case .emergencyHandoff:

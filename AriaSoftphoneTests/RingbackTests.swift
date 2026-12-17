@@ -3,7 +3,7 @@ import AVFoundation
 import XCTest
 @testable import AriaSoftphone
 
-/// Ringback on outgoing calls: when it is wanted, the delay before it starts,
+/// Ringback on outgoing calls: which provisional replies start it,
 /// how it stops, and the tone itself.
 final class RingbackTests: XCTestCase {
 
@@ -25,51 +25,18 @@ final class RingbackTests: XCTestCase {
         }
     }
 
-    /// A clock the test moves by hand; runs what falls due.
-    private final class FakeScheduler: RingbackScheduler {
-        private struct Task {
-            let id: Int
-            let due: TimeInterval
-            let action: () -> Void
-        }
-
-        var now: TimeInterval = 0
-        private var tasks: [Task] = []
-        private var nextId = 0
-
-        var pending: Int { tasks.count }
-
-        func schedule(after delay: TimeInterval, _ action: @escaping () -> Void) -> () -> Void {
-            nextId += 1
-            let id = nextId
-            tasks.append(Task(id: id, due: now + delay, action: action))
-            return { [weak self] in self?.tasks.removeAll { $0.id == id } }
-        }
-
-        func advance(_ seconds: TimeInterval) {
-            now += seconds
-            while let task = tasks.filter({ $0.due <= now + 1e-9 }).min(by: { $0.due < $1.due }) {
-                tasks.removeAll { $0.id == task.id }
-                task.action()
-            }
-        }
-    }
-
     private var output: FakeOutput!
-    private var clock: FakeScheduler!
     private var controller: RingbackController!
-    private let delay = RingbackController.startDelay
 
     override func setUp() {
         super.setUp()
         output = FakeOutput()
-        clock = FakeScheduler()
-        controller = RingbackController(output: output, scheduler: clock)
+        controller = RingbackController(output: output)
     }
 
     // MARK: - Calls
 
-    private enum Phase { case dialing, ringing, answered, ended }
+    private enum Phase { case dialing, ringing, earlyMedia, answered, ended }
 
     private func outgoing(_ phase: Phase) -> ActiveCall {
         var call = ActiveCall(
@@ -82,6 +49,8 @@ final class RingbackTests: XCTestCase {
             break
         case .ringing:
             call.isRinging = true
+        case .earlyMedia:
+            call.hasEarlyMedia = true
         case .answered:
             call.isRinging = true
             call.callId = "out-1"
@@ -111,11 +80,9 @@ final class RingbackTests: XCTestCase {
         controller.update(shouldPlay: RingbackPolicy.shouldPlay(calls))
     }
 
-    /// Publishes each phase, then lets the start delay pass.
     private func drive(_ phases: Phase?...) {
         for phase in phases {
             publish(phase)
-            clock.advance(delay)
         }
     }
 
@@ -213,7 +180,7 @@ final class RingbackTests: XCTestCase {
         // End to end with the real bridge (no engine: it keeps the request
         // and its suppression, which is what decides whether the tone plays).
         let bridge = iOSAudioBridge()
-        controller = RingbackController(output: bridge, scheduler: clock)
+        controller = RingbackController(output: bridge)
         let ringing = outgoing(.ringing)
         func publish(firstHeld: Bool) {
             controller.update(shouldPlay: RingbackPolicy.shouldPlay([firstCall(held: firstHeld), ringing]))
@@ -221,18 +188,15 @@ final class RingbackTests: XCTestCase {
         var toneOn: Bool { bridge.ringbackRequested && !bridge.ringbackSuppressed }
 
         publish(firstHeld: true)
-        clock.advance(delay)
         XCTAssertTrue(toneOn, "the second call rings out while the first is held")
 
         // The user resumes the first call; its audio starts.
         publish(firstHeld: false)
         bridge.onPlaybackAudio(samples: [Int16](repeating: 100, count: 160), sampleRate: 8000)
-        clock.advance(delay)
         XCTAssertFalse(toneOn, "no ringback over the resumed call")
 
         // The user holds it again: the second call is still ringing.
         publish(firstHeld: true)
-        clock.advance(delay)
         XCTAssertTrue(toneOn, "ringback comes back for the call still ringing")
 
         bridge.stopRingback()
@@ -240,43 +204,31 @@ final class RingbackTests: XCTestCase {
 
     // MARK: - Controller
 
-    func testStartsOnlyAfterTheDelayOnceRinging() {
-        publish(.ringing)
-        clock.advance(delay - 0.001)
+    func testRealRingingStartsImmediatelyAndEarlyAudioStopsIt() {
+        publish(.dialing)
         XCTAssertFalse(output.playing)
-        XCTAssertEqual(output.events, [])
-        clock.advance(0.001)
+        publish(.ringing)
         XCTAssertTrue(output.playing)
-        XCTAssertTrue(controller.playing)
-        XCTAssertEqual(output.events, ["start"])
-    }
-
-    func testACallThatFailsAtOnceNeverRings() {
-        // The core reports ringing at dial time; busy, 404 or unreachable
-        // come back well inside the delay.
-        publish(.ringing)
-        clock.advance(0.3)
-        publish(nil)
-        clock.advance(10 * delay)
-        XCTAssertEqual(output.events, [])
-        XCTAssertFalse(controller.playing)
-        XCTAssertEqual(clock.pending, 0)
-    }
-
-    func testACallAnsweredInsideTheDelayNeverRings() {
-        publish(.ringing)
-        clock.advance(delay / 2)
+        publish(.earlyMedia)
+        XCTAssertFalse(output.playing)
         publish(.answered)
-        clock.advance(10 * delay)
-        XCTAssertEqual(output.events, [])
+        XCTAssertEqual(output.events, ["start", "stop"])
     }
 
-    func testACallHungUpInsideTheDelayNeverRings() {
-        publish(.ringing)
-        clock.advance(delay / 2)
-        publish(.ended)
-        clock.advance(10 * delay)
-        XCTAssertEqual(output.events, [])
+    func testEarlyAudioNeverGetsLocalRingback() {
+        drive(.dialing, .earlyMedia, .earlyMedia, .answered)
+        XCTAssertTrue(output.events.isEmpty)
+        XCTAssertFalse(RingbackPolicy.shouldPlay([outgoing(.earlyMedia), outgoing(.ringing)]))
+    }
+
+    func testACallThatFailsWithoutRingingIsSilent() {
+        drive(.dialing, .dialing, .ended)
+        XCTAssertTrue(output.events.isEmpty)
+    }
+
+    func testAnswerWithoutRingingIsSilent() {
+        drive(.dialing, .answered)
+        XCTAssertTrue(output.events.isEmpty)
     }
 
     func testStopsAtOnceWhenAnswered() {
@@ -296,12 +248,10 @@ final class RingbackTests: XCTestCase {
         XCTAssertEqual(output.events, ["start", "stop"])
     }
 
-    func testRepeatedRingingUpdatesDoNotRestartTheToneOrTheDelay() {
+    func testRepeatedRingingUpdatesDoNotRestartTheTone() {
         // Mute, route and other changes republish the same ringing call.
         publish(.ringing)
-        clock.advance(delay - 0.1)
         publish(.ringing)
-        clock.advance(0.1)
         XCTAssertTrue(output.playing)
         drive(.ringing, .ringing)
         XCTAssertEqual(output.events, ["start"])
@@ -328,15 +278,9 @@ final class RingbackTests: XCTestCase {
         XCTAssertEqual(output.events, ["start", "stop", "start"])
     }
 
-    func testARedialInsideTheDelayWaitsItsOwnDelay() {
-        publish(.ringing)
-        clock.advance(delay - 0.1)
-        publish(nil)
-        publish(.ringing)
-        clock.advance(0.1)
-        XCTAssertEqual(output.events, [], "the first dial's start was canceled")
-        clock.advance(delay - 0.1)
-        XCTAssertEqual(output.events, ["start"])
+    func testRetryReturnsToSilentDialing() {
+        drive(.ringing, .dialing, .earlyMedia)
+        XCTAssertEqual(output.events, ["start", "stop"])
     }
 
     func testIncomingAndMovedCallsNeverStartTheTone() {
@@ -344,7 +288,6 @@ final class RingbackTests: XCTestCase {
         moved.movedFromLabel = "Desk phone"
         for calls in [[incoming()], [incoming(state: .connecting)], [moved]] {
             controller.update(shouldPlay: RingbackPolicy.shouldPlay(calls))
-            clock.advance(10 * delay)
         }
         XCTAssertEqual(output.events, [])
     }

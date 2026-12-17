@@ -25,36 +25,35 @@ struct HoldForMeSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.l) {
-                    Text("We'll wait on hold and ring you when a person answers. Your phone is free meanwhile.")
-                        .ariaFont(.body)
-                        .foregroundStyle(AriaColor.onSurfaceVariant)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("holdForMe.body")
-
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text("When they pick up")
-                            .ariaFont(.label)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.l) {
+                        Text("We'll wait on hold and ring you when a person answers. Your phone is free meanwhile.")
+                            .ariaFont(.body)
                             .foregroundStyle(AriaColor.onSurfaceVariant)
-                            .accessibilityAddTraits(.isHeader)
-                        VStack(spacing: 0) {
-                            ForEach(Array(HoldGreeting.allCases.enumerated()), id: \.element) { index, greeting in
-                                if index > 0 { Divider() }
-                                row(greeting)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("holdForMe.body")
+
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            Text("When they pick up")
+                                .ariaFont(.label)
+                                .foregroundStyle(AriaColor.onSurfaceVariant)
+                                .accessibilityAddTraits(.isHeader)
+                            VStack(spacing: 0) {
+                                ForEach(Array(HoldGreeting.allCases.enumerated()), id: \.element) { index, greeting in
+                                    if index > 0 { Divider() }
+                                    row(greeting)
+                                }
                             }
+                            .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
                         }
-                        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
                     }
+                    .padding(.horizontal, Space.screenMargin)
+                    .padding(.vertical, Space.m)
                 }
-                .padding(.horizontal, Space.screenMargin)
-                .padding(.vertical, Space.m)
-            }
-            .scrollEdgeEffectStyle(.hard, for: .bottom)
-            // Kept below the scrolling rows, not at their end: at the medium
-            // height (an iPad on its side) the rows run past the sheet's
-            // bottom, and Start has to show without scrolling.
-            .safeAreaBar(edge: .bottom) {
+
+                // Keep the action outside the scroll view. Even with larger text
+                // a greeting must never sit under the Start button.
                 AriaButton("Start holding", kind: .prominent, size: .primary, fullWidth: true) {
                     // Only an explicit pick is sent; without one the PBX
                     // uses the saved default.
@@ -75,7 +74,7 @@ struct HoldForMeSheet: View {
             }
             .task { await model.loadSettings() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 
     private func row(_ greeting: HoldGreeting) -> some View {

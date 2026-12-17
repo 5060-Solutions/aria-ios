@@ -20,7 +20,13 @@ class CallManager: NSObject, ObservableObject {
     @Published private(set) var registry = CallRegistry() {
         // Every change to the calls passes here, so no single path has to
         // remember to stop ringback.
-        didSet { ringback.update(shouldPlay: RingbackPolicy.shouldPlay(registry.calls)) }
+        didSet {
+            let calls = registry.calls
+            ringback.update(shouldPlay: RingbackPolicy.shouldPlay(calls))
+            SipEngineManager.shared.audioBridge.setCaptureEnabled(calls.contains {
+                $0.isConnected && !$0.isOnHold && $0.state != .ended && $0.originate == nil
+            })
+        }
     }
     /// The ringback tone for an outgoing call that is ringing. Main queue only.
     private lazy var ringback = RingbackController(output: SipEngineManager.shared.audioBridge)
@@ -89,7 +95,7 @@ class CallManager: NSObject, ObservableObject {
 
     private override init() {
         let config = CXProviderConfiguration()
-        config.supportsVideo = false
+        config.supportsVideo = true
         // Two calls: in separate groups (one talking, one held), or merged
         // into one group as a local three-way conference.
         config.maximumCallsPerCallGroup = CallRegistry.maximumCalls
@@ -572,7 +578,7 @@ class CallManager: NSObject, ObservableObject {
     /// links, CallKit Recents), so this is where emergency numbers are
     /// diverted to the native dialer.
     @discardableResult
-    func startOutgoingCall(uri: String) -> OutgoingCallStart {
+    func startOutgoingCall(uri: String, video: Bool = false) -> OutgoingCallStart {
         let uri = uri.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !uri.isEmpty else { return .refused }
         if EmergencyDialer.isEmergency(uri) {
@@ -596,6 +602,7 @@ class CallManager: NSObject, ObservableObject {
             state: .connecting
         )
         call.engineCallId = newOutgoingCallId()
+        call.videoRequested = video && CallVideo.enabled && registry.calls.isEmpty && CallVideo.mayDial(uri)
         place(call, handle: uri)
         return .placed
     }
@@ -651,7 +658,7 @@ class CallManager: NSObject, ObservableObject {
 
         let handle = CXHandle(type: .generic, value: value)
         let startCallAction = CXStartCallAction(call: uuid, handle: handle)
-        startCallAction.isVideo = false
+        startCallAction.isVideo = call.videoRequested
         actions.append(startCallAction)
 
         callController.request(CXTransaction(actions: actions)) { error in
@@ -684,7 +691,7 @@ class CallManager: NSObject, ObservableObject {
     /// Every in-app action names the call it was shown for, not whichever
     /// call is on screen by the time it runs: a second call can take the
     /// screen between the two.
-    func answerCall(uuid: UUID, _ mode: AnswerMode = .holdOthers) {
+    func answerCall(uuid: UUID, _ mode: AnswerMode = .holdOthers, video: Bool = false) {
         #if DEBUG
         if FixtureMode.isActive { fixtureAnswer(uuid: uuid, mode); return }
         #endif
@@ -700,7 +707,12 @@ class CallManager: NSObject, ObservableObject {
                 actions.append(CXEndCallAction(call: other.uuid))
             }
         }
-        actions.append(CXAnswerCallAction(call: call.uuid))
+        // Consent belongs to this answer action. A later system,
+        // headset or watch answer never inherits a failed video tap.
+        let answer = CXAnswerCallAction(call: call.uuid)
+        let acceptVideo = video && CallVideo.enabled && registry.calls.count == 1 && call.offersVideo
+        registry.modify(uuid: uuid) { $0.videoAnswerAction = acceptVideo ? answer.uuid : nil }
+        actions.append(answer)
         callController.request(CXTransaction(actions: actions)) { error in
             if let error = error {
                 AppLog.shared.log("app", "Failed to answer call: \(error)")
@@ -988,11 +1000,18 @@ class CallManager: NSObject, ObservableObject {
             $0.callId = callId
             $0.state = $0.isOnHold ? .onHold : .connected
             $0.connectedAt = now
+            $0.isRinging = false
+            $0.hasEarlyMedia = false
             if $0.holdReturnId != nil { $0.joinedAt = now }
         }
 
         if call.direction == .outbound {
             provider.reportOutgoingCall(with: uuid, connectedAt: now)
+        }
+        if call.videoRequested {
+            let update = CXCallUpdate()
+            update.hasVideo = SipEngineManager.shared.videoSession(callId: callId) != nil
+            provider.reportCall(with: uuid, updated: update)
         }
         // A no-op unless transcription is on and a speech model is present.
         CallTranscription.shared.onCallStarted(callId: callId)
@@ -1146,11 +1165,12 @@ class CallManager: NSObject, ObservableObject {
             }
             finishCall(ended, outcome: ending.outcome)
             return
-        case .ringing:
-            // The core reports this as soon as it dials, before any 180 or
-            // 183; ringback waits `RingbackController.startDelay` from here.
-            if call.direction == .outbound, !call.isRinging {
-                registry.modify(uuid: call.uuid) { $0.isRinging = true }
+        case .dialing, .ringing, .earlyMedia:
+            if call.direction == .outbound, !call.isConnected {
+                registry.modify(uuid: call.uuid) {
+                    $0.isRinging = info.state == .ringing
+                    $0.hasEarlyMedia = info.state == .earlyMedia
+                }
             }
         case .connected, .onHold:
             if call.connectedAt == nil {
@@ -1288,7 +1308,8 @@ extension CallManager: CXProviderDelegate {
                 } ?? SipEngineManager.shared.makeCall(
                     callId: callId,
                     uri: uri,
-                    credentials: credentials
+                    credentials: credentials,
+                    video: call.videoRequested
                 )
                 DispatchQueue.main.async {
                     guard self.registry[uuid] != nil else {
@@ -1412,7 +1433,12 @@ extension CallManager: CXProviderDelegate {
 
         configureAudioSessionForFirstCall(except: call.uuid)
         let uuid = call.uuid
-        registry.modify(uuid: uuid) { $0.state = .connecting }
+        let video = call.acceptsVideo(action: action.uuid, enabled: CallVideo.enabled) && registry.calls.count == 1
+        registry.modify(uuid: uuid) {
+            $0.state = .connecting
+            $0.videoAnswerAction = nil
+            $0.videoRequested = video
+        }
 
         // Fulfil now. The accept below waits on the network (and possibly a
         // token renewal), and holding the action that long risks CallKit
@@ -1424,7 +1450,7 @@ extension CallManager: CXProviderDelegate {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try SipEngineManager.shared.ensureReady()
-                let info = try SipEngineManager.shared.acceptCall(callToken: callToken)
+                let info = try SipEngineManager.shared.acceptCall(callToken: callToken, video: video)
                 DispatchQueue.main.async {
                     guard self.registry[uuid] != nil else {
                         // Hung up while the accept was in flight.
@@ -1659,7 +1685,7 @@ struct ActiveCall: Identifiable {
     }
     /// The id the engine's events carry for this call, known before it
     /// connects: `incoming-<call_token>` for an incoming call, and for an
-    /// outgoing one the id from its first `.ringing` event.
+    /// outgoing one the id from its first `.dialing` event.
     var engineCallId: String?
 
     var remoteUri: String
@@ -1685,6 +1711,9 @@ struct ActiveCall: Identifiable {
     var originalStartedAt: Date?
     /// The offer fetched for an incoming call, once it has arrived.
     var offer: CallOffer?
+    /// Volatile consent for this call only. Never stored in call history.
+    var videoAnswerAction: UUID?
+    var videoRequested = false
     /// The Hold for me wait whose far party is back, and who they are: from
     /// the push, confirmed by the offer.
     var holdReturnId: String?
@@ -1721,9 +1750,9 @@ struct ActiveCall: Identifiable {
     /// the device it came from, so it is not a call of this phone's.
     var stayedOnOtherDevice = false
 
-    /// The core reported an outgoing call ringing (`CallState.ringing`). It
-    /// does so at dial time, not on 180/183 (aria-mobile-core #29).
+    /// Outgoing 180/183 status. Only one of these can be true at a time.
     var isRinging = false
+    var hasEarlyMedia = false
 
     /// A "Move here" pull.
     var isPull: Bool { pullCallId != nil }
@@ -1735,6 +1764,8 @@ struct ActiveCall: Identifiable {
     /// for a pull, else "Calling…" or "Connecting…".
     var connectingStatus: String {
         if isPull { return String(localized: "Moving call here…") }
+        if direction == .outbound && isRinging { return String(localized: "Ringing…") }
+        if hasEarlyMedia { return String(localized: "Connecting…") }
         return direction == .outbound ? String(localized: "Calling…") : String(localized: "Connecting…")
     }
 

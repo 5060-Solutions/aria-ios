@@ -39,6 +39,9 @@ struct DialPadMetrics: Equatable {
     /// by the text size. Pure, so tests can hold it.
     static func fitting(width: CGFloat, height: CGFloat, rows: Int = dialerRows, typeScale: CGFloat = 1,
                         maxKey: CGFloat = maxKeyCompact) -> DialPadMetrics {
+        // GeometryReader can propose zero space during presentation or
+        // rotation, before the header and safe areas have been measured.
+        guard width > 0, height > 0, rows > 0 else { return base }
         // Width = 3 keys + 2 horizontal gaps; height = rows keys + rows-1 vertical
         // gaps; both gaps are proportional to the key.
         let unitW = 3 + 2 * ComponentSize.dialKeyGapH / baseKey

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Next to Call on the dial pad: "Call from <device>" for each of the user's
+/// "Call from <device>" for each of the user's
 /// other devices the PBX says can place a call. Absent when there is none,
 /// nothing is dialed or the number is an emergency number.
 struct CallFromDeviceMenu: View {

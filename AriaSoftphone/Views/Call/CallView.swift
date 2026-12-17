@@ -6,6 +6,7 @@ import SwiftUI
 /// Incoming calls show Decline and Answer, which morph into the in-call
 /// controls when answered.
 struct CallView: View {
+    @AppStorage(CallVideo.preference) private var videoEnabled = false
     @EnvironmentObject var callManager: CallManager
     @EnvironmentObject var sipEngine: SipEngineManager
 
@@ -263,6 +264,11 @@ struct CallView: View {
         let layout = Self.layout(for: size, sizeClass: horizontalSizeClass)
         let showsControls = shown.map { phase(of: $0) != .incoming } ?? false
         let controlsWidth = min(size.width, Self.columnMaxWidth + 2 * Space.screenMargin)
+        // The height here already excludes Hang Up. Give the call controls
+        // and attended transfer priority over the decorative avatar.
+        let compact = layout == .column && showsControls &&
+            (size.height < 600 || !otherCallsShown.isEmpty || dynamicTypeSize > .xLarge)
+        let gap = compact ? Space.s : Space.xl
         return VStack(spacing: 0) {
                 // The chip and the overflow keep to the screen's edges.
                 topBar(shown)
@@ -284,7 +290,7 @@ struct CallView: View {
                 .frame(maxWidth: Self.columnMaxWidth)
                 .padding(.top, Space.s)
 
-                Spacer(minLength: Space.xl)
+                Spacer(minLength: gap)
 
                 switch layout {
                 case .sideBySide:
@@ -312,15 +318,15 @@ struct CallView: View {
                         }
                     }
                     .frame(maxWidth: Self.columnMaxWidth)
-                    Spacer(minLength: Space.xl)
+                    Spacer(minLength: gap)
                 case .column:
-                    callerHeader(shown)
+                    callerHeader(shown, compact: compact)
 
-                    Spacer(minLength: Space.xl)
+                    Spacer(minLength: gap)
 
                     if let shown, showsControls {
                         controlsAndTransfer(shown, width: controlsWidth)
-                        Spacer(minLength: Space.m)
+                        Spacer(minLength: compact ? Space.xxs : Space.m)
                     }
                 }
             }
@@ -334,6 +340,7 @@ struct CallView: View {
         controls(shown, width: width)
         if let pair = callManager.attendedTransferPair, !callManager.isInConference {
             completeTransferButton(pair)
+                .accessibilityIdentifier("call.completeTransfer")
                 .padding(.top, Space.m)
         }
     }
@@ -501,12 +508,16 @@ struct CallView: View {
 
     // MARK: Caller
 
-    private func callerHeader(_ shown: ActiveCall?) -> some View {
-        VStack(spacing: Space.s) {
+    private func callerHeader(_ shown: ActiveCall?, compact: Bool = false) -> some View {
+        VStack(spacing: compact ? Space.xs : Space.s) {
             // Left out at accessibility sizes, leaving room for the controls.
-            if !isLargeText {
+            if let shown, videoEnabled, shown.videoEligible, let id = shown.callId, callManager.otherCalls.isEmpty {
+                CallVideoTile(callId: id, hangUp: { callManager.endCall(uuid: shown.uuid) })
+                    .id(shown.uuid)
+            } else if !isLargeText && (!compact || otherCallsShown.isEmpty) {
                 CallerAvatar(uri: callManager.isInConference ? "" : (shown?.remoteUri ?? ""),
-                             name: headerName(shown), size: metrics.avatar, onGlass: true)
+                             name: headerName(shown),
+                             size: compact ? ComponentSize.rowWithAvatar : metrics.avatar, onGlass: true)
                     .glassEffectID("avatar", in: glass)
                     .padding(.bottom, Space.xxs)
             }
@@ -702,6 +713,7 @@ struct CallView: View {
                               glassID: "transfer", namespace: glass, cellWidth: controlCellWidth, circleSize: metrics.controlCircle, isPill: isLargeText, labelSizeCap: cap) {
                 transferCall = shown
             }
+            .accessibilityIdentifier("call.transfer")
             .disabled(shown.callId == nil)
         }
         .transition(.opacity.combined(with: .scale(scale: 0.92)))
@@ -780,13 +792,25 @@ struct CallView: View {
     private func answerOrHangUp(_ shown: ActiveCall?) -> some View {
         if let shown, phase(of: shown) == .incoming {
             if callManager.otherCalls.isEmpty {
+                if videoEnabled && shown.offersVideo {
+                    Button {
+                        callManager.answerCall(uuid: shown.uuid, video: true)
+                    } label: {
+                        Label("Answer with video", systemImage: "video.fill")
+                            .padding(.horizontal, 10)
+                    }
+                    .buttonStyle(.glass)
+                    .tint(.white)
+                    .accessibilityHint("You can preview your camera before choosing to share.")
+                    .accessibilityIdentifier("call.answerVideo")
+                }
                 HStack(spacing: Space.xxxl + Space.xl) {
                     CallActionButton(role: .hangUp, accessibilityLabel: String(localized: "Decline"),
                                      caption: String(localized: "Decline"), glassID: "hangup", namespace: glass) {
                         callManager.endCall(uuid: shown.uuid)
                     }
-                    CallActionButton(role: .answer, accessibilityLabel: String(localized: "Answer"),
-                                     caption: String(localized: "Answer"), glassID: "answer", namespace: glass) {
+                    CallActionButton(role: .answer, accessibilityLabel: videoEnabled && shown.offersVideo ? String(localized: "Answer with audio") : String(localized: "Answer"),
+                                     caption: videoEnabled && shown.offersVideo ? String(localized: "Audio") : String(localized: "Answer"), glassID: "answer", namespace: glass) {
                         callManager.answerCall(uuid: shown.uuid)
                     }
                 }
@@ -814,6 +838,7 @@ struct CallView: View {
                              glassID: "hangup", namespace: glass) {
                 if let shown { callManager.endCall(uuid: shown.uuid) }
             }
+            .accessibilityIdentifier("call.hangUp")
         }
     }
 

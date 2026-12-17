@@ -21,6 +21,10 @@ class iOSAudioBridge: PlatformAudioBridge {
     /// Between `start()` and `stop()`: a configuration change rebuilds the
     /// engine only while this is set.
     private var wantsRunning = false
+    // CallKit can activate the output before the INVITE is answered.
+    // Do not even create a microphone tap until a call is connected.
+    private(set) var captureEnabled = false
+    private var inputTapped = false
     private var configurationObserver: NSObjectProtocol?
     /// Rebuilds run here, off the thread that posted the notification.
     private let rebuildQueue = DispatchQueue(label: "com.5060.aria.audio-rebuild")
@@ -58,30 +62,36 @@ class iOSAudioBridge: PlatformAudioBridge {
         startLocked()
     }
 
+    /// Drive capture from connected calls, independently of CallKit activation.
+    /// A mode change never renegotiates or restarts the network media session.
+    func setCaptureEnabled(_ enabled: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard enabled != captureEnabled else { return }
+        captureEnabled = enabled
+        tearDownLocked()
+        captureLock.lock()
+        captureBuffer.removeAll()
+        captureConverter = nil
+        captureLock.unlock()
+        if wantsRunning { startLocked() }
+    }
+
     /// Build and start the engine. `lock` must be held.
     private func startLocked() {
         guard audioEngine == nil else { return }
 
         let engine = AVAudioEngine()
-        let inputNode = engine.inputNode
-
-        // Echo cancellation and gain control: without them the far end hears
-        // itself whenever the speaker is on.
-        do {
-            try inputNode.setVoiceProcessingEnabled(true)
-        } catch {
-            AppLog.shared.log("app", "[AudioBridge] Voice processing unavailable: \(error)")
+        if captureEnabled {
+            do {
+                try engine.inputNode.setVoiceProcessingEnabled(true)
+            } catch {
+                AppLog.shared.log("app", "[AudioBridge] Voice processing unavailable: \(error)")
+            }
         }
-
-        let inputFormat = inputNode.outputFormat(forBus: 0)
-        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
-            AppLog.shared.log("app", "[AudioBridge] No usable input format; is the session active?")
-            return
-        }
-
         let hardwareRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
-        guard let outputFormat = AVAudioFormat(
-            standardFormatWithSampleRate: hardwareRate > 0 ? hardwareRate : inputFormat.sampleRate,
+        guard hardwareRate > 0, let outputFormat = AVAudioFormat(
+            standardFormatWithSampleRate: hardwareRate,
             channels: 1
         ) else { return }
 
@@ -89,10 +99,18 @@ class iOSAudioBridge: PlatformAudioBridge {
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: outputFormat)
 
-        // ~20 ms per tap callback.
-        let tapSize = AVAudioFrameCount(max(inputFormat.sampleRate / 50, 160))
-        inputNode.installTap(onBus: 0, bufferSize: tapSize, format: inputFormat) { [weak self] buffer, _ in
-            self?.handleMicBuffer(buffer)
+        if captureEnabled {
+            let inputNode = engine.inputNode
+            let inputFormat = inputNode.outputFormat(forBus: 0)
+            guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+                AppLog.shared.log("app", "[AudioBridge] No usable input format")
+                return
+            }
+            let tapSize = AVAudioFrameCount(max(inputFormat.sampleRate / 50, 160))
+            inputNode.installTap(onBus: 0, bufferSize: tapSize, format: inputFormat) { [weak self] buffer, _ in
+                self?.handleMicBuffer(buffer)
+            }
+            inputTapped = true
         }
 
         do {
@@ -100,7 +118,10 @@ class iOSAudioBridge: PlatformAudioBridge {
             try engine.start()
             player.play()
         } catch {
-            inputNode.removeTap(onBus: 0)
+            if inputTapped {
+                engine.inputNode.removeTap(onBus: 0)
+                inputTapped = false
+            }
             AppLog.shared.log("app", "[AudioBridge] Failed to start: \(error)")
             return
         }
@@ -158,7 +179,10 @@ class iOSAudioBridge: PlatformAudioBridge {
         ringbackNode?.stop()
         ringbackNode = nil
         playerNode?.stop()
-        audioEngine?.inputNode.removeTap(onBus: 0)
+        if inputTapped {
+            audioEngine?.inputNode.removeTap(onBus: 0)
+            inputTapped = false
+        }
         audioEngine?.stop()
         audioEngine = nil
         playerNode = nil
