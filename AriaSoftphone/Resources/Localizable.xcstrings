@@ -802,6 +802,29 @@
         }
       }
     },
+    "Appearance & language" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apariencia e idioma"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Darstellung und Sprache"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apparence et langue"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
     "Apple Watch" : {
       "localizations" : {
         "de" : {
@@ -2740,6 +2763,29 @@
           }
         }
       }
+    },
+    "Calls & video" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamadas y vídeo"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anrufe und Video"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appels et vidéo"
+          }
+        }
+      },
+      "extractionState" : "manual"
     },
     "Calls are transcribed on this %@. Nothing is uploaded." : {
       "localizations" : {
@@ -6063,6 +6109,28 @@
         }
       }
     },
+    "No matching settings" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron ajustes"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Treffer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun réglage trouvé"
+          }
+        }
+      }
+    },
     "No network, or no account set up." : {
       "localizations" : {
         "es" : {
@@ -7405,6 +7473,29 @@
         }
       }
     },
+    "Recording & transcription" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabación y transcripción"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme und Transkription"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrement et transcription"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
     "Recording Tone" : {
       "localizations" : {
         "de" : {
@@ -7621,6 +7712,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retirer la photo"
+          }
+        }
+      }
+    },
+    "Remove your photo?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar tu foto?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigenes Foto entfernen?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer votre photo ?"
           }
         }
       }
@@ -7929,6 +8042,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scannez le code de configuration de votre standard pour vous connecter."
+          }
+        }
+      }
+    },
+    "Search settings" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar en ajustes"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen suchen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher un réglage"
           }
         }
       }
@@ -8813,6 +8948,28 @@
         }
       }
     },
+    "Summaries" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resúmenes"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusammenfassungen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résumés"
+          }
+        }
+      }
+    },
     "Summary" : {
       "localizations" : {
         "es" : {
@@ -9649,6 +9806,28 @@
         }
       }
     },
+    "Try a different setting or a shorter word." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prueba con otro ajuste o una palabra más corta."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versuche eine andere Einstellung oder ein kürzeres Wort."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essayez un autre réglage ou un mot plus court."
+          }
+        }
+      }
+    },
     "Turn On" : {
       "localizations" : {
         "es" : {
@@ -9846,6 +10025,29 @@
           }
         }
       }
+    },
+    "Version" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
+          }
+        }
+      },
+      "extractionState" : "manual"
     },
     "Version %@" : {
       "localizations" : {

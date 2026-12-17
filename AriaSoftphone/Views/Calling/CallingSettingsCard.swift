@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// The Settings "Calling" group: Do Not Disturb, call forwarding, codecs.
+/// The Settings "Calling" group: Do Not Disturb and call forwarding.
 struct CallingSection: View {
     @ObservedObject private var service = SelfService.shared
-    @State private var showForwarding = FixtureMode.shows(.forwarding)
 
     var body: some View {
         SectionCard(title: Text("Calling"), footer: service.errorMessage.map(Text.init)) {
@@ -23,18 +22,6 @@ struct CallingSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings.forwarding")
-
-            RowDivider()
-            NavigationLink {
-                CodecSettingsView()
-            } label: {
-                NavigationRow(title: "Codecs", systemImage: "waveform")
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("settings.codecs")
-        }
-        .navigationDestination(isPresented: $showForwarding) {
-            ForwardingView()
         }
         .task { await service.refresh() }
     }
@@ -88,10 +75,19 @@ struct AudioRecordingSection: View {
     }
 }
 
-/// The Settings "Diagnostics" group.
-struct DiagnosticsSection: View {
+/// Audio codec order and connection diagnostics.
+struct AdvancedSettingsSection: View {
     var body: some View {
-        SectionCard(title: Text("Diagnostics")) {
+        SectionCard {
+            NavigationLink {
+                CodecSettingsView()
+            } label: {
+                NavigationRow(title: "Codecs", systemImage: "waveform")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("settings.codecs")
+
+            RowDivider()
             NavigationLink {
                 DiagnosticsView()
             } label: {

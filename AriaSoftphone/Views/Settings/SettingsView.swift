@@ -50,8 +50,7 @@ enum AboutLinks {
     static let acknowledgements = URL(string: "https://github.com/5060-Solutions/aria/network/dependencies")!
 }
 
-/// Settings (DESIGN.md §5): Account, Calling, Audio & recording, Apple Watch,
-/// Appearance, Transcription, Diagnostics, About, then Sign out.
+/// Compact index shared by the phone sheet and the iPad sidebar.
 struct SettingsView: View {
     @EnvironmentObject var sipEngine: SipEngineManager
     @ObservedObject private var session = AccountSession.shared
@@ -76,82 +75,212 @@ struct SettingsView: View {
     private var isSignedIn: Bool { session.hasSession && !pbxDeviceId.isEmpty }
     private var hasAccount: Bool { !sipUsername.isEmpty }
 
+    @ObservedObject private var watch = WatchPairingController.shared
+    @ObservedObject private var hold = HoldForMeModel.shared
+    @State private var query = ""
+    @FocusState private var searching: Bool
+    @State private var routes: [SettingsMenu.Route] = FixtureMode.shows(.forwarding)
+        ? [.init(page: .calling, target: .forwarding)] : []
+
+    private var menu: SettingsMenu {
+        SettingsMenu(hasAccount: hasAccount, canEditPhoto: YourPhotoRow.isShown(directory: directory),
+                     hasWatch: !FixtureMode.isActive && watch.section != .unsupported,
+                     hasHold: hold.available, hasTranscription: sipEngine.aiAvailable())
+    }
+
     var body: some View {
-        NavigationStack {
+        let index = menu
+        let results = index.results(for: query)
+        NavigationStack(path: $routes) {
             ScrollView {
-                VStack(spacing: Space.sectionGap) {
-                    accountSection
-
-                    if hasAccount {
-                        CallingSection()
-                        VideoSettingsSection()
-                        CallHandoffSection()
-                        HoldForMeSection()
-                        CallerVerificationSection()
-                        AudioRecordingSection()
-                        WatchSection()
-                    }
-
-                    SecuritySection(hasAccount: hasAccount)
-
-                    appearanceSection
-                    languageSection
-
-                    if sipEngine.aiAvailable() {
-                        transcriptionSection
-                    }
-
-                    if hasAccount {
-                        DiagnosticsSection()
-                    }
-
-                    aboutSection
-
-                    if hasAccount {
-                        AriaButton("Sign Out", systemImage: "rectangle.portrait.and.arrow.right",
-                                   kind: .destructive, size: .primary, fullWidth: true) {
-                            showSignOutAlert = true
+                VStack(spacing: Space.s) {
+                    if results.isEmpty {
+                        EmptyState(systemImage: "magnifyingglass", title: Text("No matching settings"),
+                                   message: Text("Try a different setting or a shorter word."))
+                    } else {
+                        if let first = results.first, first.id == .account && query.isEmpty {
+                            SectionCard { menuRow(first) }
+                        }
+                        SectionCard {
+                            let rows = results.filter { !query.isEmpty || $0.id != .account }
+                            ForEach(rows) { result in
+                                if result.id != rows.first?.id { RowDivider() }
+                                menuRow(result)
+                            }
                         }
                     }
                 }
                 .padding(.horizontal, Space.screenMargin)
-                .padding(.top, Space.xs)
-                .padding(.bottom, Space.xxl)
+                .padding(.vertical, Space.s)
                 .readableWidth()
             }
             .background(AriaColor.background)
             .navigationTitle("Settings")
-            .sheet(isPresented: $showQRScanner) {
-                ProvisioningFlowView { credentials in
-                    session.applyProvisioning(credentials)
-                    showQRScanner = false
-                    // Log in now the user has confirmed where the code points.
-                    session.login()
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Search settings")
+            .searchFocused($searching)
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .onSubmit(of: .search) {
+                if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let first = results.first {
+                    open(first)
+                } else {
+                    searching = false
                 }
             }
-            .sheet(isPresented: $showConnection) {
-                ConnectionSheet()
+            .navigationDestination(for: SettingsMenu.Route.self) { route in
+                if let title = index.title(route.page) {
+                    destination(route, title: title)
+                }
             }
-            .alert("Sign Out?", isPresented: $showSignOutAlert) {
-                Button("Cancel", role: .cancel) {}
-                Button("Sign Out", role: .destructive) { session.signOut() }
-            } message: {
-                Text("You will need your setup QR code or link to sign in again.")
+        }
+        .onChange(of: hasAccount) { _, _ in
+            routes.removeAll()
+            query = ""
+        }
+        .onChange(of: index.pages) { _, pages in
+            if let page = routes.first?.page, !pages.contains(page) { routes.removeAll() }
+        }
+    }
+
+    private func open(_ result: SettingsMenu.Result) {
+        searching = false
+        routes.append(result.route)
+    }
+
+    private func menuRow(_ result: SettingsMenu.Result) -> some View {
+        Button { open(result) } label: {
+            HStack(spacing: Space.s) {
+                if result.id == .account && hasAccount && result.detail == nil {
+                    accountAvatar
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: result.id.icon)
+                        .font(.body)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .foregroundStyle(AriaColor.primary)
+                        .frame(width: ComponentSize.rowIcon)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: Space.hairline) {
+                    Text(result.title)
+                        .ariaFont(.body)
+                        .foregroundStyle(AriaColor.onSurface)
+                    if let detail = result.detail ?? (result.id == .account ? accountSummary : nil) {
+                        Text(detail)
+                            .ariaFont(.bodySmall)
+                            .foregroundStyle(AriaColor.onSurfaceVariant)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AriaColor.onSurfaceVariant)
+                    .accessibilityHidden(true)
             }
+            .padding(.vertical, Space.xs)
+            .frame(minHeight: ComponentSize.row)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("settings.menu.\(result.id.rawValue)")
+    }
+
+    private var accountSummary: String {
+        guard hasAccount else { return String(localized: "Not signed in") }
+        return (sipDisplayName.isEmpty ? sipUsername : sipDisplayName) + " · " + sipEngine.connectionState.label
+    }
+
+    @ViewBuilder private var accountAvatar: some View {
+        if let own = directory.ownEntry {
+            DirectoryAvatar(entry: own)
+        } else {
+            Avatar(name: sipDisplayName.isEmpty ? sipUsername : sipDisplayName)
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: SettingsMenu.Route, title: String) -> some View {
+        switch route.target {
+        case .codecs: CodecSettingsView()
+        case .diagnostics: DiagnosticsView()
+        case .forwarding: ForwardingView()
+        case .recordings: RecordingsView()
+        case .transcription: TranscriptionView()
+        default:
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: Space.sectionGap) {
+                        sections(route)
+                    }
+                    .padding(.horizontal, Space.screenMargin)
+                    .padding(.top, Space.xs)
+                    .padding(.bottom, Space.xxl)
+                    .readableWidth()
+                }
+                .background(AriaColor.background)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .onAppear {
+                    if let target = route.target { proxy.scrollTo(target, anchor: .top) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func sections(_ route: SettingsMenu.Route) -> some View {
+        switch route.page {
+        case .account:
+            accountSection(showPhoto: route.target == .photo)
+                .sheet(isPresented: $showQRScanner) {
+                    ProvisioningFlowView { credentials in
+                        session.applyProvisioning(credentials)
+                        showQRScanner = false
+                        session.login()
+                    }
+                }
+                .sheet(isPresented: $showConnection) { ConnectionSheet() }
+            if hasAccount {
+                AriaButton("Sign Out", systemImage: "rectangle.portrait.and.arrow.right",
+                           kind: .destructive, size: .primary, fullWidth: true) {
+                    showSignOutAlert = true
+                }
+                .id(SettingsMenu.Target.signOut)
+                .accessibilityIdentifier("settings.signOut")
+                .alert("Sign Out?", isPresented: $showSignOutAlert) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Sign Out", role: .destructive) { session.signOut() }
+                } message: {
+                    Text("You will need your setup QR code or link to sign in again.")
+                }
+            }
+        case .calling:
+            VideoSettingsSection().id(SettingsMenu.Target.video)
+            CallingSection().id(SettingsMenu.Target.calling)
+            CallHandoffSection().id(SettingsMenu.Target.handoff)
+            HoldForMeSection().id(SettingsMenu.Target.hold)
+            CallerVerificationSection().id(SettingsMenu.Target.verification)
+        case .audio:
+            if hasAccount { AudioRecordingSection() }
+            if sipEngine.aiAvailable() { transcriptionSection }
+        case .watch: WatchSection()
+        case .security: SecuritySection(hasAccount: hasAccount)
+        case .appearance:
+            appearanceSection
+            languageSection.id(SettingsMenu.Target.language)
+        case .advanced: AdvancedSettingsSection()
+        case .about: aboutSection
         }
     }
 
     // MARK: - Account
 
-    private var accountSection: some View {
-        SectionCard(title: Text("Account")) {
+    private func accountSection(showPhoto: Bool) -> some View {
+        SectionCard() {
             if hasAccount {
                 HStack(spacing: Space.s) {
-                    if let own = directory.ownEntry {
-                        DirectoryAvatar(entry: own)
-                    } else {
-                        Avatar(name: sipDisplayName.isEmpty ? sipUsername : sipDisplayName)
-                    }
+                    accountAvatar
                     VStack(alignment: .leading, spacing: Space.hairline) {
                         Text(sipDisplayName.isEmpty ? String(localized: "Extension \(sipUsername)") : sipDisplayName)
                             .ariaFont(.title)
@@ -174,7 +303,7 @@ struct SettingsView: View {
                 .padding(.bottom, Space.s)
 
                 RowDivider()
-                YourPhotoRow()
+                YourPhotoRow(expanded: showPhoto).id(SettingsMenu.Target.photo)
                 DetailRow(label: "Server", value: dynamicTypeSize.isAccessibilitySize
                           ? (sipRegistrar.isEmpty ? sipDomain : sipRegistrar).breakingAtDots
                           : (sipRegistrar.isEmpty ? sipDomain : sipRegistrar))

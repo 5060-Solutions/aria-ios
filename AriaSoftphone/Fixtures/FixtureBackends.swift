@@ -132,12 +132,18 @@ final class FixtureDirectoryBackend: DirectoryBackend, @unchecked Sendable {
 
     func fetchDirectory(ifNoneMatch: String?) async throws -> DirectoryFetch {
         try await Task.sleep(for: Self.delay)
-        let people = [
+        var people = [
             DirectoryEntry(extensionId: "fx-ext-1", number: "1003", displayName: FixtureData.activeCaller.name,
                            numbers: [FixtureData.activeCaller.uri]),
             DirectoryEntry(extensionId: "fx-ext-2", number: "1004", displayName: FixtureData.incomingCaller.name,
                            numbers: [FixtureData.incomingCaller.uri]),
         ]
+        if FixtureMode.shows(.settings) {
+            let account = FixtureData.account
+            people.append(DirectoryEntry(extensionId: account.extensionId, number: account.username,
+                                         displayName: account.displayName,
+                                         photo: DirectoryPhoto(url: "/fixture/avatar", etag: "fixture")))
+        }
         return .updated(DirectoryListing(version: "fx-1", people: people), etag: "\"fx-1\"")
     }
 
