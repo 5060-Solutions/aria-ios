@@ -55,6 +55,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // Migrate any secrets left in UserDefaults by older builds into the
         // Keychain, then scrub them. Runs once; a no-op thereafter.
         KeychainStore.migrateLegacyDefaultsIfNeeded()
+        SetupLinkService.repairHostedApi()
 
         // Initialize the Rust runtime
         initRuntime()
