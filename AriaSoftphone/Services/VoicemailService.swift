@@ -17,6 +17,12 @@ final class VoicemailService: ObservableObject {
     /// False when the extension has no mailbox.
     @Published private(set) var hasMailbox = true
 
+    /// A provisioned dial code is useful even without a visual inbox.
+    var showsTab: Bool {
+        hasMailbox || !AccountSettings.load().voicemailNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var generation = 0
     private let backend: VoicemailBackend
 
     init(backend: VoicemailBackend) {
@@ -31,16 +37,29 @@ final class VoicemailService: ObservableObject {
 
     func refresh() async {
         guard !isLoading else { return }
+        let current = generation
         isLoading = true
-        defer { isLoading = false }
+        defer { if generation == current { isLoading = false } }
 
         do {
             let loaded = try await backend.messages()
+            guard generation == current else { return }
             hasMailbox = loaded != nil
             messages = (loaded ?? []).sorted { $0.createdAt > $1.createdAt }
             errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
+            guard generation == current else { return }
+            // A failed refresh says nothing about whether the line has voicemail.
+            errorMessage = Self.loadError(error)
+        }
+    }
+
+    static func loadError(_ error: Error) -> String {
+        switch error {
+        case VoicemailError.notSignedIn, PbxSessionError.notSignedIn, PbxApiClient.ApiError.httpError(401, _):
+            String(localized: "Sign in again to check voicemail.")
+        default:
+            String(localized: "Couldn’t update voicemail. Check your connection and try again.")
         }
     }
 
@@ -72,6 +91,8 @@ final class VoicemailService: ObservableObject {
 
     /// Forget the mailbox, e.g. on sign-out.
     func reset() {
+        generation += 1
+        isLoading = false
         messages = []
         backend.reset()
         hasMailbox = true
@@ -108,14 +129,25 @@ enum VoicemailBackends {
 /// `AccountSession` stores, through `PbxSession`, which logs in again and
 /// retries once when it has expired.
 final class PbxVoicemailBackend: VoicemailBackend {
-    private var boxId: String?
+    // A cached ID can outlive a mailbox. Recheck metadata periodically and
+    // immediately after a stale list response, without polling during audio.
+    private var cachedBox: (id: String, account: AccountSettings, checked: Date)?
 
     func messages() async throws -> [VoicemailService.Message]? {
         try await authorized { client, jwt -> [VoicemailService.Message]? in
             guard let boxId = try await self.resolveBox(client: client, jwt: jwt) else {
                 return nil
             }
-            return try await client.voicemailMessages(jwt: jwt, boxId: boxId)
+            do {
+                return try await client.voicemailMessages(jwt: jwt, boxId: boxId)
+            } catch PbxApiClient.ApiError.httpError(403, _) {
+                self.cachedBox = nil
+                return nil
+            } catch PbxApiClient.ApiError.httpError(404, _) {
+                self.cachedBox = nil
+                guard let fresh = try await self.resolveBox(client: client, jwt: jwt) else { return nil }
+                return try await client.voicemailMessages(jwt: jwt, boxId: fresh)
+            }
         }
     }
 
@@ -138,7 +170,7 @@ final class PbxVoicemailBackend: VoicemailBackend {
     }
 
     func reset() {
-        boxId = nil
+        cachedBox = nil
     }
 
     // MARK: - Auth
@@ -146,7 +178,10 @@ final class PbxVoicemailBackend: VoicemailBackend {
     /// The mailbox for the extension this credential acts as. `/me` is the
     /// authoritative answer; the id stored at login is the fallback.
     private func resolveBox(client: PbxApiClient, jwt: String) async throws -> String? {
-        if let boxId = boxId { return boxId }
+        let account = AccountSettings.load()
+        if let cachedBox, cachedBox.account == account, Date().timeIntervalSince(cachedBox.checked) < 60 {
+            return cachedBox.id
+        }
 
         var extensionId = (try? await client.identity(jwt: jwt))?.actingExtension ?? ""
         if extensionId.isEmpty {
@@ -155,7 +190,7 @@ final class PbxVoicemailBackend: VoicemailBackend {
         guard !extensionId.isEmpty else { throw VoicemailError.notSignedIn }
 
         let box = try await client.voicemailBox(jwt: jwt, extensionId: extensionId)
-        boxId = box?.id
+        cachedBox = box.map { ($0.id, account, Date()) }
         return box?.id
     }
 

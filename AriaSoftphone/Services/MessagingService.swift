@@ -126,6 +126,7 @@ final class MessagingService: ObservableObject {
     private var isActive = false
     private var attachmentCache: [String: Data] = [:]
     private var refreshQueued = false
+    private var accountGeneration = 0
     private var pendingSends: [ThreadKey: PendingSend] = [:]
     /// The event stream also carries `directory_changed`, and its connecting
     /// is the company directory's cue to check for changes missed meanwhile.
@@ -158,23 +159,35 @@ final class MessagingService: ObservableObject {
             refreshQueued = true
             return
         }
+        let generation = accountGeneration
         isLoading = true
         repeat {
             refreshQueued = false
-            await refreshOnce()
+            await refreshOnce(generation: generation)
+            guard generation == accountGeneration else { return }
         } while refreshQueued
         isLoading = false
     }
 
-    private func refreshOnce() async {
+    private func refreshOnce(generation: Int) async {
         let loaded: [Inbox]
         do {
             loaded = try await backend.inboxes()
+        } catch PbxApiClient.ApiError.httpError(let code, _) where code == 403 || code == 404 {
+            // This is the seat's entire inbox list. Failures for an individual
+            // conversation below must never remove other numbers.
+            loaded = []
         } catch {
-            errorMessage = error.localizedDescription
+            guard generation == accountGeneration else { return }
+            errorMessage = String(localized: "Couldn’t update messages. Try again.")
             return
         }
+        guard generation == accountGeneration else { return }
         inboxes = loaded
+        if loaded.isEmpty {
+            clearInboxContents()
+            return
+        }
         // One inbox failing (a 404 for a number just unassigned) must not
         // hide the others: keep what it had and report the first failure.
         var failure: Error?
@@ -186,18 +199,22 @@ final class MessagingService: ObservableObject {
                 all[inbox.didId] = conversations[inbox.didId] ?? []
                 failure = failure ?? error
             }
+            guard generation == accountGeneration else { return }
         }
         conversations = all
-        if let open = openThread {
+        if let open = openThread, inbox(open.didId) != nil {
             do {
-                threads[open] = try await backend.thread(didId: open.didId, number: open.remoteNumber)
+                let thread = try await backend.thread(didId: open.didId, number: open.remoteNumber)
+                guard generation == accountGeneration else { return }
+                threads[open] = thread
                 markOpenThreadRead()
             } catch {
                 failure = failure ?? error
             }
         }
+        guard generation == accountGeneration else { return }
         recount()
-        errorMessage = failure?.localizedDescription
+        errorMessage = failure.map { _ in String(localized: "Couldn’t update messages. Try again.") }
     }
 
     func loadThread(_ key: ThreadKey) async {
@@ -389,8 +406,16 @@ final class MessagingService: ObservableObject {
     // MARK: - Sign-out
 
     func reset() {
+        accountGeneration += 1
+        isLoading = false
+        refreshQueued = false
         resignedActive()
         inboxes = []
+        clearInboxContents()
+        readMarks.reset()
+    }
+
+    private func clearInboxContents() {
         conversations = [:]
         threads = [:]
         pendingThread = nil
@@ -399,7 +424,6 @@ final class MessagingService: ObservableObject {
         pendingSends = [:]
         unreadCount = 0
         errorMessage = nil
-        readMarks.reset()
     }
 }
 

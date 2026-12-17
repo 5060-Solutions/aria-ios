@@ -5,6 +5,28 @@ import XCTest
 /// Shapes from aria-api's voicemail handlers (`VoicemailMessage` in aria-db).
 final class PbxApiDecodingTests: XCTestCase {
 
+    func testMailboxAvailabilityOnOldAndNewServers() throws {
+        let decoder = JSONDecoder()
+        func box(_ json: String) throws -> PbxApiClient.VoicemailBox {
+            try decoder.decode(PbxApiClient.VoicemailBox.self, from: Data(json.utf8))
+        }
+        XCTAssertNil(try box(#"{"id":"box"}"#).enabled)
+        XCTAssertEqual(try box(#"{"id":"box","enabled":false}"#).enabled, false)
+        XCTAssertEqual(try box(#"{"id":"box","enabled":true}"#).enabled, true)
+    }
+
+    @MainActor
+    func testVoicemailRefreshNeverDisplaysAnHttpResponse() {
+        let denied = VoicemailService.loadError(PbxApiClient.ApiError.httpError(statusCode: 401, message: "private"))
+        let failure = VoicemailService.loadError(PbxApiClient.ApiError.httpError(statusCode: 500, message: "private"))
+        XCTAssertNotEqual(denied, failure)
+        for text in [denied, failure] {
+            XCTAssertFalse(text.contains("private"))
+            XCTAssertFalse(text.contains("401"))
+            XCTAssertFalse(text.contains("500"))
+        }
+    }
+
     func testDecodesVoicemailMessages() throws {
         let json = """
         [

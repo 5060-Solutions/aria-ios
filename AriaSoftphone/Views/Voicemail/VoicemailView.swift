@@ -37,7 +37,7 @@ struct VoicemailView: View {
             .background(AriaColor.background)
             .navigationTitle("Voicemail")
             .toolbar {
-                if !voicemailNumber.isEmpty {
+                if !voicemailNumber.isEmpty && service.hasMailbox {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             callManager.startOutgoingCall(uri: voicemailNumber)
@@ -59,7 +59,7 @@ struct VoicemailView: View {
                 }
             }
             .onChange(of: service.errorMessage) { _, error in
-                if let error { banner = .error(error) }
+                if let error, !service.messages.isEmpty { banner = .error(error) }
             }
             .onDisappear { player.stop() }
             .onChange(of: callManager.activeCall != nil) { _, inCall in
@@ -159,12 +159,28 @@ struct VoicemailView: View {
         if service.isLoading {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let error = service.errorMessage {
+            VStack(spacing: 12) {
+                Text(error).multilineTextAlignment(.center)
+                Button("Try again") { Task { await service.refresh() } }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if service.hasMailbox {
             EmptyState(systemImage: "recordingtape", title: Text("No Voicemail"),
                        message: Text("Messages left for you appear here."))
         } else {
-            EmptyState(systemImage: "recordingtape", title: Text("No Mailbox"),
-                       message: Text("Your extension does not have a voicemail box."))
+            if !voicemailNumber.isEmpty {
+                VStack(spacing: 12) {
+                    Text("Listen to voicemail by phone on this line.").multilineTextAlignment(.center)
+                    Button("Call Voicemail") { callManager.startOutgoingCall(uri: voicemailNumber) }
+                }
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                EmptyState(systemImage: "recordingtape", title: Text("No Mailbox"),
+                           message: Text("Your extension does not have a voicemail box."))
+            }
         }
     }
 

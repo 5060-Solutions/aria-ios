@@ -12,11 +12,13 @@ struct SidebarShell: View {
     @State private var columnVisibility = NavigationSplitViewVisibility.all
 
     /// The sections in the sidebar; Messages only for a seat that can text.
-    private var sections: [AppTab] { Self.sections(hasInbox: messaging.hasInbox) }
+    private var sections: [AppTab] {
+        Self.sections(hasInbox: messaging.hasInbox, hasVoicemail: voicemail.showsTab)
+    }
 
     /// The same sections, in the same order, as the tab bar.
-    static func sections(hasInbox: Bool) -> [AppTab] {
-        [.dialer, .history, .contacts, .voicemail] + (hasInbox ? [.messages] : []) + [.settings]
+    static func sections(hasInbox: Bool, hasVoicemail: Bool = true) -> [AppTab] {
+        MainTabView.tabBarTabs(hasInbox: hasInbox, hasVoicemail: hasVoicemail) + [.settings]
     }
 
     var body: some View {

@@ -130,6 +130,7 @@ final class MessagingServiceTests: XCTestCase {
     final class FakeBackend: MessagingBackend {
         var sentKeys: [String] = []
         var sendError: Error?
+        var inboxError: Error?
         var extraInbox = false
         var failingConversations: Set<String> = []
         var inboxDelay: UInt64 = 0
@@ -139,6 +140,7 @@ final class MessagingServiceTests: XCTestCase {
 
         func inboxes() async throws -> [PbxApiClient.MessagingInbox] {
             inboxCalls += 1
+            if let inboxError { throw inboxError }
             if inboxDelay > 0 { try await Task.sleep(nanoseconds: inboxDelay) }
             return extraInbox
                 ? [inbox, PbxApiClient.MessagingInbox(didId: "d2", number: "+13035551111", lastInboundAt: nil, enabled: true)]
@@ -171,6 +173,41 @@ final class MessagingServiceTests: XCTestCase {
     private func service(_ backend: FakeBackend) -> MessagingService {
         let defaults = UserDefaults(suiteName: "MessagingServiceTests-\(UUID().uuidString)")!
         return MessagingService(backend: backend, readMarks: MessageReadMarks(defaults: defaults))
+    }
+
+    func testUnavailableInboxClearsMessagesAndRecoversWithoutSigningOut() async {
+        let backend = FakeBackend()
+        let s = service(backend)
+        await s.refresh()
+        for status in [401, 503, 403, 404] {
+            backend.inboxError = PbxApiClient.ApiError.httpError(statusCode: status, message: "private error detail")
+            await s.refresh()
+            XCTAssertFalse(s.errorMessage?.contains("private error detail") ?? false)
+            if status == 401 || status == 503 {
+                XCTAssertTrue(s.hasInbox)
+                XCTAssertNotNil(s.errorMessage)
+            } else {
+                XCTAssertFalse(s.hasInbox)
+                XCTAssertNil(s.errorMessage)
+                XCTAssertTrue(s.conversations.isEmpty)
+                XCTAssertEqual(s.unreadCount, 0)
+            }
+            backend.inboxError = nil
+            await s.refresh()
+            XCTAssertTrue(s.hasInbox)
+        }
+    }
+
+    func testLateInboxRefreshAfterSignOutCannotRestoreTheOldSeat() async {
+        let backend = FakeBackend()
+        backend.inboxDelay = 100_000_000
+        let s = service(backend)
+        let refresh = Task { await s.refresh() }
+        while backend.inboxCalls == 0 { await Task.yield() }
+        s.reset()
+        await refresh.value
+        XCTAssertFalse(s.hasInbox)
+        XCTAssertTrue(s.conversations.isEmpty)
     }
 
     func testRefreshLoadsInboxes() async {

@@ -192,6 +192,14 @@ final class IPadLayoutTests: XCTestCase {
         }
     }
 
+    func testUnavailableServicesAreRemovedFromBothNavigationLayouts() {
+        let phone: [AppTab] = [.dialer, .history, .contacts]
+        XCTAssertEqual(MainTabView.tabBarTabs(hasInbox: false, hasVoicemail: false), phone)
+        XCTAssertEqual(SidebarShell.sections(hasInbox: false, hasVoicemail: false), phone + [.settings])
+        XCTAssertEqual(MainTabView.tabBarTabs(hasInbox: true, hasVoicemail: false), phone + [.messages])
+        XCTAssertEqual(SidebarShell.sections(hasInbox: true, hasVoicemail: false), phone + [.messages, .settings])
+    }
+
     func testSidebarHasEverySection() {
         let all: [AppTab] = [.dialer, .history, .contacts, .voicemail, .messages, .settings]
         XCTAssertEqual(Set(all.map(\.systemImage)).count, all.count)
