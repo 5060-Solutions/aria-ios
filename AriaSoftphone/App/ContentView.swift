@@ -108,8 +108,11 @@ struct MainTabView: View {
     /// The tab bar's tabs. At most five: iOS moves a sixth under "More",
     /// which gave the Messages thread two back buttons. Settings opens from
     /// the dialer's gear instead; the iPad sidebar keeps it as a row.
-    static func tabBarTabs(hasInbox: Bool) -> [AppTab] {
-        [.dialer, .history, .contacts, .voicemail] + (hasInbox ? [.messages] : [])
+    static func tabBarTabs(hasInbox: Bool, hasVoicemail: Bool = true) -> [AppTab] {
+        var tabs: [AppTab] = [.dialer, .history, .contacts]
+        if hasVoicemail { tabs.append(.voicemail) }
+        if hasInbox { tabs.append(.messages) }
+        return tabs
     }
 
     var body: some View {
@@ -142,6 +145,12 @@ struct MainTabView: View {
                     showSettings = true
                 }
             }
+            .onChange(of: voicemail.showsTab) { _, visible in
+                if !visible && selectedTab == .voicemail { selectedTab = .dialer }
+            }
+            .onChange(of: messaging.hasInbox) { _, visible in
+                if !visible && selectedTab == .messages { selectedTab = .dialer }
+            }
             .onChange(of: messaging.pendingThread, initial: true) { _, pending in
                 guard pending != nil else { return }
                 // No inbox, no Messages tab: nothing to open.
@@ -163,7 +172,7 @@ struct MainTabView: View {
 
     private var tabs: some View {
         TabView(selection: $selectedTab) {
-            ForEach(Self.tabBarTabs(hasInbox: messaging.hasInbox), id: \.self) { tab in
+            ForEach(Self.tabBarTabs(hasInbox: messaging.hasInbox, hasVoicemail: voicemail.showsTab), id: \.self) { tab in
                 Tab(tab.title, systemImage: tab.systemImage, value: tab) {
                     tab.screen
                 }

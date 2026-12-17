@@ -301,6 +301,8 @@ public class PbxApiClient {
 
     public struct VoicemailBox: Decodable {
         public let id: String
+        /// Older servers omit this field.
+        public let enabled: Bool?
     }
 
     public struct VoicemailMessage: Decodable, Identifiable, Equatable {
@@ -363,8 +365,9 @@ public class PbxApiClient {
     public func voicemailBox(jwt: String, extensionId: String) async throws -> VoicemailBox? {
         do {
             let data = try await send("GET", path: "/api/v1/extensions/\(try pathSegment(extensionId))/voicemail", token: jwt)
-            return try decode(VoicemailBox.self, from: data)
-        } catch ApiError.httpError(let code, _) where code == 404 {
+            let box = try decode(VoicemailBox.self, from: data)
+            return box.enabled == false ? nil : box
+        } catch ApiError.httpError(let code, _) where code == 404 || code == 403 {
             return nil
         }
     }
