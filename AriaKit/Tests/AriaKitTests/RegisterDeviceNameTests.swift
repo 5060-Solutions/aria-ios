@@ -49,10 +49,12 @@ final class RegisterDeviceNameTests: XCTestCase {
 
     func testDeviceNameIsSentWhenGiven() async throws {
         _ = try await client.registerDevice(jwt: "j", pushToken: "", platform: "watchos",
-                                            deviceName: "Apple Watch (Aria)")
+                                            deviceName: "Apple Watch Ultra 2",
+                                            appVersion: "1.4.2")
         let body = try XCTUnwrap(RegisterStubProtocol.bodies.first)
         XCTAssertEqual(body["platform"] as? String, "watchos")
-        XCTAssertEqual(body["device_name"] as? String, "Apple Watch (Aria)")
+        XCTAssertEqual(body["device_name"] as? String, "Apple Watch Ultra 2")
+        XCTAssertEqual(body["app_version"] as? String, "1.4.2")
     }
 
     func testNoDeviceNameKeyByDefault() async throws {
@@ -60,5 +62,22 @@ final class RegisterDeviceNameTests: XCTestCase {
         let body = try XCTUnwrap(RegisterStubProtocol.bodies.first)
         XCTAssertEqual(Set(body.keys), ["push_token", "platform"])
         XCTAssertNil(body["device_name"])
+    }
+}
+
+extension RegisterDeviceNameTests {
+    func testUnusableValuesAreOmitted() async throws {
+        _ = try await client.registerDevice(jwt: "j", pushToken: "t", platform: "ios",
+                                            deviceName: " \u{00E9}\u{00E9} ", appVersion: "(;,)")
+        let body = try XCTUnwrap(RegisterStubProtocol.bodies.first)
+        XCTAssertEqual(Set(body.keys), ["push_token", "platform"])
+    }
+
+    func testModelAndVersionAreSentSanitized() async throws {
+        _ = try await client.registerDevice(jwt: "j", pushToken: "t", platform: "ios",
+                                            deviceName: "iPhone 16 Pro", appVersion: "1.1.4")
+        let body = try XCTUnwrap(RegisterStubProtocol.bodies.first)
+        XCTAssertEqual(body["device_name"] as? String, "iPhone 16 Pro")
+        XCTAssertEqual(body["app_version"] as? String, "1.1.4")
     }
 }

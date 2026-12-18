@@ -734,7 +734,7 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
      * are already live (see `get_calls`); the call stays offered.
      */
     func acceptIncomingCall(callToken: String, preferredCodecs: [AudioCodec]) throws  -> CallInfo
-
+    
     /**
      * Answer a video offer after explicit user approval. Unsupported video
      * is rejected independently and audio can still connect.
@@ -982,7 +982,7 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
      * and decoders in preference order. The existing methods are audio-only.
      */
     func makeVideoCallWithId(callId: String, uri: String, credentials: SipCredentials, preferredCodecs: [AudioCodec], videoCodecs: [VideoCodec]) throws  -> CallInfo
-
+    
     /**
      * Notify the core of a network path change: Wi-Fi/cellular switch, a
      * new IP, back online, and on returning to the foreground. Returns at
@@ -1205,7 +1205,7 @@ public protocol AriaMobileEngineProtocol: AnyObject, Sendable {
      * Present only on a connected call that negotiated a video track.
      */
     func videoSession(callId: String)  -> VideoSession?
-
+    
 }
 /**
  * The main mobile SIP engine interface.
@@ -1304,7 +1304,7 @@ open func acceptIncomingCall(callToken: String, preferredCodecs: [AudioCodec])th
     )
 })
 }
-
+    
     /**
      * Answer a video offer after explicit user approval. Unsupported video
      * is rejected independently and audio can still connect.
@@ -1820,7 +1820,7 @@ open func makeVideoCallWithId(callId: String, uri: String, credentials: SipCrede
     )
 })
 }
-
+    
     /**
      * Notify the core of a network path change: Wi-Fi/cellular switch, a
      * new IP, back online, and on returning to the foreground. Returns at
@@ -2214,7 +2214,7 @@ open func videoSession(callId: String) -> VideoSession?  {
     )
 })
 }
-
+    
 
     
 }
@@ -2271,33 +2271,33 @@ public func FfiConverterTypeAriaMobileEngine_lift(_ handle: UInt64) throws -> Ar
  * immediately. Poll on a media worker rather than the UI thread.
  */
 public protocol VideoSessionProtocol: AnyObject, Sendable {
-
+    
     func info()  -> VideoInfo
-
+    
     func receiveFrame()  -> VideoFrame?
-
+    
     /**
      * Request a new keyframe from the remote encoder after decoder loss.
      */
-    func requestKeyframe()
-
+    func requestKeyframe() 
+    
     /**
      * Capture time is monotonic microseconds, not wall-clock time.
      * False means the frame was dropped or sending is disabled.
      */
     func sendFrame(data: Data, captureTimeUs: UInt64)  -> Bool
-
+    
     /**
      * False after hangup or if the peer cannot receive. A hold disables
      * sending. The host must stop the camera and explicitly resume.
      */
     func setSending(enabled: Bool)  -> Bool
-
+    
     /**
      * True when the local platform encoder should produce a sync frame.
      */
     func takeKeyframeRequest()  -> Bool
-
+    
 }
 /**
  * Bound to one negotiated call. Hangup invalidates retained handles.
@@ -2354,9 +2354,9 @@ open class VideoSession: VideoSessionProtocol, @unchecked Sendable {
         try! rustCall { uniffi_aria_mobile_core_fn_free_videosession(handle, $0) }
     }
 
+    
 
-
-
+    
 open func info() -> VideoInfo  {
     return try!  FfiConverterTypeVideoInfo_lift(try! rustCall() {
         uniffiCallStatus in
@@ -2365,7 +2365,7 @@ open func info() -> VideoInfo  {
     )
 })
 }
-
+    
 open func receiveFrame() -> VideoFrame?  {
     return try!  FfiConverterOptionTypeVideoFrame.lift(try! rustCall() {
         uniffiCallStatus in
@@ -2374,7 +2374,7 @@ open func receiveFrame() -> VideoFrame?  {
     )
 })
 }
-
+    
     /**
      * Request a new keyframe from the remote encoder after decoder loss.
      */
@@ -2385,7 +2385,7 @@ open func requestKeyframe()  {try! rustCall() {
     )
 }
 }
-
+    
     /**
      * Capture time is monotonic microseconds, not wall-clock time.
      * False means the frame was dropped or sending is disabled.
@@ -2400,7 +2400,7 @@ open func sendFrame(data: Data, captureTimeUs: UInt64) -> Bool  {
     )
 })
 }
-
+    
     /**
      * False after hangup or if the peer cannot receive. A hold disables
      * sending. The host must stop the camera and explicitly resume.
@@ -2414,7 +2414,7 @@ open func setSending(enabled: Bool) -> Bool  {
     )
 })
 }
-
+    
     /**
      * True when the local platform encoder should produce a sync frame.
      */
@@ -2426,9 +2426,9 @@ open func takeKeyframeRequest() -> Bool  {
     )
 })
 }
+    
 
-
-
+    
 }
 
 
@@ -3486,6 +3486,16 @@ public struct DeviceRegistration: Equatable, Hashable {
      * including a push-token or alert-token refresh; false by default.
      */
     public var originate: Bool
+    /**
+     * Hardware model for the gateway's device list, e.g. "Pixel 8 Pro". The
+     * core sanitizes it (printable ASCII, no ( ) ; , and at most 64
+     * characters) and sends nothing when it is empty or blank.
+     */
+    public var deviceModel: String?
+    /**
+     * App version, e.g. "1.4.2". Sanitized and omitted like `device_model`.
+     */
+    public var appVersion: String?
     public var sip: SipCredentials
 
     // Default memberwise initializers are never public by default, so we
@@ -3500,12 +3510,22 @@ public struct DeviceRegistration: Equatable, Hashable {
          * True when this build places a call itself at the PBX's request
          * (`fetch_originate_refer`). Sent as `originate` on every registration,
          * including a push-token or alert-token refresh; false by default.
-         */originate: Bool = false, sip: SipCredentials) {
+         */originate: Bool = false, 
+        /**
+         * Hardware model for the gateway's device list, e.g. "Pixel 8 Pro". The
+         * core sanitizes it (printable ASCII, no ( ) ; , and at most 64
+         * characters) and sends nothing when it is empty or blank.
+         */deviceModel: String? = nil, 
+        /**
+         * App version, e.g. "1.4.2". Sanitized and omitted like `device_model`.
+         */appVersion: String? = nil, sip: SipCredentials) {
         self.platform = platform
         self.pushToken = pushToken
         self.bundleId = bundleId
         self.alertToken = alertToken
         self.originate = originate
+        self.deviceModel = deviceModel
+        self.appVersion = appVersion
         self.sip = sip
     }
 
@@ -3530,6 +3550,8 @@ public struct FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer {
                 bundleId: FfiConverterOptionString.read(from: &buf), 
                 alertToken: FfiConverterOptionString.read(from: &buf), 
                 originate: FfiConverterBool.read(from: &buf), 
+                deviceModel: FfiConverterOptionString.read(from: &buf), 
+                appVersion: FfiConverterOptionString.read(from: &buf), 
                 sip: FfiConverterTypeSipCredentials.read(from: &buf)
         )
     }
@@ -3540,6 +3562,8 @@ public struct FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.bundleId, into: &buf)
         FfiConverterOptionString.write(value.alertToken, into: &buf)
         FfiConverterBool.write(value.originate, into: &buf)
+        FfiConverterOptionString.write(value.deviceModel, into: &buf)
+        FfiConverterOptionString.write(value.appVersion, into: &buf)
         FfiConverterTypeSipCredentials.write(value.sip, into: &buf)
     }
 }
@@ -4277,9 +4301,9 @@ public struct VideoFrame: Equatable, Hashable {
         self.keyframe = keyframe
     }
 
+    
 
-
-
+    
 }
 
 #if compiler(>=6)
@@ -4293,8 +4317,8 @@ public struct FfiConverterTypeVideoFrame: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoFrame {
         return
             try VideoFrame(
-                data: FfiConverterData.read(from: &buf),
-                timestamp: FfiConverterUInt32.read(from: &buf),
+                data: FfiConverterData.read(from: &buf), 
+                timestamp: FfiConverterUInt32.read(from: &buf), 
                 keyframe: FfiConverterBool.read(from: &buf)
         )
     }
@@ -4353,9 +4377,9 @@ public struct VideoInfo: Equatable, Hashable {
         self.droppedFrames = droppedFrames
     }
 
+    
 
-
-
+    
 }
 
 #if compiler(>=6)
@@ -4369,15 +4393,15 @@ public struct FfiConverterTypeVideoInfo: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoInfo {
         return
             try VideoInfo(
-                codec: FfiConverterTypeVideoCodec.read(from: &buf),
-                encrypted: FfiConverterBool.read(from: &buf),
-                canSend: FfiConverterBool.read(from: &buf),
-                canReceive: FfiConverterBool.read(from: &buf),
-                sending: FfiConverterBool.read(from: &buf),
-                paused: FfiConverterBool.read(from: &buf),
-                ended: FfiConverterBool.read(from: &buf),
-                sentPackets: FfiConverterUInt64.read(from: &buf),
-                receivedPackets: FfiConverterUInt64.read(from: &buf),
+                codec: FfiConverterTypeVideoCodec.read(from: &buf), 
+                encrypted: FfiConverterBool.read(from: &buf), 
+                canSend: FfiConverterBool.read(from: &buf), 
+                canReceive: FfiConverterBool.read(from: &buf), 
+                sending: FfiConverterBool.read(from: &buf), 
+                paused: FfiConverterBool.read(from: &buf), 
+                ended: FfiConverterBool.read(from: &buf), 
+                sentPackets: FfiConverterUInt64.read(from: &buf), 
+                receivedPackets: FfiConverterUInt64.read(from: &buf), 
                 droppedFrames: FfiConverterUInt64.read(from: &buf)
         )
     }
@@ -4453,7 +4477,7 @@ public struct FfiConverterTypeAudioCodec: FfiConverterRustBuffer {
         case 4: return .g729
         
         case 5: return .g722
-
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -4477,10 +4501,10 @@ public struct FfiConverterTypeAudioCodec: FfiConverterRustBuffer {
         case .g729:
             writeInt(&buf, Int32(4))
         
-
+        
         case .g722:
             writeInt(&buf, Int32(5))
-
+        
         }
     }
 }
@@ -4799,9 +4823,9 @@ public struct FfiConverterTypeCallState: FfiConverterRustBuffer {
         case 7: return .ended
         
         case 8: return .dialing
-
+        
         case 9: return .earlyMedia
-
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -4836,12 +4860,12 @@ public struct FfiConverterTypeCallState: FfiConverterRustBuffer {
         
         case .ended:
             writeInt(&buf, Int32(7))
-
-
+        
+        
         case .dialing:
             writeInt(&buf, Int32(8))
-
-
+        
+        
         case .earlyMedia:
             writeInt(&buf, Int32(9))
         
@@ -5462,7 +5486,7 @@ public func FfiConverterTypeProvisionError_lift(_ buf: RustBuffer) throws -> Pro
  */
 
 public enum VideoCodec: Equatable, Hashable {
-
+    
     case h264
     case vp8
 
@@ -5485,26 +5509,26 @@ public struct FfiConverterTypeVideoCodec: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VideoCodec {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-
+        
         case 1: return .h264
-
+        
         case 2: return .vp8
-
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: VideoCodec, into buf: inout [UInt8]) {
         switch value {
-
-
+        
+        
         case .h264:
             writeInt(&buf, Int32(1))
-
-
+        
+        
         case .vp8:
             writeInt(&buf, Int32(2))
-
+        
         }
     }
 }

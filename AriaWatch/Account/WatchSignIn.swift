@@ -41,7 +41,7 @@ struct WatchSignIn {
             // The watch has no push token in this phase.
             let device = try await api.registerDevice(
                 jwt: jwt, pushToken: "", platform: WatchPlatform.platform,
-                deviceName: WatchPlatform.deviceName)
+                deviceName: WatchPlatform.deviceName, appVersion: WatchPlatform.appVersion)
             guard store.heldGeneration == generation else {
                 // Unpaired meanwhile: take the new device row away again.
                 await Self.removeLate(deviceId: device.deviceId, jwt: jwt, api: api, account: account.identity,

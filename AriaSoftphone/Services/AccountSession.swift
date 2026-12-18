@@ -106,7 +106,9 @@ final class AccountSession: ObservableObject {
                     let deviceResult = try await client.registerDevice(
                         jwt: loginResult.jwt,
                         pushToken: pushToken,
-                        platform: "ios"
+                        platform: "ios",
+                        deviceName: DeviceReport.currentModel(fallback: .iPhone),
+                        appVersion: DeviceReport.appVersion()
                     )
                     defaults.set(deviceResult.deviceId, forKey: AccountSettings.Key.pbxDeviceId)
                     if !deviceResult.gatewayUrl.isEmpty {

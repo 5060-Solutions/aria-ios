@@ -729,6 +729,8 @@ class SipEngineManager: ObservableObject {
             bundleId: bundleId,
             alertToken: alertToken.flatMap { $0.isEmpty ? nil : $0 },
             originate: true,
+            deviceModel: DeviceReport.currentModel(fallback: .iPhone),
+            appVersion: DeviceReport.appVersion(),
             sip: sip
         )
     }
