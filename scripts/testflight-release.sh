@@ -5,6 +5,8 @@
 # Usage:
 #   scripts/testflight-release.sh [--core ../aria-mobile-core] [--skip-core] [--dry-run]
 #
+# Official Aria builds require ARIA_MOBILE_STORE_TOOLS (see README).
+# --skip-core checks and reuses the store project for these exact inputs.
 # The archive is signed automatically (development signing, driven by an App
 # Store Connect API key). The export for the App Store is signed with the team's
 # Apple Distribution certificate, which must be in the login keychain, and the
@@ -92,12 +94,26 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-if [ "$SKIP_CORE" -eq 0 ]; then
-  RUST_DIR="$CORE_DIR" ./build-rust.sh release
+OUT="$PWD/build/testflight/$BUILD"
+if [ "$APP_ID" = com.solutions5060.aria.ios ]; then
+  TOOLS="${ARIA_MOBILE_STORE_TOOLS:-}"
+  if [[ "$TOOLS" != /* || ! -f "$TOOLS/mobile_package.py" || ! -f "$TOOLS/mobile_verify.py" ]]; then
+    echo "testflight: set ARIA_MOBILE_STORE_TOOLS to the trusted store scripts directory. The standard project omits AI Voice." >&2
+    exit 1
+  fi
+  args=(ios --core "$CORE_DIR" --app "$PWD")
+  if [ "$SKIP_CORE" -eq 1 ]; then
+    args+=(--reuse)
+  fi
+  python3 "$TOOLS/mobile_package.py" "${args[@]}"
+  cd "$TOOLS/../target/mobile-package/aria-ios"
+else
+  if [ "$SKIP_CORE" -eq 0 ]; then
+    RUST_DIR="$CORE_DIR" ./build-rust.sh release
+  fi
+  xcodegen generate --quiet
 fi
-xcodegen generate --quiet
 
-OUT="build/testflight/$BUILD"
 mkdir -p "$OUT"
 xcodebuild -quiet \
   -project AriaSoftphone.xcodeproj -scheme AriaSoftphone -configuration Release \
@@ -105,6 +121,12 @@ xcodebuild -quiet \
   DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
   "${AUTH[@]}" archive
+
+# The export destination is upload. Check the archived app before Xcode
+# contacts App Store Connect for distribution.
+if [ "$APP_ID" = com.solutions5060.aria.ios ]; then
+  python3 "$TOOLS/mobile_verify.py" "$OUT/Aria.xcarchive" --ios-version "$VERSION" --ios-build "$BUILD"
+fi
 
 cat > "$OUT/ExportOptions.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

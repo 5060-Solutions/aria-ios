@@ -261,20 +261,28 @@ Proprietary: free for personal and other non-commercial use; commercial use need
 
 ## Uploading to TestFlight
 
-`scripts/testflight-release.sh` builds the core, generates the project, archives
-a signed Release build and uploads it to App Store Connect in one command:
+Official TestFlight builds include AI Voice. On a trusted release machine,
+set `ARIA_MOBILE_STORE_TOOLS` to the absolute path of the approved store
+scripts directory. Use Python 3.12 or later and clean checkouts of the app,
+core and store tooling. Local simulator builds and apps with their own bundle
+identifiers can build independently.
 
 ```sh
-scripts/testflight-release.sh                 # core from ../aria-mobile-core
-scripts/testflight-release.sh --skip-core     # reuse the core already built
-scripts/testflight-release.sh --dry-run       # check the setup only
+scripts/testflight-release.sh --dry-run       # check the signing setup only
+scripts/testflight-release.sh                 # prepare, archive and upload
+scripts/testflight-release.sh --skip-core     # reuse a matching store project
 ```
 
-Signing is automatic: Xcode creates and renews the distribution certificate and
-profiles through an App Store Connect API key, so nothing is installed in the
-keychain by hand. Put the key's details in `~/.config/aria/app-store/api.env`
-(`ARIA_ASC_KEY_ID`, `ARIA_ASC_ISSUER_ID`, `ARIA_ASC_KEY` pointing at the `.p8`;
-`ARIA_APPLE_TEAM` defaults to 6CF5T9S4B7). A `v1.2.0` or `v1.2.0-beta.3` tag on
-HEAD sets the version; the build number is the UTC time, so every upload is
-higher than the last. Builds appear in TestFlight for internal testers once
-Apple finishes processing them.
+The script builds an isolated store project. `--skip-core` checks the source
+revisions and native library hashes before reusing it. Before Xcode uploads
+the archive, the script checks the bundled models, native code, phone
+settings and version numbers across the app, watch and extensions. Missing
+components stop the upload.
+
+Xcode signs the archive automatically. Export uses the Apple Distribution
+certificate in the keychain and the four App Store provisioning profiles.
+Put `ARIA_ASC_KEY_ID`, `ARIA_ASC_ISSUER_ID` and `ARIA_ASC_KEY` (the path to
+the `.p8` file) in `~/.config/aria/app-store/api.env`. A `v1.2.0` or
+`v1.2.0-beta.3` tag selects version 1.2.0. The build number uses the UTC
+date and minute. Internal testers receive the build after Apple finishes
+processing. App Review submission is a separate step.
