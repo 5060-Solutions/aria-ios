@@ -89,21 +89,24 @@ class SipEngineManager: ObservableObject {
         return _registeredDeviceId
     }
 
-    private init() {
-        eventHandler.manager = self
-    }
+    private init() {}
 
-    /// Configure and connect to the push gateway.
-    func configure(gatewayUrl: String, apiKey: String) {
+    /// Each line has its own core and event handler, but CallKit owns just one audio session.
+    func buildEngine(gatewayUrl: String, apiKey: String, handler: SwiftEventHandler) -> AriaMobileEngine {
         let config = GatewayConfig(
             baseUrl: gatewayUrl,
             apiKey: apiKey
         )
         let newEngine = AriaMobileEngine(gatewayConfig: config)
         newEngine.setDnsServers(servers: SystemDNS.servers())
-        newEngine.setEventHandler(handler: eventHandler)
+        newEngine.setEventHandler(handler: handler)
         newEngine.setAudioBridge(bridge: audioBridge)
         newEngine.setCodecPreferences(codecs: CodecPreferences.load().ordered)
+        return newEngine
+    }
+
+    func configure(gatewayUrl: String, apiKey: String) {
+        let newEngine = buildEngine(gatewayUrl: gatewayUrl, apiKey: apiKey, handler: eventHandler)
 
         stateLock.lock()
         _engine = newEngine
@@ -120,6 +123,23 @@ class SipEngineManager: ObservableObject {
     /// rebuilt while it does: a new engine would drop the call's media.
     private func engineHasCall(_ engine: AriaMobileEngine?) -> Bool {
         engine?.getActiveCall() != nil
+    }
+
+    // An unknown or removed additional line must never send a call through the primary.
+    private func engine(for key: String) -> AriaMobileEngine? {
+        guard let id = PhoneLines.shared.route(key) else { return engine }
+        return PhoneLines.shared.line(id)?.engine
+    }
+
+    private func renewer(for key: String?) -> GatewayTokenRenewer? {
+        guard let key, let id = PhoneLines.shared.route(key) else { return .shared }
+        return PhoneLines.shared.line(id)?.renewer
+    }
+
+    func ensureReady(for key: String) throws {
+        guard let id = PhoneLines.shared.route(key) else { return try ensureReady() }
+        guard let line = PhoneLines.shared.line(id) else { throw SipError.notConfigured }
+        try line.ensureReady()
     }
 
     // MARK: - Session restore
@@ -285,9 +305,12 @@ class SipEngineManager: ObservableObject {
 
     /// Run an engine call; if the gateway rejected the token, renew it and
     /// run the call once more.
-    private func withAuthRetry<T>(_ operation: () throws -> T) throws -> T {
+    private func withAuthRetry<T>(for key: String? = nil, _ operation: () throws -> T) throws -> T {
         try Self.retryingOnAuthFailure(
-            renew: { try GatewayTokenRenewer.shared.renewBlocking() },
+            renew: {
+                guard let session = self.renewer(for: key) else { throw SipError.notConfigured }
+                try session.renewBlocking()
+            },
             operation
         )
     }
@@ -425,6 +448,7 @@ class SipEngineManager: ObservableObject {
     /// the path it settled on. The core settles bursts itself and leaves a
     /// call alone when its path is unchanged.
     private lazy var networkNotifier = Debouncer(delay: 0.5, leading: true) { [weak self] in
+        PhoneLines.shared.refresh(networkChanged: true)
         guard let engine = self?.engine else { return }
         // SRV lookups go to the DNS servers of the network now in use.
         engine.setDnsServers(servers: SystemDNS.servers())
@@ -558,6 +582,7 @@ class SipEngineManager: ObservableObject {
         _latestPushToken = token
         stateLock.unlock()
         KeychainStore.set(token, forKey: KeychainStore.pushTokenKey)
+        PhoneLines.shared.refresh()
         guard AccountSettings.load().isProvisioned else { return }
         DispatchQueue.global(qos: .utility).async {
             do {
@@ -579,6 +604,7 @@ class SipEngineManager: ObservableObject {
 
     /// PushKit withdrew the VoIP token: stop offering it to registrations.
     func pushTokenInvalidated() {
+        KeychainStore.remove(KeychainStore.pushTokenKey)
         stateLock.lock()
         _latestPushToken = nil
         stateLock.unlock()
@@ -631,6 +657,7 @@ class SipEngineManager: ObservableObject {
 
     /// `repairPushToken` off the main queue, on becoming active.
     func repairPushTokenInBackground() {
+        PhoneLines.shared.refresh()
         guard AccountSettings.load().isProvisioned else { return }
         DispatchQueue.global(qos: .utility).async {
             do {
@@ -649,6 +676,7 @@ class SipEngineManager: ObservableObject {
     /// gateway is known to hold it. Optional: no registration waits for it.
     func updateAlertToken(_ token: String) {
         KeychainStore.set(token, forKey: KeychainStore.alertTokenKey)
+        PhoneLines.shared.refresh()
         guard AccountSettings.load().isProvisioned else { return }
         DispatchQueue.global(qos: .utility).async {
             do {
@@ -798,29 +826,34 @@ class SipEngineManager: ObservableObject {
 
     /// Handle an incoming push notification.
     func handlePushNotification(payload: PushCallPayload) throws -> CallOffer {
-        guard let engine = engine else {
+        guard let engine = engine(for: payload.callToken) else {
             throw SipError.notConfigured
         }
-        return try withAuthRetry { try engine.handlePushNotification(payload: payload) }
+        return try withAuthRetry(for: payload.callToken) { try engine.handlePushNotification(payload: payload) }
     }
 
     /// Accept an incoming call.
     func acceptCall(callToken: String, video: Bool = false, codecs: [AudioCodec] = CodecPreferences.load().ordered) throws -> CallInfo {
-        guard let engine = engine else {
+        guard let engine = engine(for: callToken) else {
             throw SipError.notConfigured
         }
-        return try withAuthRetry {
+        let info = try withAuthRetry(for: callToken) {
             if video {
                 return try engine.acceptVideoCall(callToken: callToken, preferredCodecs: codecs, videoCodecs: [.h264])
             }
             return try engine.acceptIncomingCall(callToken: callToken, preferredCodecs: codecs)
         }
+        guard PhoneLines.shared.bind(info.callId, to: PhoneLines.shared.route(callToken)) else {
+            try? engine.hangup(callId: info.callId)
+            throw SipError.notConfigured
+        }
+        return info
     }
 
     /// For a call accepted as an originate offer: the refer the gateway has
     /// reported, nil while it has not. Errors as `OriginatePoller` reads them.
     func fetchOriginateRefer(callToken: String) throws -> OriginateTarget? {
-        guard let engine = engine else {
+        guard let engine = engine(for: callToken) else {
             throw SipError.notConfigured
         }
         return try engine.fetchOriginateRefer(callToken: callToken).map { OriginateTarget(id: $0.id, to: $0.to) }
@@ -828,10 +861,10 @@ class SipEngineManager: ObservableObject {
 
     /// Reject an incoming call.
     func rejectCall(callToken: String) throws {
-        guard let engine = engine else {
+        guard let engine = engine(for: callToken) else {
             throw SipError.notConfigured
         }
-        try withAuthRetry { try engine.rejectIncomingCall(callToken: callToken) }
+        try withAuthRetry(for: callToken) { try engine.rejectIncomingCall(callToken: callToken) }
     }
 
     /// Make an outgoing call.
@@ -839,7 +872,7 @@ class SipEngineManager: ObservableObject {
     /// `callId` comes from `newOutgoingCallId()`, chosen before dialing so the
     /// call can be hung up at any point.
     func videoSession(callId: String) -> VideoSession? {
-        engine?.videoSession(callId: callId)
+        engine(for: callId)?.videoSession(callId: callId)
     }
 
     func makeCall(
@@ -849,7 +882,7 @@ class SipEngineManager: ObservableObject {
         video: Bool = false,
         codecs: [AudioCodec] = CodecPreferences.load().ordered
     ) throws -> CallInfo {
-        guard let engine = engine else {
+        guard let engine = engine(for: callId) else {
             throw SipError.notConfigured
         }
         // Not retried: by the time a 401 comes back the engine has reported
@@ -862,7 +895,7 @@ class SipEngineManager: ObservableObject {
             }
             return try engine.makeCallWithId(callId: callId, uri: uri, credentials: credentials, preferredCodecs: codecs)
         } catch where Self.isAuthFailure(error) {
-            GatewayTokenRenewer.shared.renewInBackground()
+            renewer(for: callId)?.renewInBackground()
             throw error
         }
     }
@@ -878,26 +911,26 @@ class SipEngineManager: ObservableObject {
         credentials: SipCredentials,
         codecs: [AudioCodec] = CodecPreferences.load().ordered
     ) throws -> CallInfo {
-        guard let engine = engine else {
+        guard let engine = engine(for: callId) else {
             throw SipError.notConfigured
         }
         do {
             return try engine.pullCall(callId: callId, pullCallId: pullCallId, credentials: credentials, preferredCodecs: codecs)
         } catch where Self.isAuthFailure(error) {
-            GatewayTokenRenewer.shared.renewInBackground()
+            renewer(for: callId)?.renewInBackground()
             throw error
         }
     }
 
     /// Hang up an active call.
     func hangup(callId: String) throws {
-        guard let engine = engine else { return }
+        guard let engine = engine(for: callId) else { return }
         do {
             try engine.hangup(callId: callId)
         } catch where Self.isAuthFailure(error) {
             // The call has already ended locally; renew so the core's
             // fallback hangup and later calls can reach the gateway.
-            GatewayTokenRenewer.shared.renewInBackground()
+            renewer(for: callId)?.renewInBackground()
             throw error
         }
     }
@@ -905,10 +938,10 @@ class SipEngineManager: ObservableObject {
     /// Blind-transfer an active call. Blocks for up to about 8 s. On success
     /// the engine reports `.ended` for the call; on failure the call stays up.
     func transferCall(callId: String, target: String) throws {
-        guard let engine = engine else {
+        guard let engine = engine(for: callId) else {
             throw SipError.notConfigured
         }
-        try withAuthRetry { try engine.transferCall(callId: callId, target: target) }
+        try withAuthRetry(for: callId) { try engine.transferCall(callId: callId, target: target) }
     }
 
     /// Attended transfer: join the far ends of `callId` and `consultCallId`,
@@ -916,15 +949,26 @@ class SipEngineManager: ObservableObject {
     /// Blocks for up to about 45 s. On success the engine reports `.ended`
     /// with reason `.transferred` for both; on failure both stay up.
     func transferAttended(callId: String, consultCallId: String) throws {
-        guard let engine = engine else {
+        guard let engine = engine(for: callId), engine === self.engine(for: consultCallId) else {
             throw SipError.notConfigured
         }
-        try withAuthRetry { try engine.transferAttended(callId: callId, consultCallId: consultCallId) }
+        try withAuthRetry(for: callId) { try engine.transferAttended(callId: callId, consultCallId: consultCallId) }
     }
 
     /// Hold `activeCallId` and resume `heldCallId` in one step.
     func swapCalls(activeCallId: String, heldCallId: String) throws {
-        guard let engine = engine else { return }
+        guard let engine = engine(for: activeCallId), let held = self.engine(for: heldCallId) else {
+            throw SipError.notConfigured
+        }
+        if engine !== held {
+            try engine.setHold(callId: activeCallId, onHold: true)
+            do { try held.setHold(callId: heldCallId, onHold: false) }
+            catch {
+                try? engine.setHold(callId: activeCallId, onHold: false)
+                throw error
+            }
+            return
+        }
         try engine.swapCalls(activeCallId: activeCallId, heldCallId: heldCallId)
     }
 
@@ -933,21 +977,21 @@ class SipEngineManager: ObservableObject {
     /// Throws `InvalidState` unless both are connected and neither is
     /// already conferenced.
     func conferenceMerge(callA: String, callB: String) throws {
-        guard let engine = engine else { throw SipError.notConfigured }
+        guard let engine = engine(for: callA), engine === self.engine(for: callB) else { throw SipError.notConfigured }
         try engine.conferenceMerge(callA: callA, callB: callB)
     }
 
     /// End the conference: the newer call stays connected, the older one is
     /// held.
-    func conferenceSplit() throws {
-        guard let engine = engine else { throw SipError.notConfigured }
+    func conferenceSplit(callId: String) throws {
+        guard let engine = engine(for: callId) else { throw SipError.notConfigured }
         try engine.conferenceSplit()
     }
 
     /// Record a connected call to a new WAV file at `path`.
     /// With `tone`, the core also plays the consent beep to the far end.
     func startRecording(callId: String, path: String, tone: RecordingTone? = nil) throws {
-        guard let engine = engine else { throw SipError.notConfigured }
+        guard let engine = engine(for: callId) else { throw SipError.notConfigured }
         if let tone {
             try engine.startRecordingWithConsentTone(callId: callId, path: path, repeatSecs: tone.repeatSecs)
         } else {
@@ -957,34 +1001,35 @@ class SipEngineManager: ObservableObject {
 
     /// Stop recording; returns the WAV file's path.
     func stopRecording(callId: String) throws -> String {
-        guard let engine = engine else { throw SipError.notConfigured }
+        guard let engine = engine(for: callId) else { throw SipError.notConfigured }
         return try engine.stopRecording(callId: callId)
     }
 
     func isRecording(callId: String) -> Bool {
-        engine?.isRecording(callId: callId) ?? false
+        engine(for: callId)?.isRecording(callId: callId) ?? false
     }
 
     /// Hand the user's codec order to the engine; later calls offer it.
     func applyCodecPreferences(_ preferences: CodecPreferences) {
         engine?.setCodecPreferences(codecs: preferences.ordered)
+        PhoneLines.shared.engines.forEach { $0.setCodecPreferences(codecs: preferences.ordered) }
     }
 
     /// Mute/unmute.
     func setMute(callId: String, muted: Bool) throws {
-        guard let engine = engine else { return }
+        guard let engine = engine(for: callId) else { return }
         try engine.setMute(callId: callId, muted: muted)
     }
 
     /// Hold/unhold.
     func setHold(callId: String, onHold: Bool) throws {
-        guard let engine = engine else { return }
+        guard let engine = engine(for: callId) else { return }
         try engine.setHold(callId: callId, onHold: onHold)
     }
 
     /// Send DTMF digit.
     func sendDtmf(callId: String, digit: String) throws {
-        guard let engine = engine else { return }
+        guard let engine = engine(for: callId) else { return }
         try engine.sendDtmf(callId: callId, digit: digit)
     }
 
@@ -995,23 +1040,23 @@ class SipEngineManager: ObservableObject {
 
     /// Get media stats.
     func getMediaStats(callId: String) -> MediaStats? {
-        return engine?.getMediaStats(callId: callId)
+        return engine(for: callId)?.getMediaStats(callId: callId)
     }
 
     /// Live quality figures for the in-call stats; nil before the call has
     /// media. Cheap, safe from any thread.
     func callStats(callId: String) -> CallStats? {
-        return engine?.callStats(callId: callId)
+        return engine(for: callId)?.callStats(callId: callId)
     }
 
     /// Get RX audio level.
     func getRxAudioLevel(callId: String) -> Float {
-        return engine?.getRxAudioLevel(callId: callId) ?? 0.0
+        return engine(for: callId)?.getRxAudioLevel(callId: callId) ?? 0.0
     }
 
     /// Get TX audio level.
     func getTxAudioLevel(callId: String) -> Float {
-        return engine?.getTxAudioLevel(callId: callId) ?? 0.0
+        return engine(for: callId)?.getTxAudioLevel(callId: callId) ?? 0.0
     }
 
     // MARK: - On-device AI
@@ -1025,8 +1070,9 @@ class SipEngineManager: ObservableObject {
         return engine?.aiAvailable() ?? false
     }
 
-    func aiInit(storageDir: String, insightKey: [UInt8]?) throws {
-        try engine?.aiInit(storageDir: storageDir, insightKey: insightKey)
+    func aiInit(storageDir: String, insightKey: [UInt8]?, callId: String? = nil) throws {
+        let active = callId.map { engine(for: $0) } ?? engine
+        try active?.aiInit(storageDir: storageDir, insightKey: insightKey)
     }
 
     func aiModels() -> [AiModel] {
@@ -1050,21 +1096,21 @@ class SipEngineManager: ObservableObject {
     }
 
     func aiStartCapture(callId: String) throws {
-        try engine?.aiStartCapture(callId: callId)
+        try engine(for: callId)?.aiStartCapture(callId: callId)
     }
 
     func aiStopCapture(callId: String) {
-        engine?.aiStopCapture(callId: callId)
+        engine(for: callId)?.aiStopCapture(callId: callId)
     }
 
     /// Runs inference, so this blocks for seconds to minutes. Never call it on
     /// the main queue.
     func aiTranscribe(callId: String) throws -> AiCallInsight? {
-        return try engine?.aiTranscribe(callId: callId)
+        return try engine(for: callId)?.aiTranscribe(callId: callId)
     }
 
     func aiDiscardCapture(callId: String) {
-        engine?.aiDiscardCapture(callId: callId)
+        engine(for: callId)?.aiDiscardCapture(callId: callId)
     }
 
     func aiInsights(limit: UInt32, offset: UInt32) -> [AiInsightSummary] {
@@ -1085,7 +1131,7 @@ class SipEngineManager: ObservableObject {
 
     /// Whether the call's media is encrypted, as negotiated.
     func callIsEncrypted(callId: String) -> Bool {
-        return engine?.callIsEncrypted(callId: callId) ?? false
+        return engine(for: callId)?.callIsEncrypted(callId: callId) ?? false
     }
 }
 
@@ -1097,11 +1143,26 @@ class SipEngineManager: ObservableObject {
 /// Call state follows the core's event contract: every call id that has been
 /// reported gets exactly one `.ended`, whether from a local hangup, a remote
 /// BYE, a caller cancelling before answer, a failed `makeCall` or a transfer.
-class SwiftEventHandler: MobileEventHandler {
-    weak var manager: SipEngineManager?
+final class SwiftEventHandler: MobileEventHandler {
+    /// Keep the target fixed for the lifetime of this core. A late event from a
+    /// removed line must never update the primary account or a replacement line.
+    struct LineCallbacks: Sendable {
+        let registration: @Sendable (String, String) -> Void
+        let renew: @Sendable () -> Void
+    }
+
+    private let line: LineCallbacks?
+
+    init(line: LineCallbacks? = nil) {
+        self.line = line
+    }
 
     func onRegistrationChanged(deviceId: String, status: String, error: String?) {
-        manager?.registrationChanged(deviceId: deviceId, status: status, error: error)
+        if let line {
+            line.registration(deviceId, status)
+        } else {
+            SipEngineManager.shared.registrationChanged(deviceId: deviceId, status: status, error: error)
+        }
     }
 
     func onIncomingCall(offer: CallOffer) {
@@ -1119,7 +1180,8 @@ class SwiftEventHandler: MobileEventHandler {
     /// Background work (status polls, the caller-cancel watch) had its token
     /// rejected. Fetch a new one; the engine uses it from then on.
     func onAuthRequired() {
-        GatewayTokenRenewer.shared.renewInBackground()
+        if let line { line.renew() }
+        else { GatewayTokenRenewer.shared.renewInBackground() }
     }
 
     func onMediaStats(callId: String, stats: MediaStats) {
@@ -1140,9 +1202,9 @@ class SwiftEventHandler: MobileEventHandler {
         // A hangup the gateway did not confirm: the call is over here, but
         // the other party may still be connected. Nothing the user can act
         // on, and not a registration problem, so it is only logged.
-        guard context != "hangup" else { return }
+        guard context != "hangup", line == nil else { return }
         DispatchQueue.main.async {
-            self.manager?.registrationError = "\(context): \(message)"
+            SipEngineManager.shared.registrationError = "\(context): \(message)"
         }
     }
 }

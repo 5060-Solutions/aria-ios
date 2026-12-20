@@ -251,6 +251,7 @@ struct CallHistoryRow: View {
     @ObservedObject private var directory = CompanyDirectory.shared
     @AppStorage(CallerVerificationSetting.key) private var showVerification = false
     let record: CallRecord
+    @ObservedObject private var lines = PhoneLines.shared
     let onCall: () -> Void
     let onInfo: () -> Void
 
@@ -260,7 +261,7 @@ struct CallHistoryRow: View {
             subtitle: subtitle,
             titleColor: record.isMissed ? AriaColor.error : AriaColor.onSurface
         ) {
-            CallerAvatar(uri: record.remoteUri, name: record.shownName ?? "")
+            CallerAvatar(uri: record.lineID == nil ? record.remoteUri : "", name: record.shownName ?? "")
         } trailing: {
             HStack(spacing: Space.xxs) {
                 Text(record.startedAt, format: .dateTime.hour().minute())
@@ -291,7 +292,10 @@ struct CallHistoryRow: View {
     }
 
     private var subtitle: Text {
-        Text("\(Image(systemName: record.directionSymbol)) \(record.summary)\(verificationSuffix)")
+        let accounts = lines.snapshot
+        let line = accounts.multiple ? accounts.lines.first { $0.route == record.lineID } : nil
+        let suffix = line.map { " · " + accounts.shortLabel($0) } ?? ""
+        return Text("\(Image(systemName: record.directionSymbol)) \(record.summary)\(suffix)\(verificationSuffix)")
             .foregroundStyle(record.isMissed ? AriaColor.error : AriaColor.onSurfaceVariant)
     }
 }
@@ -339,6 +343,7 @@ struct CallDetailView: View {
     @ObservedObject private var directory = CompanyDirectory.shared
     @AppStorage(CallerVerificationSetting.key) private var showVerification = false
     let record: CallRecord
+    @ObservedObject private var lines = PhoneLines.shared
     /// In the pane beside the list: centred in it, at a readable width.
     var centersContent = false
     let onCall: () -> Void
@@ -347,7 +352,7 @@ struct CallDetailView: View {
         ScrollView {
             VStack(spacing: Space.sectionGap) {
                 VStack(spacing: Space.s) {
-                    CallerAvatar(uri: record.remoteUri, name: record.shownName ?? "", size: ComponentSize.avatarCall)
+                    CallerAvatar(uri: record.lineID == nil ? record.remoteUri : "", name: record.shownName ?? "", size: ComponentSize.avatarCall)
                     Text(record.shownName ?? record.remoteUri)
                         .ariaFont(.headline)
                         .foregroundStyle(AriaColor.onSurface)
@@ -366,6 +371,13 @@ struct CallDetailView: View {
                            fullWidth: true, action: onCall)
 
                 SectionCard(title: Text("Call")) {
+                    if let label = lines.snapshot.address(for: record.lineID) {
+                        Text("On \(label)")
+                            .ariaFont(.bodySmall)
+                            .foregroundStyle(AriaColor.onSurfaceVariant)
+                            .padding(.vertical, Space.s)
+                        RowDivider()
+                    }
                     SectionRow(title: Text("Date"), systemImage: "calendar") {
                         Text(record.startedAt, format: .dateTime.month().day().year().hour().minute())
                     }

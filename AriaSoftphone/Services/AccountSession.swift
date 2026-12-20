@@ -31,8 +31,20 @@ final class AccountSession: ObservableObject {
 
     // MARK: - Provisioning
 
-    /// Persist a scanned (and confirmed) provisioning code.
-    func applyProvisioning(_ credentials: ProvisioningCredentials) {
+    /// Every setup entry point, including a link opened outside Settings, goes
+    /// through here. Adding a line must never replace a signed-in account.
+    func connect(_ credentials: ProvisioningCredentials) async throws {
+        if AccountSettings.load().isProvisioned &&
+            (hasSession || UserDefaults.standard.string(forKey: AccountSettings.Key.extensionId)?.isEmpty == false) {
+            try await PhoneLines.shared.add(credentials)
+        } else {
+            applyProvisioning(credentials)
+            login()
+        }
+    }
+
+    /// Persist a scanned (and confirmed) first account.
+    private func applyProvisioning(_ credentials: ProvisioningCredentials) {
         let previous = AccountSettings.load()
         let previousPassword = KeychainStore.get(KeychainStore.sipPasswordKey)
         let previousJwt = KeychainStore.get(KeychainStore.jwtKey) ?? ""
@@ -153,6 +165,7 @@ final class AccountSession: ObservableObject {
 
                 // Signed in: now there is something to notify about (missed
                 // calls), so this is when to ask.
+                PhoneLines.shared.restore()
                 LocalNotifications.requestAuthorizationIfNeeded()
                 isConnecting = false
             } catch {
@@ -183,6 +196,7 @@ final class AccountSession: ObservableObject {
         }
 
         // Unregister from gateway
+        PhoneLines.shared.signOut()
         SipEngineManager.shared.signOut()
 
         // Clear all stored state, secrets included.

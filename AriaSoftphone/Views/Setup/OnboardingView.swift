@@ -35,8 +35,7 @@ struct OnboardingView: View {
         .animation(Motion.standard(reduceMotion: reduceMotion), value: page)
         .sheet(isPresented: $showQR) {
             ProvisioningFlowView { credentials in
-                AccountSession.shared.applyProvisioning(credentials)
-                AccountSession.shared.login()
+                try await AccountSession.shared.connect(credentials)
                 showQR = false
             }
         }

@@ -17,6 +17,7 @@ struct ManualSetupView: View {
     @State private var showAdvanced = false
     /// Asking the PBX for the SIP server.
     @State private var isLookingUp = false
+    @State private var lineError: String?
     /// Why the PBX could not name the server; shown until the next try.
     @State private var lookupError: ManualSetup.LookupError?
     @FocusState private var focused: ManualSetup.Field?
@@ -32,7 +33,7 @@ struct ManualSetupView: View {
                     if let lookupError {
                         Banner(message: .error(lookupError.message))
                             .accessibilityIdentifier("manualSetup.lookupError")
-                    } else if let message = session.errorMessage {
+                    } else if let message = lineError ?? session.errorMessage {
                         Banner(message: .error(message))
                             .accessibilityIdentifier("manualSetup.error")
                     }
@@ -103,6 +104,7 @@ struct ManualSetupView: View {
         guard !isLookingUp else { return }
         showProblems = true
         lookupError = nil
+        lineError = nil
         let found = form.problems()
         guard found.isEmpty else {
             focused = ManualSetup.Field.allCases.first { found[$0] != nil }
@@ -118,9 +120,11 @@ struct ManualSetupView: View {
                     try await PbxApiClient(baseUrl: form.effectiveApiUrl)
                         .provision(domain: domain, username: username, password: password)
                 }
-                AccountSession.shared.applyProvisioning(credentials)
-                AccountSession.shared.login()
+                try await AccountSession.shared.connect(credentials)
                 dismiss()
+            } catch let error as LineSetupError {
+                lineError = error.localizedDescription
+                focused = nil
             } catch {
                 // Nothing was stored. Never fall back to the tenant domain:
                 // it has no DNS records, and the phone would never ring.

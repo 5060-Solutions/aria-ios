@@ -104,9 +104,10 @@ struct SetupLinkConfirmView: View {
         do {
             let account = try await service.fetchAccount(link)
             let credentials = ProvisioningCredentials(redeemed: account)
-            AccountSession.shared.applyProvisioning(credentials)
-            AccountSession.shared.login()
+            try await AccountSession.shared.connect(credentials)
             finish()
+        } catch let error as LineSetupError {
+            phase = .failed(error.localizedDescription)
         } catch {
             phase = .failed(SetupLinkService.describe(error))
         }

@@ -54,6 +54,10 @@ enum AboutLinks {
 struct SettingsView: View {
     @EnvironmentObject var sipEngine: SipEngineManager
     @ObservedObject private var session = AccountSession.shared
+    @ObservedObject private var lines = PhoneLines.shared
+    @State private var showAdd = false
+    @State private var showLink = false
+    @State private var showManual = false
     @ObservedObject private var directory = CompanyDirectory.shared
 
     @AppStorage("sipUsername") private var sipUsername = ""
@@ -85,7 +89,8 @@ struct SettingsView: View {
     private var menu: SettingsMenu {
         SettingsMenu(hasAccount: hasAccount, canEditPhoto: YourPhotoRow.isShown(directory: directory),
                      hasWatch: !FixtureMode.isActive && watch.section != .unsupported,
-                     hasHold: hold.available, hasTranscription: sipEngine.aiAvailable())
+                     hasHold: hold.available, hasTranscription: sipEngine.aiAvailable(),
+                     multiple: lines.snapshot.multiple)
     }
 
     var body: some View {
@@ -190,6 +195,10 @@ struct SettingsView: View {
 
     private var accountSummary: String {
         guard hasAccount else { return String(localized: "Not signed in") }
+        let accounts = lines.snapshot
+        if accounts.multiple, let line = accounts.outgoing {
+            return String(localized: "From \(line.address)")
+        }
         return (sipDisplayName.isEmpty ? sipUsername : sipDisplayName) + " · " + sipEngine.connectionState.label
     }
 
@@ -232,27 +241,35 @@ struct SettingsView: View {
     @ViewBuilder private func sections(_ route: SettingsMenu.Route) -> some View {
         switch route.page {
         case .account:
+            if lines.snapshot.multiple {
+                CallingLineChoices(managing: true).id(SettingsMenu.Target.outgoing)
+            }
             accountSection(showPhoto: route.target == .photo)
                 .sheet(isPresented: $showQRScanner) {
                     ProvisioningFlowView { credentials in
-                        session.applyProvisioning(credentials)
+                        try await session.connect(credentials)
                         showQRScanner = false
-                        session.login()
                     }
                 }
                 .sheet(isPresented: $showConnection) { ConnectionSheet() }
+                .sheet(isPresented: $showManual) { ManualSetupView() }
+                .sheet(isPresented: $showLink) { SetupLinkEntryView() }
             if hasAccount {
-                AriaButton("Sign Out", systemImage: "rectangle.portrait.and.arrow.right",
+                AriaButton(lines.snapshot.multiple ? "Sign out of all accounts" : "Sign Out", systemImage: "rectangle.portrait.and.arrow.right",
                            kind: .destructive, size: .primary, fullWidth: true) {
                     showSignOutAlert = true
                 }
                 .id(SettingsMenu.Target.signOut)
                 .accessibilityIdentifier("settings.signOut")
-                .alert("Sign Out?", isPresented: $showSignOutAlert) {
+                .alert(lines.snapshot.multiple ? "Sign out of all accounts" : "Sign Out?", isPresented: $showSignOutAlert) {
                     Button("Cancel", role: .cancel) {}
                     Button("Sign Out", role: .destructive) { session.signOut() }
                 } message: {
-                    Text("You will need your setup QR code or link to sign in again.")
+                    if lines.snapshot.multiple {
+                        Text("All lines will stop ringing on this phone. Signing out also clears call history on this phone.")
+                    } else {
+                        Text("You will need your setup QR code or link to sign in again.")
+                    }
                 }
             }
         case .calling:
@@ -277,7 +294,7 @@ struct SettingsView: View {
     // MARK: - Account
 
     private func accountSection(showPhoto: Bool) -> some View {
-        SectionCard() {
+        SectionCard(title: lines.snapshot.multiple ? Text("Primary account") : nil) {
             if hasAccount {
                 HStack(spacing: Space.s) {
                     accountAvatar
@@ -323,9 +340,24 @@ struct SettingsView: View {
                         }
                         .disabled(sipDomain.isEmpty)
                     }
-                    AriaButton("Scan New Setup Code", systemImage: "qrcode.viewfinder", kind: .standard,
-                               fullWidth: true) {
-                        showQRScanner = true
+                    if isSignedIn {
+                        AriaButton("Add account", systemImage: "plus", kind: .standard, fullWidth: true) {
+                            showAdd = true
+                        }
+                        .id(SettingsMenu.Target.addAccount)
+                        .accessibilityIdentifier("settings.addAccount")
+                        .confirmationDialog("Add account", isPresented: $showAdd, titleVisibility: .visible) {
+                            Button("Scan Setup Code") { showQRScanner = true }
+                            Button("Open Setup Link") { showLink = true }
+                            Button("Enter Manually") { showManual = true }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Add another line for calls. Voicemail, messages and watch pairing stay with your primary account.")
+                        }
+                    } else {
+                        AriaButton("Scan New Setup Code", systemImage: "qrcode.viewfinder", fullWidth: true) {
+                            showQRScanner = true
+                        }
                     }
                 }
                 .padding(.vertical, Space.s)

@@ -127,6 +127,11 @@ final class CallTranscription {
                 return
             }
             do {
+                if PhoneLines.shared.route(callId) != nil, let dir = self.storageDir() {
+                    try SipEngineManager.shared.aiInit(
+                        storageDir: dir, insightKey: self.insightKey().map { [UInt8]($0) }, callId: callId
+                    )
+                }
                 try SipEngineManager.shared.aiStartCapture(callId: callId)
                 self.capturing.insert(callId)
                 AppLog.shared.log("app", "Capturing audio for \(callId)")

@@ -24,6 +24,7 @@ struct AddCallView: View {
                            fullWidth: true, action: call)
                     .disabled(trimmedNumber.isEmpty || !callManager.canAddCall)
             }
+            .safeAreaInset(edge: .top) { OutgoingLineButton() }
             .navigationTitle("Add Call")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

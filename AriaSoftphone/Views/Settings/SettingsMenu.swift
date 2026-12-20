@@ -23,7 +23,7 @@ struct SettingsMenu {
     /// The same destination can be reached via a menu or a search result.
     /// Some rows lead to another screen, others scroll to a section.
     enum Target: Hashable {
-        case photo, signOut, video, calling, handoff, hold, verification, language
+        case photo, addAccount, outgoing, signOut, video, calling, handoff, hold, verification, language
         case codecs, diagnostics, forwarding, recordings, transcription
     }
 
@@ -59,15 +59,19 @@ struct SettingsMenu {
 
     private var groups: [Group] = []
 
-    init(hasAccount: Bool, canEditPhoto: Bool, hasWatch: Bool, hasHold: Bool, hasTranscription: Bool) {
+    init(hasAccount: Bool, canEditPhoto: Bool, hasWatch: Bool, hasHold: Bool, hasTranscription: Bool,
+         multiple: Bool = false) {
         func add(_ page: Page, _ title: String.LocalizationValue, _ items: [Item?]) {
             groups.append(Group(page: page, title: String(localized: title), items: items.compactMap { $0 }))
         }
-        add(.account, "Account", [
+        add(.account, multiple ? "Accounts" : "Account", [
+            hasAccount ? Item("Add account", .addAccount, aliases: ["QR", String(localized: "Enter Manually"),
+                                                                    String(localized: "Open Setup Link")]) : nil,
+            multiple ? Item("Outgoing calls", .outgoing, aliases: [String(localized: "Remove account")]) : nil,
             hasAccount && canEditPhoto ? Item("Your Photo", .photo) : nil,
             hasAccount ? Item("Server") : nil,
             hasAccount ? Item("SIP transport", aliases: ["TLS", "UDP", "TCP"]) : nil,
-            Item(hasAccount ? "Scan New Setup Code" : "Scan Setup Code", aliases: ["QR", String(localized: "Sign In")]),
+            hasAccount ? nil : Item("Scan Setup Code", aliases: ["QR", String(localized: "Sign In")]),
             hasAccount ? Item("Reconnect") : nil,
             hasAccount ? Item("Sign Out", .signOut) : nil
         ])

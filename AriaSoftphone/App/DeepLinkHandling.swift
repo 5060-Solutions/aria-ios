@@ -24,8 +24,7 @@ struct DeepLinkHandling: ViewModifier {
                     ProvisioningConfirmView(
                         credentials: credentials,
                         onConfirm: {
-                            AccountSession.shared.applyProvisioning(credentials)
-                            AccountSession.shared.login()
+                            try await AccountSession.shared.connect(credentials)
                             coordinator.dismiss()
                         },
                         onRescan: { coordinator.dismiss() }

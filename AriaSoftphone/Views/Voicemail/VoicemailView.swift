@@ -40,7 +40,7 @@ struct VoicemailView: View {
                 if !voicemailNumber.isEmpty && service.hasMailbox {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
-                            callManager.startOutgoingCall(uri: voicemailNumber)
+                            callManager.startOutgoingCall(uri: voicemailNumber, lineID: nil)
                         } label: {
                             Label("Call Voicemail", systemImage: "phone.fill")
                         }
@@ -173,7 +173,7 @@ struct VoicemailView: View {
             if !voicemailNumber.isEmpty {
                 VStack(spacing: 12) {
                     Text("Listen to voicemail by phone on this line.").multilineTextAlignment(.center)
-                    Button("Call Voicemail") { callManager.startOutgoingCall(uri: voicemailNumber) }
+                    Button("Call Voicemail") { callManager.startOutgoingCall(uri: voicemailNumber, lineID: nil) }
                 }
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

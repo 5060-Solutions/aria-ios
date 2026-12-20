@@ -47,7 +47,7 @@ extension CallRecord {
 
     /// Whether this local record is the phone's copy of the server's call.
     func matches(server record: CallRecord) -> Bool {
-        direction == record.direction
+        lineID == record.lineID && direction == record.direction
             && abs(startedAt.timeIntervalSince(record.startedAt)) <= Self.serverMatchWindow
             && Self.sameParty(remoteUri, record.remoteUri)
     }

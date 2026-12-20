@@ -13460,6 +13460,402 @@
           }
         }
       }
+    },
+    "Accounts" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuentas"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comptes"
+          }
+        }
+      }
+    },
+    "Add account" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir cuenta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto hinzufügen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un compte"
+          }
+        }
+      }
+    },
+    "Add another line for calls. Voicemail, messages and watch pairing stay with your primary account." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade otra línea para llamadas. El buzón de voz, los mensajes y el reloj siguen vinculados a la cuenta principal."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge eine weitere Leitung für Anrufe hinzu. Mailbox, Nachrichten und Uhr bleiben mit dem Hauptkonto verknüpft."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez une ligne pour vos appels. La messagerie vocale, les messages et la montre restent associés au compte principal."
+          }
+        }
+      }
+    },
+    "All connected lines can ring. Choose which line to use for new calls." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas las líneas conectadas pueden recibir llamadas. Elige la línea para las llamadas salientes."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle verbundenen Leitungen können klingeln. Wähle die Leitung für neue Anrufe."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les lignes connectées peuvent sonner. Choisissez la ligne à utiliser pour vos appels."
+          }
+        }
+      }
+    },
+    "All lines will stop ringing on this phone. Signing out also clears call history on this phone." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas las líneas dejarán de sonar en este teléfono. También se borrará el historial de llamadas de este teléfono."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Leitungen klingeln dann nicht mehr auf diesem Telefon. Beim Abmelden wird auch die Anrufliste auf diesem Telefon gelöscht."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les lignes cesseront de sonner sur ce téléphone. La déconnexion effacera aussi l’historique des appels de ce téléphone."
+          }
+        }
+      }
+    },
+    "Connect your primary account before adding another one." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conecta tu cuenta principal antes de añadir otra."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde zuerst dein Hauptkonto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez votre compte principal avant d’en ajouter un autre."
+          }
+        }
+      }
+    },
+    "Couldn’t add this account. Check the sign-in details and your connection. Your existing lines haven’t changed." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo añadir la cuenta. Revisa tus datos de acceso y la conexión. Tus líneas no han cambiado."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto konnte nicht hinzugefügt werden. Prüfe Anmeldedaten und Verbindung. Deine Leitungen bleiben unverändert."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’ajouter le compte. Vérifiez vos identifiants et votre connexion. Vos lignes restent inchangées."
+          }
+        }
+      }
+    },
+    "Finish the call before removing this account." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termina la llamada antes de eliminar esta cuenta."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beende den Anruf, bevor du dieses Konto entfernst."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminez l’appel avant de retirer ce compte."
+          }
+        }
+      }
+    },
+    "From %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis %@"
+          }
+        }
+      }
+    },
+    "On %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur %@"
+          }
+        }
+      }
+    },
+    "Outgoing calls" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamadas salientes"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgehende Anrufe"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appels sortants"
+          }
+        }
+      }
+    },
+    "Primary account" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta principal"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hauptkonto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compte principal"
+          }
+        }
+      }
+    },
+    "Remove %@ from this phone? Calls to this line will stop ringing here. Your other lines will stay connected." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar %@ de este teléfono? Las llamadas a esta línea dejarán de sonar aquí. Las otras líneas seguirán conectadas."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ von diesem Telefon entfernen? Anrufe auf dieser Leitung klingeln hier dann nicht mehr. Andere Leitungen bleiben verbunden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer %@ de ce téléphone ? Cette ligne ne sonnera plus ici. Les autres lignes resteront connectées."
+          }
+        }
+      }
+    },
+    "Remove account" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar cuenta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto entfernen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer le compte"
+          }
+        }
+      }
+    },
+    "Sign out of all accounts" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar sesión en todas las cuentas"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Konten abmelden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déconnecter tous les comptes"
+          }
+        }
+      }
+    },
+    "This account is already on this phone." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta cuenta ya está en este teléfono."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Konto ist bereits auf diesem Telefon eingerichtet."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce compte est déjà sur ce téléphone."
+          }
+        }
+      }
+    },
+    "This phone hasn’t finished setting up call notifications. Try again in a moment." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este teléfono aún está configurando las notificaciones de llamadas. Vuelve a intentarlo en un momento."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anrufbenachrichtigungen werden noch eingerichtet. Versuche es gleich erneut."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La configuration des notifications d’appel n’est pas terminée. Réessayez dans un instant."
+          }
+        }
+      }
+    },
+    "This server didn’t accept an additional line. Ask your administrator to check support for multiple accounts." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor no aceptó otra línea. Pide al administrador que compruebe si admite varias cuentas."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Server hat die zusätzliche Leitung abgelehnt. Bitte die Administration, die Unterstützung mehrerer Konten zu prüfen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce serveur a refusé la ligne supplémentaire. Demandez à votre administrateur de vérifier la prise en charge de plusieurs comptes."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

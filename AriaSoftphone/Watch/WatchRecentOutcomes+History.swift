@@ -12,7 +12,7 @@ extension WatchRecentOutcomes {
     /// rather than guess which record it is.
     init(records: [CallRecord], tenantDomain: String, extensionNumber: String) {
         var outcomes: [String: RecentOutcome] = [:]
-        for record in records.prefix(Self.recordLimit) {
+        for record in records.lazy.filter({ $0.lineID == nil }).prefix(Self.recordLimit) {
             guard let serverId = record.serverId, let outcome = record.watchOutcome else { continue }
             outcomes[serverId] = outcome
         }

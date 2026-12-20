@@ -49,6 +49,21 @@ Aria puts your business extension on your iPhone. Calls ring like ordinary phone
 
 **Requires** an iPhone with iOS 26 or later and an extension on an Aria PBX, such as [AriaRoute](https://ariaroute.com), the hosted cloud PBX from 5060 Solutions. Your administrator gives you a setup QR code or link.
 
+## Choose an outgoing line
+
+In **Settings → Accounts**, tap **Add account** and sign in to the other extension. Every connected line can ring, including while another line is selected for outgoing calls.
+
+With two or more accounts, tap **From** above the keypad to choose the line for new calls. Aria remembers your choice after restarting. With one account, the picker disappears automatically.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/outgoing-lines.png" width="212" alt="Two connected lines in the outgoing call picker on iPhone" /><br/><strong>Choose before you call</strong></td>
+    <td align="center"><img src="docs/images/calling-accounts.png" width="212" alt="Accounts settings on iPhone with two extensions and Add account" /><br/><strong>Manage your accounts</strong></td>
+  </tr>
+</table>
+
+You can hold one call and answer another across lines. To merge calls or complete an attended transfer, use the same account for both calls. Voicemail, messages and the paired watch stay with the primary account. Adding a line requires a PBX and push gateway with multiple-account support.
+
 ## For businesses
 
 Aria is free for personal and other non-commercial use. Businesses can get per-seat commercial licenses, branded and custom builds, and [AriaRoute](https://ariaroute.com), where Aria is at its best. Write to [sales@5060solutions.com](mailto:sales@5060solutions.com).

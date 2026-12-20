@@ -74,11 +74,13 @@ final class CallerNames {
 
     /// `name` unless `current` is already a real name (not empty, not just
     /// the number).
-    func resolve(uri: String, current: String?) -> String? {
+    func resolve(uri: String, current: String?, lineID: String? = nil) -> String? {
         if let current = current, !current.isEmpty, current != uri,
            current != CallRecord.userPart(uri) {
             return current
         }
+        // A short extension can identify different people in two companies.
+        if lineID != nil { return contactName(for: uri) ?? current }
         return name(for: uri) ?? current
     }
 

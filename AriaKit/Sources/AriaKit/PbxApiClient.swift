@@ -164,10 +164,13 @@ public class PbxApiClient {
         pushToken: String,
         platform: String,
         deviceName: String? = nil,
-        appVersion: String? = nil
+        appVersion: String? = nil,
+        additionalLine: Bool = false
     ) async throws -> DeviceResponse {
+        // An older PBX requires push_token and safely refuses this request.
+        // Never retry an additional line as a primary token takeover.
         var body: [String: Any] = [
-            "push_token": pushToken,
+            (additionalLine ? "line_push_token" : "push_token"): pushToken,
             "platform": platform,
         ]
         // Only when something is left after sanitizing; never a user-assigned name.

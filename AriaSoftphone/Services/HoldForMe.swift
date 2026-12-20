@@ -263,7 +263,7 @@ final class HoldForMeModel: ObservableObject {
     /// system's incoming screen once its ring reason is known.
     var onWaitsChanged: ([String: HoldWait]) -> Void = { CallManager.shared.relabelHoldReturnRings(waits: $0) }
     /// Places a call through the app's one dial path.
-    var dial: (String) -> Void = { CallManager.shared.startOutgoingCall(uri: $0) }
+    var dial: (String) -> Void = { CallManager.shared.startOutgoingCall(uri: $0, lineID: nil) }
     private var isStarting = false
     private var stillOnHoldInFlight: Set<String> = []
 
@@ -350,7 +350,7 @@ final class HoldForMeModel: ObservableObject {
     /// PBX it is still the original outgoing call, so it qualifies too; the
     /// PBX's 409 `not_outgoing` stays the last word.
     func canHoldForMe(_ call: ActiveCall) -> Bool {
-        available && (call.direction == .outbound || call.holdReturnId != nil)
+        available && call.lineID == nil && (call.direction == .outbound || call.holdReturnId != nil)
             && call.isConnected && !isInConference()
     }
 
