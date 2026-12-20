@@ -12611,24 +12611,24 @@
         }
       }
     },
-    "%@ recent, %@ whole call" : {
+    "%@ recent\n%@ whole call" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ reciente, %2$@ en toda la llamada"
+            "value" : "%1$@ reciente\n%2$@ en toda la llamada"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ zuletzt, %2$@ im ganzen Anruf"
+            "value" : "%1$@ zuletzt\n%2$@ im ganzen Anruf"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ récente, %2$@ sur tout l’appel"
+            "value" : "%1$@ récente\n%2$@ sur tout l’appel"
           }
         }
       }

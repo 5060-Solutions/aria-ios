@@ -251,8 +251,11 @@ struct CallStatsSheet: View {
     private func value(_ row: CallStatsReport.Row) -> some View {
         Text(row.value)
             .monospacedDigit()
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-            .truncationMode(.middle)
+            // A row can contain both recent and whole-call measurements.
+            .lineLimit(nil)
+            .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : Space.xs)
             .foregroundStyle(row.isWarning ? AriaColor.warning : AriaColor.onSurfaceVariant)
     }
 
