@@ -451,8 +451,10 @@ struct CallView: View {
             } else {
                 Button("Record", systemImage: "record.circle") { startRecording(shown.uuid) }
             }
-            Button("Move to…", systemImage: "arrow.left.arrow.right") { showMoveTo = true }
-                .accessibilityIdentifier("call.moveTo")
+            if shown.lineID == nil {
+                Button("Move to…", systemImage: "arrow.left.arrow.right") { showMoveTo = true }
+                    .accessibilityIdentifier("call.moveTo")
+            }
             if holdForMe.canHoldForMe(shown) {
                 Button(String(localized: "Hold for me"), systemImage: "hourglass") { holdForMeCall = shown }
                     .accessibilityIdentifier("call.holdForMe")
@@ -515,7 +517,7 @@ struct CallView: View {
                 CallVideoTile(callId: id, hangUp: { callManager.endCall(uuid: shown.uuid) })
                     .id(shown.uuid)
             } else if !isLargeText && (!compact || otherCallsShown.isEmpty) {
-                CallerAvatar(uri: callManager.isInConference ? "" : (shown?.remoteUri ?? ""),
+                CallerAvatar(uri: callManager.isInConference || shown?.lineID != nil ? "" : (shown?.remoteUri ?? ""),
                              name: headerName(shown),
                              size: compact ? ComponentSize.rowWithAvatar : metrics.avatar, onGlass: true)
                     .glassEffectID("avatar", in: glass)
@@ -532,6 +534,15 @@ struct CallView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($nameFocused)
                 .accessibilityIdentifier("call.name")
+
+            if let label = shown?.lineLabel {
+                Text("On \(label)")
+                    .ariaFont(.label)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .accessibilityIdentifier("call.line")
+            }
 
             if let subtitle = headerSubtitle(shown) {
                 Text(subtitle)

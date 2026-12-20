@@ -38,9 +38,12 @@ public enum KeychainStore {
     /// PushKit token above. Sent to the gateway as `alert_token`.
     public static let alertTokenKey = "apnsAlertToken"
 
+    /// Additional SIP credentials and gateway tokens needed by a locked phone on a VoIP wake.
+    public static let callingAccountsKey = "callingAccounts.v1"
+
     /// Items read while handling a push, possibly before the user unlocks.
     private static let backgroundReadableKeys: Set<String> = [
-        sipPasswordKey, gatewayTokenKey, pushTokenKey, alertTokenKey,
+        sipPasswordKey, gatewayTokenKey, pushTokenKey, alertTokenKey, callingAccountsKey,
         // A call can end, and be written to the sealed history, while locked.
         "atRestKey",
     ]

@@ -152,7 +152,7 @@ class CallManager: NSObject, ObservableObject {
                 holdReturnName: call.holdReturnName, callerName: call.remoteName, callerUri: call.remoteUri)
             guard holdReturnKitNames[call.uuid] != name else { continue }
             holdReturnKitNames[call.uuid] = name
-            let update = Self.callUpdate(remoteUri: call.remoteUri, remoteName: name)
+            let update = Self.callUpdate(remoteUri: call.remoteUri, remoteName: call.namedForCallKit(name))
             onIncomingReport?(update)
             provider.reportCall(with: call.uuid, updated: update)
         }
@@ -229,11 +229,13 @@ class CallManager: NSObject, ObservableObject {
         }
         // The address book's name for the number when the push has none:
         // an in-memory lookup, so the report stays synchronous.
-        let resolvedName = CallerNames.shared.resolve(uri: callerUri, current: pushedName)
+        let resolvedName = CallerNames.shared.resolve(uri: callerUri, current: pushedName, lineID: PhoneLines.shared.route(callToken))
         // The PBX's INVITE of a call moved to a device: one this phone asked
         // for is answered at once; any other rings, labelled with where the
         // call comes from.
-        let move = moveId.flatMap { PendingMoveStore.shared.consume(moveId: $0) }
+        let lineID = PhoneLines.shared.route(callToken)
+        let accounts = PhoneLines.shared.snapshot
+        let move = lineID == nil ? moveId.flatMap { PendingMoveStore.shared.consume(moveId: $0) } : nil
         let callerName: String? = (move == nil && moveId != nil)
             ? CallMoveLabel.unrequested(name: resolvedName ?? callerUri, from: moveFrom)
             : resolvedName
@@ -254,10 +256,11 @@ class CallManager: NSObject, ObservableObject {
         }
         // The PBX's caller verification, when the user turned it on: CallKit
         // has one line for the caller, so the verdict follows the name.
-        let kitName = CallerVerificationSetting.callKitName(
+        let verifiedName = CallerVerificationSetting.callKitName(
             ringName, uri: callerUri, verification: callerVerification,
             enabled: CallerVerificationSetting.isEnabled()
         )
+        let kitName = accounts.address(for: lineID).map { "\(verifiedName ?? callerUri) · \($0)" } ?? verifiedName
         switch IncomingPushTriage.decide(
             callToken: callToken,
             calls: registry.calls,
@@ -295,12 +298,13 @@ class CallManager: NSObject, ObservableObject {
                     // The PBX cannot CANCEL a device that answered busy, so
                     // this phone never learns whether someone else took it.
                     self.recordMissedCall(remoteUri: callerUri, remoteName: callerName,
-                                          notify: holdReturnId == nil, onAnotherCall: onAnotherCall)
+                                          notify: holdReturnId == nil, onAnotherCall: onAnotherCall, lineID: lineID)
                 }
                 if let holdReturnId { self.onUnansweredHoldReturn(holdReturnId) }
                 DispatchQueue.global(qos: .utility).async {
-                    try? SipEngineManager.shared.ensureReady()
+                    try? SipEngineManager.shared.ensureReady(for: callToken)
                     try? SipEngineManager.shared.rejectCall(callToken: callToken)
+                    PhoneLines.shared.finish([callToken, "incoming-\(callToken)"])
                 }
                 completion(CallManagerError.busy)
             }
@@ -322,6 +326,7 @@ class CallManager: NSObject, ObservableObject {
             incoming.holdReturnName = holdReturnName
             incoming.isReturning = comingBack
             incoming.callerVerification = callerVerification
+            incoming.assignLine(lineID, accounts: accounts)
             registry.add(incoming)
             if holdReturnId != nil, let kitName { holdReturnKitNames[uuid] = kitName }
             reportIncomingCall(uuid: uuid, callerUri: callerUri, callerName: kitName) { [weak self] error in
@@ -331,6 +336,7 @@ class CallManager: NSObject, ObservableObject {
                     // the call is not ours to ring.
                     self.registry.remove(uuid: uuid)
                     self.finishedTokens.insert(callToken)
+                    PhoneLines.shared.finish([callToken, "incoming-\(callToken)"])
                     completion(error)
                     return
                 }
@@ -361,8 +367,11 @@ class CallManager: NSObject, ObservableObject {
         completion: @escaping (Error?) -> Void
     ) {
         let destination = target.to
-        let contactName = CallerNames.shared.resolve(uri: destination, current: nil)
-        let kitName = OriginateLabel.callKitName(to: destination, name: contactName)
+        let contactName = CallerNames.shared.resolve(uri: destination, current: nil, lineID: PhoneLines.shared.route(callToken))
+        let lineID = PhoneLines.shared.route(callToken)
+        let accounts = PhoneLines.shared.snapshot
+        let name = OriginateLabel.callKitName(to: destination, name: contactName)
+        let kitName = accounts.address(for: lineID).map { "\(name) · \($0)" } ?? name
         switch IncomingPushTriage.decide(callToken: callToken, calls: registry.calls, finishedTokens: finishedTokens) {
         case .duplicate:
             reportIncomingCall(uuid: uuid, callerUri: destination, callerName: kitName) { [weak self] error in
@@ -376,8 +385,9 @@ class CallManager: NSObject, ObservableObject {
             reportIncomingCall(uuid: uuid, callerUri: destination, callerName: kitName) { [weak self] error in
                 if error == nil { self?.provider.reportCall(with: uuid, endedAt: Date(), reason: .unanswered) }
                 DispatchQueue.global(qos: .utility).async {
-                    try? SipEngineManager.shared.ensureReady()
+                    try? SipEngineManager.shared.ensureReady(for: callToken)
                     try? SipEngineManager.shared.rejectCall(callToken: callToken)
+                    PhoneLines.shared.finish([callToken, "incoming-\(callToken)"])
                 }
                 completion(CallManagerError.busy)
             }
@@ -391,12 +401,14 @@ class CallManager: NSObject, ObservableObject {
                 state: .incoming
             )
             incoming.originate = target
+            incoming.assignLine(lineID, accounts: accounts)
             registry.add(incoming)
             reportIncomingCall(uuid: uuid, callerUri: destination, callerName: kitName) { [weak self] error in
                 guard let self = self else { return }
                 if let error = error {
                     self.registry.remove(uuid: uuid)
                     self.finishedTokens.insert(callToken)
+                    PhoneLines.shared.finish([callToken, "incoming-\(callToken)"])
                     completion(error)
                     return
                 }
@@ -433,7 +445,7 @@ class CallManager: NSObject, ObservableObject {
         registry.modify(uuid: call.uuid) {
             $0.offer = offer
             // The offer confirms what the push said.
-            if let id = offer.holdReturnId {
+            if $0.lineID == nil, let id = offer.holdReturnId {
                 $0.holdReturnId = id
                 $0.holdReturnName = offer.holdReturnName ?? $0.holdReturnName
                 // Already answered before the offer arrived: the window runs
@@ -452,7 +464,7 @@ class CallManager: NSObject, ObservableObject {
                 uri: call.remoteUri, verification: call.callerVerification,
                 enabled: CallerVerificationSetting.isEnabled()
             )
-            let update = Self.callUpdate(remoteUri: call.remoteUri, remoteName: name)
+            let update = Self.callUpdate(remoteUri: call.remoteUri, remoteName: call.namedForCallKit(name))
             onIncomingReport?(update)
             provider.reportCall(with: call.uuid, updated: update)
         }
@@ -578,7 +590,9 @@ class CallManager: NSObject, ObservableObject {
     /// links, CallKit Recents), so this is where emergency numbers are
     /// diverted to the native dialer.
     @discardableResult
-    func startOutgoingCall(uri: String, video: Bool = false) -> OutgoingCallStart {
+    func startOutgoingCall(
+        uri: String, video: Bool = false, lineID: String? = PhoneLines.shared.snapshot.outboundID
+    ) -> OutgoingCallStart {
         let uri = uri.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !uri.isEmpty else { return .refused }
         if EmergencyDialer.isEmergency(uri) {
@@ -586,7 +600,7 @@ class CallManager: NSObject, ObservableObject {
             return .emergencyHandoff
         }
         #if DEBUG
-        if FixtureMode.isActive { return fixtureStartCall(uri: uri) }
+        if FixtureMode.isActive { return fixtureStartCall(uri: uri, lineID: lineID) }
         #endif
         guard registry.canAddCall else { return .refused }
 
@@ -601,7 +615,10 @@ class CallManager: NSObject, ObservableObject {
             direction: .outbound,
             state: .connecting
         )
-        call.engineCallId = newOutgoingCallId()
+        let engineID = newOutgoingCallId()
+        guard PhoneLines.shared.bind(engineID, to: lineID) else { return .refused }
+        call.engineCallId = engineID
+        call.assignLine(lineID, accounts: PhoneLines.shared.snapshot)
         call.videoRequested = video && CallVideo.enabled && registry.calls.isEmpty && CallVideo.mayDial(uri)
         place(call, handle: uri)
         return .placed
@@ -617,7 +634,8 @@ class CallManager: NSObject, ObservableObject {
             completion(.failed)
             return
         }
-        let call = Self.pullCall(for: pbxCall, uuid: UUID(), engineCallId: newOutgoingCallId())
+        var call = Self.pullCall(for: pbxCall, uuid: UUID(), engineCallId: newOutgoingCallId())
+        call.assignLine(nil, accounts: PhoneLines.shared.snapshot)
         pullCompletions[call.uuid] = completion
         place(call, handle: call.remoteUri)
     }
@@ -668,6 +686,7 @@ class CallManager: NSObject, ObservableObject {
                 // CallKit refused the call outright (e.g. during a cellular
                 // call); it was never placed, so it is not history.
                 self.registry.remove(uuid: uuid)
+                PhoneLines.shared.finish([call.engineCallId])
                 self.settlePull(uuid, .failed)
             }
         }
@@ -1033,10 +1052,13 @@ class CallManager: NSObject, ObservableObject {
     }
 
     private func finishCall(_ call: ActiveCall, outcome rawOutcome: CallOutcome) {
+        PhoneLines.shared.finish([
+            call.engineCallId, call.callId, call.callToken, call.callToken.map { "incoming-\($0)" }
+        ])
         let outcome = rawOutcome
         AppLog.shared.log("call", "\(call.direction == .inbound ? "In" : "Out") \(call.remoteUri) ended: \(outcome.rawValue)")
         var named = call
-        named.remoteName = CallerNames.shared.resolve(uri: call.remoteUri, current: call.remoteName)
+        named.remoteName = CallerNames.shared.resolve(uri: call.remoteUri, current: call.remoteName, lineID: call.lineID)
         // A call coming back rings in 30 s rounds until answered: one missed
         // row and one notice stand for all of a far party's rounds.
         let repeatRound = Self.foldsIntoEarlierMiss(call, outcome: outcome)
@@ -1104,13 +1126,13 @@ class CallManager: NSObject, ObservableObject {
 
     /// Record an incoming call that never became one of ours.
     private func recordMissedCall(remoteUri: String, remoteName: String?, notify: Bool,
-                                  onAnotherCall: Bool) {
+                                  onAnotherCall: Bool, lineID: String?) {
         if notify {
             LocalNotifications.postMissedCall(remoteUri: remoteUri, remoteName: remoteName, onAnotherCall: onAnotherCall)
         }
-        CallHistoryStore.shared.add(CallRecord.missedCall(
-            remoteUri: remoteUri, remoteName: remoteName, onAnotherCall: onAnotherCall
-        ))
+        var record = CallRecord.missedCall(remoteUri: remoteUri, remoteName: remoteName, onAnotherCall: onAnotherCall)
+        record.lineID = lineID
+        CallHistoryStore.shared.add(record)
     }
 
     // MARK: - State Updates
@@ -1139,7 +1161,7 @@ class CallManager: NSObject, ObservableObject {
             // phone started.
             let wasConnected = call.isConnected
             let endReason = info.endReason
-            if MainActor.assumeIsolated({
+            if call.lineID == nil, MainActor.assumeIsolated({
                 CallMoveModel.shared.callEnded(reason: endReason, wasConnected: wasConnected)
             }) {
                 ending = CallEnding(callKitReason: ending.callKitReason, outcome: .transferred)
@@ -1147,7 +1169,7 @@ class CallManager: NSObject, ObservableObject {
             // The PBX gave up on moving the call here: no audio arrived from
             // this phone, so the call stayed on the device it came from.
             var ended = call
-            if endReason == .noMedia {
+            if call.lineID == nil, endReason == .noMedia {
                 ended.stayedOnOtherDevice = true
                 let from = call.movedFromLabel
                 MainActor.assumeIsolated { CallMoveModel.shared.showStayed(on: from) }
@@ -1253,10 +1275,8 @@ extension CallManager: CXProviderDelegate {
             return
         }
 
-        let account = AccountSettings.load()
-        guard account.isProvisioned,
-              let password = KeychainStore.get(KeychainStore.sipPasswordKey),
-              !password.isEmpty else {
+        guard let credentials = PhoneLines.shared.credentials(call.lineID) else {
+            PhoneLines.shared.finish([call.engineCallId])
             AppLog.shared.log("app", "Cannot place call: no account configured")
             action.fail()
             registry.remove(uuid: call.uuid)
@@ -1271,7 +1291,7 @@ extension CallManager: CXProviderDelegate {
         // otherwise; without holding, it could not be held for a second call.
         provider.reportCall(
             with: action.callUUID,
-            updated: Self.callUpdate(remoteUri: action.handle.value, remoteName: call.remoteName)
+            updated: Self.callUpdate(remoteUri: action.handle.value, remoteName: call.namedForCallKit(call.remoteName))
         )
         // Fulfil now: the engine's makeCall blocks until the far end answers,
         // which can outlast the action's timeout. A failure from here on is
@@ -1280,7 +1300,6 @@ extension CallManager: CXProviderDelegate {
 
         let uuid = call.uuid
         let uri = action.handle.value
-        let credentials = account.sipCredentials(password: password)
         guard let callId = call.engineCallId else {
             provider.reportCall(with: uuid, endedAt: Date(), reason: .failed)
             finishCall(call, outcome: .failed)
@@ -1292,7 +1311,7 @@ extension CallManager: CXProviderDelegate {
         // Make the call via Rust engine on a background thread
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                try SipEngineManager.shared.ensureReady()
+                try SipEngineManager.shared.ensureReady(for: callId)
                 // Ended while the engine was being readied, when there may
                 // have been no engine to take the hangup: never dial. From
                 // here the engine exists, so a hangup by id cancels the call
@@ -1360,7 +1379,7 @@ extension CallManager: CXProviderDelegate {
             let started = clock()
             var outcome = OriginateOutcome.failed
             do {
-                try SipEngineManager.shared.ensureReady()
+                try SipEngineManager.shared.ensureReady(for: callToken)
                 // The offer may still be on its way: wait for it to repeat the
                 // marker, within the same deadline. A mismatch ends the call.
                 while true {
@@ -1409,7 +1428,7 @@ extension CallManager: CXProviderDelegate {
             originateFailedNotice = OriginateFailedNotice()
             return
         }
-        if startOutgoingCall(uri: target.to) == .refused {
+        if startOutgoingCall(uri: target.to, lineID: call.lineID) == .refused {
             originateFailedNotice = OriginateFailedNotice()
         }
     }
@@ -1449,7 +1468,7 @@ extension CallManager: CXProviderDelegate {
 
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                try SipEngineManager.shared.ensureReady()
+                try SipEngineManager.shared.ensureReady(for: callToken)
                 let info = try SipEngineManager.shared.acceptCall(callToken: callToken, video: video)
                 DispatchQueue.main.async {
                     guard self.registry[uuid] != nil else {
@@ -1523,7 +1542,7 @@ extension CallManager: CXProviderDelegate {
             }
         case .reject(let callToken):
             DispatchQueue.global(qos: .userInitiated).async {
-                try? SipEngineManager.shared.ensureReady()
+                try? SipEngineManager.shared.ensureReady(for: callToken)
                 try? SipEngineManager.shared.rejectCall(callToken: callToken)
             }
         case .none:
@@ -1608,7 +1627,8 @@ extension CallManager: CXProviderDelegate {
                 }
             case .split:
                 // The core's events say which call went on hold.
-                try SipEngineManager.shared.conferenceSplit()
+                guard let id = registry[action.callUUID]?.callId else { action.fail(); return }
+                try SipEngineManager.shared.conferenceSplit(callId: id)
             }
         } catch {
             AppLog.shared.log("app", "Failed to change the conference: \(error)")
@@ -1687,6 +1707,19 @@ struct ActiveCall: Identifiable {
     /// connects: `incoming-<call_token>` for an incoming call, and for an
     /// outgoing one the id from its first `.dialing` event.
     var engineCallId: String?
+    /// Captured once, before the CallKit transaction or the incoming report.
+    var lineID: String?
+    var lineLabel: String?
+
+    mutating func assignLine(_ id: String?, accounts: CallingAccounts) {
+        lineID = id
+        lineLabel = accounts.address(for: id)
+    }
+
+    func namedForCallKit(_ name: String?) -> String? {
+        guard let lineLabel else { return name }
+        return "\(name ?? remoteUri) · \(lineLabel)"
+    }
 
     var remoteUri: String
     var remoteName: String?
@@ -2166,7 +2199,7 @@ struct CallRegistry {
     /// or the newer one when both are held; the other is `transferred`.
     var attendedTransferPair: (transferred: ActiveCall, consult: ActiveCall)? {
         let connected = calls.filter { $0.isConnected && $0.callId != nil }
-        guard connected.count == 2 else { return nil }
+        guard connected.count == 2, connected[0].lineID == connected[1].lineID else { return nil }
         let older = connected[0], newer = connected[1]
         if !older.isOnHold, newer.isOnHold {
             return (newer, older)
@@ -2187,7 +2220,7 @@ struct CallRegistry {
     var mergePair: (older: ActiveCall, newer: ActiveCall)? {
         guard calls.count == 2 else { return nil }
         let connected = calls.filter { $0.isConnected && $0.callId != nil && !$0.inConference }
-        guard connected.count == 2 else { return nil }
+        guard connected.count == 2, connected[0].lineID == connected[1].lineID else { return nil }
         return (connected[0], connected[1])
     }
 
@@ -2338,13 +2371,14 @@ extension CallManager {
         calls.forEach { registry.add($0) }
     }
 
-    fileprivate func fixtureStartCall(uri: String) -> OutgoingCallStart {
+    fileprivate func fixtureStartCall(uri: String, lineID: String?) -> OutgoingCallStart {
         guard registry.canAddCall else { return .refused }
         if let talking = registry.talking {
             registry.modify(uuid: talking.uuid) { $0.setHeld(true) }
         }
         var call = ActiveCall(uuid: UUID(), callToken: nil, remoteUri: uri, remoteName: nil,
                               direction: .outbound, state: .connected)
+        call.assignLine(lineID, accounts: PhoneLines.shared.snapshot)
         call.callId = "fx-\(call.uuid.uuidString.prefix(8))"
         call.connectedAt = Date()
         call.isEncrypted = true

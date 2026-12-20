@@ -72,6 +72,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // Rebuild the SIP engine from the stored account. Without this the
         // engine existed only after an interactive login, so a relaunched app
         // could neither place calls nor fetch an incoming call's offer.
+        PhoneLines.shared.restore()
         SipEngineManager.shared.restoreSessionInBackground()
 
         // Phones set up by hand with no SIP server stored the tenant domain,
@@ -133,6 +134,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // offline, and a backgrounded app's gateway connection may have gone
         // stale; coming to the foreground is the natural retry. The restore
         // is a no-op once the engine is registered.
+        PhoneLines.shared.restore()
         SipEngineManager.shared.reconnect()
         // A launch before first unlock could not read the password for it.
         MainActor.assumeIsolated { SipServerRepair.runOncePerLaunch() }
@@ -162,6 +164,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 
+    func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
+        guard !FixtureMode.isActive else { return }
+        PhoneLines.shared.restore()
+        SipEngineManager.shared.reconnect()
+    }
+
     func applicationWillResignActive(_ application: UIApplication) {
         guard !FixtureMode.isActive else { return }
         MainActor.assumeIsolated {
@@ -185,6 +193,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        let payload = notification.request.content.userInfo
+        if payload["lineId"] != nil && PhoneLines.shared.snapshot.recipient(payload)?.primary != true {
+            completionHandler([])
+            return
+        }
         completionHandler([.banner, .list, .sound])
     }
 
@@ -195,6 +208,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let userInfo = response.notification.request.content.userInfo
+        if userInfo["lineId"] != nil && PhoneLines.shared.snapshot.recipient(userInfo)?.primary != true {
+            completionHandler()
+            return
+        }
         if let parsed = HoldWaitNotification.parse(userInfo: userInfo) {
             let hold = HoldWaitNotice(event: parsed.event, remoteNumber: parsed.remoteNumber, remoteName: parsed.remoteName)
             let action = response.actionIdentifier

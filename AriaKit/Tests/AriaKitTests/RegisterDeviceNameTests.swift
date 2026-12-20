@@ -47,6 +47,17 @@ final class RegisterDeviceNameTests: XCTestCase {
         client = PbxApiClient(baseUrl: "https://pbx.example.com", session: URLSession(configuration: configuration))
     }
 
+    func testAdditionalLinesUseScopedTokenOnlyAndPrimaryStaysCompatible() async throws {
+        for additional in [true, false] {
+            _ = try await client.registerDevice(jwt: "j", pushToken: "voip", platform: "ios",
+                                                additionalLine: additional)
+            let body = try XCTUnwrap(RegisterStubProtocol.bodies.last)
+            XCTAssertEqual(body["line_push_token"] as? String, additional ? "voip" : nil)
+            XCTAssertEqual(body["push_token"] as? String, additional ? nil : "voip")
+        }
+        XCTAssertEqual(RegisterStubProtocol.bodies.count, 2)
+    }
+
     func testDeviceNameIsSentWhenGiven() async throws {
         _ = try await client.registerDevice(jwt: "j", pushToken: "", platform: "watchos",
                                             deviceName: "Apple Watch Ultra 2",

@@ -7,7 +7,7 @@ import Foundation
 /// Every path that needs the account — login, the outgoing-call action, and
 /// the engine restore that runs at launch and inside a VoIP push — reads it
 /// through here, so they cannot disagree about defaults.
-struct AccountSettings: Equatable {
+struct AccountSettings: Equatable, Codable {
     var username: String
     var domain: String
     var registrar: String

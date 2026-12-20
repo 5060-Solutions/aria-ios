@@ -19,6 +19,8 @@ struct CallRecord: Codable, Identifiable, Equatable {
     /// The PBX's id for the call (`/cdrs`), once matched or imported from
     /// there. Nil for a call only this phone knows about.
     var serverId: String?
+    /// Nil for the primary account and records written before multi-account support.
+    var lineID: String?
     /// The PBX's verdict on the caller ID, from the push or the PBX's own
     /// record of the call. Kept whatever the setting says; the setting only
     /// decides whether it is shown.
@@ -81,6 +83,7 @@ struct CallRecord: Codable, Identifiable, Equatable {
             outcome: outcome
         )
         callerVerification = call.callerVerification
+        lineID = call.lineID
     }
 }
 

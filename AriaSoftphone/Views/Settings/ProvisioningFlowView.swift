@@ -7,7 +7,7 @@ import SwiftUI
 struct ProvisioningFlowView: View {
     /// Called with the confirmed credentials; the presenter stores them and
     /// logs in.
-    let onConfirmed: (ProvisioningCredentials) -> Void
+    let onConfirmed: (ProvisioningCredentials) async throws -> Void
 
     @State private var pending: ProvisioningCredentials?
 
@@ -15,7 +15,7 @@ struct ProvisioningFlowView: View {
         if let credentials = pending {
             ProvisioningConfirmView(
                 credentials: credentials,
-                onConfirm: { onConfirmed(credentials) },
+                onConfirm: { try await onConfirmed(credentials) },
                 onRescan: { pending = nil }
             )
         } else {
@@ -29,7 +29,9 @@ struct ProvisioningFlowView: View {
 /// What a scanned code will do, for the user to accept or reject.
 struct ProvisioningConfirmView: View {
     let credentials: ProvisioningCredentials
-    let onConfirm: () -> Void
+    let onConfirm: () async throws -> Void
+    @State private var connecting = false
+    @State private var error: String?
     let onRescan: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -90,8 +92,19 @@ struct ProvisioningConfirmView: View {
             }
             .safeAreaBar(edge: .bottom) {
                 VStack(spacing: Space.xs) {
-                    AriaButton("Connect", kind: .prominent, size: .primary, fullWidth: true, action: onConfirm)
+                    if let error { Banner(message: .error(error)) }
+                    AriaButton("Connect", kind: .prominent, size: .primary, fullWidth: true, isLoading: connecting) {
+                        guard !connecting else { return }
+                        connecting = true
+                        error = nil
+                        Task {
+                            defer { connecting = false }
+                            do { try await onConfirm() }
+                            catch { self.error = error.localizedDescription }
+                        }
+                    }
                     AriaButton("Scan a Different Code", kind: .plain, action: onRescan)
+                        .disabled(connecting)
                 }
                 .padding(.horizontal, Space.screenMargin)
                 .padding(.vertical, Space.s)

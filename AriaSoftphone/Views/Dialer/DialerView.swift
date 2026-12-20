@@ -8,6 +8,7 @@ struct DialerView: View {
     @AppStorage(CallVideo.preference) private var videoEnabled = false
     @EnvironmentObject var sipEngine: SipEngineManager
     @ObservedObject private var originate = OriginateModel.shared
+    @ObservedObject private var lines = PhoneLines.shared
     @ObservedObject private var selfService = SelfService.shared
     @ObservedObject private var history = CallHistoryStore.shared
     @ObservedObject private var directory = ContactDirectory.shared
@@ -83,18 +84,23 @@ struct DialerView: View {
     private func pad(_ metrics: DialPadMetrics) -> some View {
         VStack(spacing: 0) {
             ZStack {
-                StatusChip(
-                    accountName: displayName.isEmpty ? username : displayName,
-                    state: sipEngine.connectionState,
-                    isDoNotDisturb: selfService.doNotDisturb == true,
-                    isForwarding: selfService.isForwardingAll
-                ) {
-                    showConnection = true
+                if lines.snapshot.multiple {
+                    OutgoingLineButton()
+                        .padding(.horizontal, 48)
+                } else {
+                    StatusChip(
+                        accountName: displayName.isEmpty ? username : displayName,
+                        state: sipEngine.connectionState,
+                        isDoNotDisturb: selfService.doNotDisturb == true,
+                        isForwarding: selfService.isForwardingAll
+                    ) {
+                        showConnection = true
+                    }
                 }
                 HStack {
                     // Keep the video action visible beside Call even for
                     // accounts with a desk phone or another online device.
-                    if canDialVideo && originate.offersMenu(for: dialedNumber) {
+                    if lines.snapshot.outboundID == nil && canDialVideo && originate.offersMenu(for: dialedNumber) {
                         deviceMenu(size: 44)
                     } else {
                         HeaderMark()
@@ -255,8 +261,10 @@ struct DialerView: View {
                     .disabled(originate.isBusy)
                     .accessibilityLabel(Text("Video call"))
                     .accessibilityIdentifier("dialer.video")
-                } else {
+                } else if lines.snapshot.outboundID == nil {
                     deviceMenu(size: metrics.key)
+                } else {
+                    Color.clear.frame(width: metrics.key, height: metrics.key)
                 }
 
                 CallActionButton(role: .call, accessibilityLabel: String(localized: "Call"),

@@ -304,7 +304,7 @@ extension ActiveCall {
     /// else the number.
     var shownName: String {
         if let name = remoteName, !name.isEmpty { return name }
-        return CallerNames.shared.name(for: remoteUri) ?? remoteUri
+        return CallerNames.shared.resolve(uri: remoteUri, current: nil, lineID: lineID) ?? remoteUri
     }
 }
 
@@ -313,6 +313,6 @@ extension CallRecord {
     /// personal contact's or the company directory's now.
     var shownName: String? {
         if let name = remoteName, !name.isEmpty { return name }
-        return CallerNames.shared.name(for: remoteUri)
+        return CallerNames.shared.resolve(uri: remoteUri, current: nil, lineID: lineID)
     }
 }

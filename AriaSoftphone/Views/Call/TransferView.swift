@@ -81,7 +81,8 @@ struct TransferView: View {
             errorMessage = TransferError.invalidTarget.localizedDescription
             return
         }
-        callManager.startOutgoingCall(uri: trimmedTarget)
+        guard let call = callManager.registry[callUUID] else { dismiss(); return }
+        callManager.startOutgoingCall(uri: trimmedTarget, lineID: call.lineID)
         dismiss()
     }
 }

@@ -13,6 +13,16 @@ enum FixtureBootstrap {
         resetDefaults()
         if scene.isSignedIn {
             writeAccount(FixtureData.account)
+            let fixture = FixtureData.account
+            var accounts = CallingAccounts(lines: [
+                CallingAccount(id: fixture.extensionId, name: fixture.displayName, number: fixture.username,
+                               domain: fixture.domain, primary: true, status: .connected)
+            ])
+            if ProcessInfo.processInfo.arguments.contains("-FixtureTwoAccounts") {
+                accounts.lines.append(CallingAccount(id: "ext-fixture-2085", name: "Support", number: "2085",
+                                                     domain: "southwind.ariaroute.com", primary: false, status: .connected))
+            }
+            PhoneLines.shared.applyFixture(accounts)
             SipEngineManager.shared.isRegistered = true
             SipEngineManager.shared.registrationError = nil
             SipEngineManager.shared.deviceId = FixtureData.account.pbxDeviceId
@@ -21,7 +31,14 @@ enum FixtureBootstrap {
         installHoldForMe(scene: scene)
         installMessaging(scene: scene)
         AccountSession.shared.applyFixture(signedIn: scene.isSignedIn)
-        CallManager.shared.loadFixture(calls: FixtureData.calls(for: scene))
+        var calls = FixtureData.calls(for: scene)
+        let lines = PhoneLines.shared.snapshot
+        if lines.multiple {
+            for index in calls.indices {
+                calls[index].assignLine(index == 0 ? lines.lines.last?.id : nil, accounts: lines)
+            }
+        }
+        CallManager.shared.loadFixture(calls: calls)
         // Fixture launches skip the foreground refresh; this one fetches the
         // directory, which answers after a pause.
         if FixtureMode.hasLateDirectory { Task { await CompanyDirectory.shared.refresh() } }

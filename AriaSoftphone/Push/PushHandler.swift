@@ -172,13 +172,25 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
             return
         }
 
+        receiveCall(payload.dictionaryPayload, completion: completion)
+    }
+
+    /// Resolve the destination and report it to CallKit synchronously, before
+    /// restoring any engine or fetching the offer over the network.
+    func receiveCall(_ data: [AnyHashable: Any], completion: @escaping () -> Void) {
         // Do not log the full push payload — it contains the call token.
         AppLog.shared.log("app", "Received VoIP push")
 
-        // Parse the push payload
-        let configuredGateway = UserDefaults.standard.string(forKey: AccountSettings.Key.gatewayUrl) ?? ""
+        // Never choose an incoming line from the current outbound selection.
+        // A stale or foreign device still gets the mandatory CallKit report.
+        let lines = PhoneLines.shared
+        guard let recipient = lines.snapshot.recipient(data) else {
+            CallManager.shared.reportAndEndInvalidPush(completion: completion)
+            return
+        }
+        let configuredGateway = lines.gateway(for: recipient)
         let parsed: IncomingPush
-        switch IncomingPush.parse(payload.dictionaryPayload, configuredGateway: configuredGateway) {
+        switch IncomingPush.parse(data, configuredGateway: configuredGateway) {
         case .success(let push):
             parsed = push
         case .failure(let rejection):
@@ -189,6 +201,10 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
         }
 
         let callToken = parsed.callToken
+        guard lines.bindIncoming(token: callToken, recipient: recipient) else {
+            CallManager.shared.reportAndEndInvalidPush(completion: completion)
+            return
+        }
         let callerUri = parsed.callerUri
         let callerName = parsed.callerName
         let gatewayUrl = parsed.gatewayUrl
@@ -210,7 +226,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
             callerName: callerName,
             moveId: parsed.moveId,
             moveFrom: parsed.moveFrom,
-            holdReturnId: parsed.holdReturnId,
+            holdReturnId: recipient.primary ? parsed.holdReturnId : nil,
             holdReturnName: parsed.holdReturnName,
             returning: parsed.returning,
             originate: parsed.originate,
@@ -222,7 +238,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
             }
             // The far party is back: have the socket and the open waits on
             // their way, so the transcript and the ring reason arrive.
-            if parsed.holdReturnId != nil {
+            if recipient.primary, parsed.holdReturnId != nil {
                 Task { @MainActor in await HoldForMeModel.shared.ensureListening() }
             }
 
@@ -231,7 +247,7 @@ class PushHandler: NSObject, PKPushRegistryDelegate {
             // only after CallKit has the call, as PushKit requires.
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    try SipEngineManager.shared.ensureReady()
+                    try SipEngineManager.shared.ensureReady(for: callToken)
                     let offer = try SipEngineManager.shared.handlePushNotification(
                         payload: pushPayload
                     )
