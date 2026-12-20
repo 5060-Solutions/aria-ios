@@ -323,6 +323,13 @@ final class CallEncryptionUITests: AriaUITestCase {
             if !element.waitForExistence(timeout: 10) { app.swipeUp() }
             XCTAssertTrue(element.waitForExistence(timeout: 5), "row \(row)")
         }
+        let loss = element("callStats.lossIn")
+        let next = element("callStats.lossOut")
+        XCTAssertLessThanOrEqual(loss.frame.maxY, next.frame.minY + 1)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "call-stats-values"
+        shot.lifetime = .keepAlways
+        add(shot)
         element("callStats.copy").tap()
         XCTAssertTrue(element("banner.success").waitForExistence(timeout: 10), "copy confirms")
     }

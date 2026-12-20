@@ -231,7 +231,7 @@ struct CallStatsReport: Equatable {
                 systemImage: stats.encrypted ? "lock.fill" : "lock.open.fill",
                 isWarning: !stats.encrypted),
             Row(id: .lossIn, title: String(localized: "Packet loss in"),
-                value: String(localized: "\(Self.percent(stats.recentLossPercent)) recent, \(Self.percent(stats.lossPercent)) whole call"),
+                value: String(localized: "\(Self.percent(stats.recentLossPercent)) recent\n\(Self.percent(stats.lossPercent)) whole call"),
                 systemImage: "arrow.down.circle", isWarning: hints.contains(.highLoss)),
             Row(id: .lossOut, title: String(localized: "Packet loss out"), value: Self.notMeasured,
                 systemImage: "arrow.up.circle"),

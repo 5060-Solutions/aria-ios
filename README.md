@@ -51,7 +51,7 @@ Aria puts your business extension on your iPhone. Calls ring like ordinary phone
 
 ## Choose an outgoing line
 
-In **Settings → Accounts**, tap **Add account** and sign in to the other extension. Every connected line can ring, including while another line is selected for outgoing calls.
+To add a second line, open **Settings → Account → Add account** and sign in to the other extension. The menu changes to **Accounts** once you have more than one. Every connected line can ring, whichever one you use for outgoing calls.
 
 With two or more accounts, tap **From** above the keypad to choose the line for new calls. Aria remembers your choice after restarting. With one account, the picker disappears automatically.
 

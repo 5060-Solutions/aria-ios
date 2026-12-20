@@ -245,6 +245,15 @@ final class CallStatsReportTests: XCTestCase {
         XCTAssertEqual(report.rows.map(\.id), CallStatsReport.RowID.allCases)
     }
 
+    func testIncomingLossGivesEachTimeRangeItsOwnLine() throws {
+        let rows = CallStatsReport(stats: stats(lossPercent: 0.4, recentLossPercent: 12.1)).rows
+        let value = try XCTUnwrap(rows.first { $0.id == .lossIn }?.value)
+        let lines = value.components(separatedBy: "\n")
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertTrue(lines.first?.contains(CallStatsReport.percent(12.1)) == true)
+        XCTAssertTrue(lines.last?.contains(CallStatsReport.percent(0.4)) == true)
+    }
+
     func testNothingIsFakedThatIsNotMeasured() {
         let rows = CallStatsReport(stats: stats(rttMs: nil)).rows
         XCTAssertEqual(rows.first { $0.id == .lossOut }?.value, CallStatsReport.notMeasured)
