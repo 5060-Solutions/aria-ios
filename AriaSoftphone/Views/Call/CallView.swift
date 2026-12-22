@@ -665,8 +665,12 @@ struct CallView: View {
         if callManager.isInConference {
             return callManager.registry.conference.map(\.displayName).formatted(.list(type: .and))
         }
-        guard let shown, shown.shownName != shown.remoteUri else { return nil }
-        return DialFormatter.format(shown.remoteUri)
+        guard let shown else { return nil }
+        if shown.direction == .inbound {
+            let number = IncomingCaller(shown.remoteUri, name: shown.remoteName).formattedNumber
+            return number == shown.shownName ? nil : number
+        }
+        return shown.shownName == shown.remoteUri ? nil : DialFormatter.format(shown.remoteUri)
     }
 
     // MARK: Controls

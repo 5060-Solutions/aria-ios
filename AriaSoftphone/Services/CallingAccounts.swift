@@ -32,6 +32,21 @@ struct CallingAccounts: Equatable {
         multiple ? lines.first(where: { $0.route == route })?.address : nil
     }
 
+    /// Do not put a PBX address on the lock screen. The saved order is stable
+    /// when the user changes the outgoing line, even for identical extensions.
+    func incomingLabel(for route: String?) -> String? {
+        guard multiple, let index = lines.firstIndex(where: { $0.route == route }) else { return nil }
+        let line = lines[index]
+        let name = IncomingCaller(line.address, name: line.name).name
+        if let name, !lines.contains(where: {
+            $0.id != line.id && $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .caseInsensitiveCompare(name) == .orderedSame
+        }) { return name }
+        if !line.number.isEmpty, !line.number.contains("@"),
+           !lines.contains(where: { $0.id != line.id && $0.number == line.number }) { return line.number }
+        return String(localized: "Line \(index + 1)")
+    }
+
     func shortLabel(_ line: CallingAccount) -> String {
         lines.contains { $0.id != line.id && $0.number == line.number } ? line.address : line.number
     }

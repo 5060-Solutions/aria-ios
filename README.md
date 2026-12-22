@@ -55,6 +55,8 @@ To add a second line, open **Settings → Account → Add account** and sign in 
 
 With two or more accounts, tap **From** above the keypad to choose the line for new calls. Aria remembers your choice after restarting. With one account, the picker disappears automatically.
 
+When a call comes in, Aria shows the caller’s name or number. With several accounts, a short label such as **On Support** tells you which line is ringing. Aria keeps the full SIP address for callbacks, so returning a call to the same extension on another system still reaches the right person.
+
 <table>
   <tr>
     <td align="center"><img src="docs/images/outgoing-lines.png" width="212" alt="Two connected lines in the outgoing call picker on iPhone" /><br/><strong>Choose before you call</strong></td>

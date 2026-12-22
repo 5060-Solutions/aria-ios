@@ -32,6 +32,10 @@ enum FixtureBootstrap {
         installMessaging(scene: scene)
         AccountSession.shared.applyFixture(signedIn: scene.isSignedIn)
         var calls = FixtureData.calls(for: scene)
+        if scene == .incomingCall, ProcessInfo.processInfo.arguments.contains("-FixtureCallerAddress") {
+            calls[0].remoteUri = "sip:1002@office.example:5061;transport=tls"
+            calls[0].remoteName = "1002@office.example"
+        }
         let lines = PhoneLines.shared.snapshot
         if lines.multiple {
             for index in calls.indices {

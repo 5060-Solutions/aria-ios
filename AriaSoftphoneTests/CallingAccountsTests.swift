@@ -70,6 +70,39 @@ final class CallingAccountsTests: XCTestCase {
         XCTAssertTrue(call.namedForCallKit(nil)?.contains(second.address) == true)
     }
 
+    func testIncomingCallUsesFriendlyLineNameEvenAfterTheOutgoingAccountChanges() {
+        var lines = CallingAccounts(lines: [primary])
+        XCTAssertNil(lines.incomingLabel(for: nil))
+        lines.lines.append(other)
+        XCTAssertNil(lines.incomingLabel(for: "removed"))
+        var call = ActiveCall(uuid: UUID(), callToken: "ring", remoteUri: "1002@north.example",
+                              remoteName: nil, direction: .inbound, state: .incoming)
+        call.assignLine(other.id, accounts: lines)
+        lines.select(other.id)
+        lines.select(nil)
+        XCTAssertEqual(call.lineID, other.id)
+        XCTAssertEqual(call.lineLabel, "Support")
+        XCTAssertEqual(call.namedForCallKit(nil), "1002 · On Support")
+        XCTAssertEqual(call.namedForCallKit("Jo · Verified caller"), "Jo · Verified caller · On Support")
+        XCTAssertEqual(call.remoteUri, "1002@north.example")
+    }
+
+    func testIdenticalLineNamesAndExtensionsNeverNeedAHostInAnAlert() {
+        func secondary(_ name: String, _ number: String) -> CallingAccount {
+            CallingAccount(id: other.id, name: name, number: number, domain: other.domain, primary: false)
+        }
+        var lines = CallingAccounts(lines: [primary, secondary("Front Desk", "2085")])
+        XCTAssertEqual(lines.incomingLabel(for: nil), "1001")
+        XCTAssertEqual(lines.incomingLabel(for: other.id), "2085")
+        lines.lines[1] = secondary("2085@south.example", "2085")
+        XCTAssertEqual(lines.incomingLabel(for: other.id), "2085")
+        lines.lines[1] = secondary(" front desk ", "1001")
+        lines.select(other.id)
+        XCTAssertEqual(lines.incomingLabel(for: nil), "Line 1")
+        XCTAssertEqual(lines.incomingLabel(for: other.id), "Line 2")
+        XCTAssertEqual(lines.address(for: other.id), "1001@south.example")
+    }
+
     func testIncomingTokenAndCallIDStayTogetherIncludingLateEndAndRejectEvents() {
         var index = CallLineBindings()
         XCTAssertTrue(index.bindIncoming(token: "one", to: other.id))
