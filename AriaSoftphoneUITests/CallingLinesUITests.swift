@@ -38,6 +38,56 @@ final class CallingLinesUITests: AriaUITestCase {
         keep("incoming-on-support")
     }
 
+    func testPrivateCallerStaysPrivateOnTheRingAndInHistory() {
+        let flags = ["-FixturePrivateCaller", "-AppleLanguages", "(en)"]
+        launch("incoming-call", extra: flags + ["-FixtureTwoAccounts"])
+        XCTAssertTrue(element("call.line").waitForExistence(timeout: 6))
+        XCTAssertEqual(element("call.name").label, "Unknown caller")
+        XCTAssertEqual(element("call.line").label, "On Support")
+        XCTAssertFalse(element("dialer.outgoing").exists)
+        assertNoCallerAddress()
+        keep("incoming-private")
+
+        launch("history", extra: flags + ["-FixtureTwoAccounts"])
+        let privateRow = element("history.unavailable")
+        XCTAssertTrue(privateRow.waitForExistence(timeout: 6))
+        XCTAssertTrue(privateRow.label.contains("Unknown caller"))
+        XCTAssertTrue(privateRow.label.contains("Support"))
+        XCTAssertTrue(element("history.callable").label.contains("204"))
+        assertNoCallerAddress()
+        keep("history-private")
+        privateRow.tap()
+        XCTAssertTrue(element("history.detail.title").waitForExistence(timeout: 5))
+        XCTAssertEqual(element("history.detail.title").label, "Unknown caller")
+        XCTAssertTrue(app.staticTexts["On Support"].exists)
+        XCTAssertFalse(element("history.detail.call").exists)
+        assertNoCallerAddress()
+        keep("private-details")
+    }
+
+    func testReturnMissedCallUsesTheReceivingLineDespiteADifferentSelection() {
+        launch("history", extra: ["-FixtureSupportCallback", "-FixtureTwoAccounts", "-AppleLanguages", "(en)"])
+        let row = element("history.callable")
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        XCTAssertTrue(row.label.contains("204"))
+        XCTAssertTrue(row.label.contains("Support"))
+        row.tap()
+        let label = element("call.line")
+        XCTAssertTrue(label.waitForExistence(timeout: 6))
+        XCTAssertEqual(label.label, "From Support · 2085")
+        XCTAssertEqual(element("call.name").label, "204")
+        assertNoCallerAddress()
+        keep("support-callback")
+    }
+
+    private func assertNoCallerAddress() {
+        for text in ["office.example", "192.0.2.10", "ariaroute.com", "5550142", "0142", "sip:"] {
+            let match = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+            XCTAssertFalse(match.exists, "Unexpected network identity in \(match.debugDescription)")
+        }
+    }
+
     func testOutgoingPickerKeepsTheNumberAndPlacesOnChosenLine() {
         launch("dialer-number", extra: ["-FixtureTwoAccounts"])
         let picker = element("dialer.outgoing")
@@ -52,6 +102,7 @@ final class CallingLinesUITests: AriaUITestCase {
         option.tap()
         XCTAssertTrue(option.waitForNonExistence(timeout: 5))
         XCTAssertTrue(picker.label.contains("2085"))
+        XCTAssertFalse(picker.label.contains("@"))
         XCTAssertEqual(number, element("dialer.number").label)
         keep("from-2085")
         element("dialer.call").tap()

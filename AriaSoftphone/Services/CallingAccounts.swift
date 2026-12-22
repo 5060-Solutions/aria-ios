@@ -47,6 +47,15 @@ struct CallingAccounts: Equatable {
         return String(localized: "Line \(index + 1)")
     }
 
+    /// Keep the original extension visible on outgoing calls. Use the address
+    /// only when two lines have the same extension and the picker needs it too.
+    func outgoingLabel(for route: String?) -> String? {
+        guard multiple, let line = lines.first(where: { $0.route == route }) else { return nil }
+        let number = shortLabel(line)
+        guard !number.contains("@"), let name = incomingLabel(for: route), name != number else { return number }
+        return "\(name) · \(number)"
+    }
+
     func shortLabel(_ line: CallingAccount) -> String {
         lines.contains { $0.id != line.id && $0.number == line.number } ? line.address : line.number
     }

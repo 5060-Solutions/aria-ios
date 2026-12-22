@@ -517,9 +517,10 @@ struct CallView: View {
                 CallVideoTile(callId: id, hangUp: { callManager.endCall(uuid: shown.uuid) })
                     .id(shown.uuid)
             } else if !isLargeText && (!compact || otherCallsShown.isEmpty) {
-                CallerAvatar(uri: callManager.isInConference || shown?.lineID != nil ? "" : (shown?.remoteUri ?? ""),
-                             name: headerName(shown),
+                CallerAvatar(uri: callManager.isInConference || shown?.lineID != nil ? "" : (shown?.callbackURI ?? ""),
+                             name: callManager.isInConference ? headerName(shown) : (shown?.avatarName ?? ""),
                              size: compact ? ComponentSize.rowWithAvatar : metrics.avatar, onGlass: true)
+                    .id(callManager.isInConference ? nil : shown?.uuid)
                     .glassEffectID("avatar", in: glass)
                     .padding(.bottom, Space.xxs)
             }
@@ -536,7 +537,7 @@ struct CallView: View {
                 .accessibilityIdentifier("call.name")
 
             if let label = shown?.lineLabel {
-                Text("On \(label)")
+                (shown?.direction == .outbound ? Text("From \(label)") : Text("On \(label)"))
                     .ariaFont(.label)
                     .foregroundStyle(.white.opacity(0.85))
                     .lineLimit(1)
@@ -666,8 +667,8 @@ struct CallView: View {
             return callManager.registry.conference.map(\.displayName).formatted(.list(type: .and))
         }
         guard let shown else { return nil }
-        if shown.direction == .inbound {
-            let number = IncomingCaller(shown.remoteUri, name: shown.remoteName).formattedNumber
+        if let party = shown.displayParty {
+            let number = party.formattedNumber
             return number == shown.shownName ? nil : number
         }
         return shown.shownName == shown.remoteUri ? nil : DialFormatter.format(shown.remoteUri)

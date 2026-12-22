@@ -52,7 +52,7 @@ struct OutgoingLineButton: View {
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .capsule)
             .frame(minHeight: ComponentSize.iconButton)
-            .accessibilityLabel(Text("From \(selected.address)"))
+            .accessibilityLabel(Text("From \(label)"))
             .accessibilityValue(Text(state.label))
             .accessibilityHint(Text("Outgoing calls"))
             .accessibilityIdentifier("dialer.outgoing")

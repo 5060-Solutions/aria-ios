@@ -52,7 +52,12 @@ struct DialerView: View {
     var body: some View {
         NavigationStack {
             GeometryReader { proxy in
-                pad(padMetrics(in: proxy.size))
+                // The navigation controller can expose its own accessibility
+                // tree behind the full-screen call. Keep the draft number here,
+                // but present the keys and line picker only while visible.
+                if callManager.activeCall == nil {
+                    pad(padMetrics(in: proxy.size))
+                }
             }
             .background(AriaColor.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
@@ -154,7 +159,7 @@ struct DialerView: View {
     // MARK: - Number
 
     private var matcher: ContactMatcher {
-        ContactMatcher(contacts: directory.contacts, history: history.records)
+        ContactMatcher(contacts: directory.contacts, history: history.records, lineID: lines.snapshot.outboundID)
     }
 
     private var numberDisplay: some View {

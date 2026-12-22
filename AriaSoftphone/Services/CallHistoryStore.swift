@@ -31,7 +31,27 @@ struct CallRecord: Codable, Identifiable, Equatable {
     /// records saved before this existed.
     var missedOnAnotherCall: Bool?
 
+    /// A PBX sync may add a privacy marker to a call already stored here.
+    /// Optional for records written by earlier versions.
+    var callerWithheld: Bool?
+
+    var incomingCaller: IncomingCaller? {
+        direction == .inbound ? IncomingCaller(remoteUri, name: remoteName, withheld: callerWithheld == true) : nil
+    }
+
+    /// Always call back the complete, original address, never a stripped extension.
+    var callbackURI: String? { direction == .inbound ? incomingCaller?.callbackURI : remoteUri }
+    var displayParty: IncomingCaller? {
+        if direction == .inbound { return incomingCaller }
+        return remoteUri.contains("@") ? IncomingCaller(remoteUri, name: remoteName) : nil
+    }
+    var visibleNumber: String? {
+        if let party = displayParty { return party.number }
+        return remoteUri
+    }
+
     var displayName: String {
+        if let caller = displayParty { return caller.title }
         if let name = remoteName, !name.isEmpty { return name }
         return remoteUri
     }

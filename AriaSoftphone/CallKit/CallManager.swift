@@ -152,7 +152,7 @@ class CallManager: NSObject, ObservableObject {
                 holdReturnName: call.holdReturnName, callerName: call.remoteName, callerUri: call.remoteUri)
             guard holdReturnKitNames[call.uuid] != name else { continue }
             holdReturnKitNames[call.uuid] = name
-            let update = Self.callUpdate(remoteUri: call.remoteUri, remoteName: call.namedForCallKit(name))
+            let update = Self.callUpdate(remoteUri: call.callbackURI ?? "", remoteName: call.namedForCallKit(name))
             onIncomingReport?(update)
             provider.reportCall(with: call.uuid, updated: update)
         }
@@ -169,10 +169,14 @@ class CallManager: NSObject, ObservableObject {
         let update = CXCallUpdate()
         // Recents hands the handle back to us to dial. Stripping the host
         // from it could call a different person at the same extension.
-        update.remoteHandle = CXHandle(type: .generic, value: remoteUri)
-        update.localizedCallerName = incoming
-            ? IncomingCaller(remoteUri, name: remoteName).title
-            : (remoteName ?? remoteUri)
+        if incoming {
+            let caller = IncomingCaller(remoteUri, name: remoteName)
+            if let uri = caller.callbackURI { update.remoteHandle = CXHandle(type: .generic, value: uri) }
+            update.localizedCallerName = caller.title
+        } else {
+            update.remoteHandle = CXHandle(type: .generic, value: remoteUri)
+            update.localizedCallerName = remoteName ?? remoteUri
+        }
         update.hasVideo = false
         update.supportsGrouping = true
         update.supportsUngrouping = true
@@ -250,6 +254,10 @@ class CallManager: NSObject, ObservableObject {
             ? CallMoveLabel.unrequested(name: resolvedName ?? identity.title,
                                         from: IncomingCaller(callerUri, name: moveFrom).name)
             : resolvedName
+        // Keep a language-independent privacy marker in app state. A localized
+        // title or a title with a line suffix would no longer identify a private
+        // caller when the call later ends or the language changes.
+        let storedName = identity.isWithheld ? "Anonymous" : callerName
         let comingBack = returning && holdReturnId == nil && moveId == nil
         let ringName: String?
         if holdReturnId != nil {
@@ -257,7 +265,7 @@ class CallManager: NSObject, ObservableObject {
             // system's incoming screen. The push is authoritative, so this
             // does not wait for the feature flag or the offer.
             ringName = HoldReturnLabel.callKitName(
-                holdReturnName: holdReturnName, callerName: callerName, callerUri: callerUri)
+                holdReturnName: holdReturnName, callerName: storedName, callerUri: callerUri)
         } else if comingBack {
             // A call coming back after a failed move says so; the caller is
             // the far party, named as usual.
@@ -282,7 +290,7 @@ class CallManager: NSObject, ObservableObject {
             // A redelivered push for a call already ringing (or one that
             // has ended). PushKit still needs a report, so report a call and
             // end it at once — without touching the real one or history.
-            reportIncomingCall(uuid: uuid, callerUri: callerUri, callerName: kitName) { [weak self] error in
+            reportIncomingCall(uuid: uuid, callerUri: identity.callbackURI ?? "", callerName: kitName) { [weak self] error in
                 if error == nil {
                     self?.provider.reportCall(with: uuid, endedAt: Date(), reason: .failed)
                 }
@@ -299,7 +307,7 @@ class CallManager: NSObject, ObservableObject {
             // or not), being placed, or a Move here pull. A call that only
             // rings in beside it (two callers at once) leaves a plain miss.
             let onAnotherCall = Self.isOnAnotherCall(registry.calls)
-            reportIncomingCall(uuid: uuid, callerUri: callerUri, callerName: kitName) { [weak self] error in
+            reportIncomingCall(uuid: uuid, callerUri: identity.callbackURI ?? "", callerName: kitName) { [weak self] error in
                 guard let self = self else { return }
                 if error == nil {
                     self.provider.reportCall(with: uuid, endedAt: Date(), reason: .unanswered)
@@ -309,7 +317,7 @@ class CallManager: NSObject, ObservableObject {
                 if !comingBack || ReturningCallLabel.missedNotices.claim(remoteUri: callerUri) {
                     // The PBX cannot CANCEL a device that answered busy, so
                     // this phone never learns whether someone else took it.
-                    self.recordMissedCall(remoteUri: callerUri, remoteName: callerName,
+                    self.recordMissedCall(remoteUri: callerUri, remoteName: storedName,
                                           notify: holdReturnId == nil, onAnotherCall: onAnotherCall, lineID: lineID)
                 }
                 if let holdReturnId { self.onUnansweredHoldReturn(holdReturnId) }
@@ -328,20 +336,20 @@ class CallManager: NSObject, ObservableObject {
                 uuid: uuid,
                 callToken: callToken,
                 remoteUri: callerUri,
-                remoteName: callerName,
+                remoteName: storedName,
                 direction: .inbound,
                 state: .incoming
             )
             incoming.originalStartedAt = move?.callStartedAt
             incoming.movedFromLabel = move?.fromLabel
             incoming.holdReturnId = holdReturnId
-            incoming.holdReturnName = holdReturnName
+            incoming.holdReturnName = identity.isWithheld ? nil : holdReturnName
             incoming.isReturning = comingBack
             incoming.callerVerification = callerVerification
             incoming.assignLine(lineID, accounts: accounts)
             registry.add(incoming)
             if holdReturnId != nil { holdReturnKitNames[uuid] = kitName }
-            reportIncomingCall(uuid: uuid, callerUri: callerUri, callerName: kitName) { [weak self] error in
+            reportIncomingCall(uuid: uuid, callerUri: identity.callbackURI ?? "", callerName: kitName) { [weak self] error in
                 guard let self = self else { return }
                 if let error = error {
                     // CallKit refused it (Do Not Disturb, blocked caller):
@@ -476,7 +484,7 @@ class CallManager: NSObject, ObservableObject {
                 uri: call.remoteUri, verification: call.callerVerification,
                 enabled: CallerVerificationSetting.isEnabled()
             )
-            let update = Self.callUpdate(remoteUri: call.remoteUri, remoteName: call.namedForCallKit(name))
+            let update = Self.callUpdate(remoteUri: call.callbackURI ?? "", remoteName: call.namedForCallKit(name))
             onIncomingReport?(update)
             provider.reportCall(with: call.uuid, updated: update)
         }
@@ -1070,7 +1078,9 @@ class CallManager: NSObject, ObservableObject {
         let outcome = rawOutcome
         AppLog.shared.log("call", "\(call.direction == .inbound ? "In" : "Out") \(call.remoteUri) ended: \(outcome.rawValue)")
         var named = call
-        named.remoteName = CallerNames.shared.resolve(uri: call.remoteUri, current: call.remoteName, lineID: call.lineID)
+        if let uri = call.callbackURI {
+            named.remoteName = CallerNames.shared.resolve(uri: uri, current: call.remoteName, lineID: call.lineID)
+        }
         // A call coming back rings in 30 s rounds until answered: one missed
         // row and one notice stand for all of a far party's rounds.
         let repeatRound = Self.foldsIntoEarlierMiss(call, outcome: outcome)
@@ -1729,15 +1739,26 @@ struct ActiveCall: Identifiable {
 
     mutating func assignLine(_ id: String?, accounts: CallingAccounts) {
         lineID = id
-        lineLabel = direction == .inbound ? accounts.incomingLabel(for: id) : accounts.address(for: id)
+        lineLabel = direction == .inbound ? accounts.incomingLabel(for: id) : accounts.outgoingLabel(for: id)
+    }
+
+    /// A callback keeps its SIP destination for signaling. Render the same
+    /// readable name or number as the original ring in the system and app UI.
+    var displayParty: IncomingCaller? {
+        direction == .inbound || remoteUri.contains("@") ? IncomingCaller(remoteUri, name: remoteName) : nil
+    }
+
+    var callbackURI: String? {
+        direction == .inbound ? IncomingCaller(remoteUri, name: remoteName).callbackURI : remoteUri
     }
 
     func namedForCallKit(_ name: String?) -> String? {
         if direction == .inbound {
-            return IncomingCaller.notificationTitle(IncomingCaller(remoteUri, name: name).title, line: lineLabel)
+            return IncomingCaller.notificationTitle(IncomingCaller(callbackURI ?? "", name: name).title, line: lineLabel)
         }
-        guard let lineLabel else { return name }
-        return "\(name ?? remoteUri) · \(lineLabel)"
+        let title = remoteUri.contains("@") ? IncomingCaller(remoteUri, name: name).title : name
+        guard let lineLabel else { return title }
+        return "\(title ?? remoteUri) · \(lineLabel)"
     }
 
     var remoteUri: String
@@ -1885,7 +1906,7 @@ struct ActiveCall: Identifiable {
     }
 
     var displayName: String {
-        direction == .inbound ? IncomingCaller(remoteUri, name: remoteName).formattedTitle : (remoteName ?? remoteUri)
+        displayParty?.formattedTitle ?? remoteName ?? remoteUri
     }
 
     enum CallDirection {

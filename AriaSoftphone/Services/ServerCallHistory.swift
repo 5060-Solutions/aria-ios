@@ -29,6 +29,7 @@ extension CallRecord {
             outcome: outcome
         )
         serverId = call.id
+        if party.isWithheld { callerWithheld = true }
         callerVerification = call.callerVerification
     }
 
@@ -58,15 +59,26 @@ extension CallHistoryStore {
     /// capped at `maxRecords`.
     static func merge(local: [CallRecord], server: [PbxApiClient.ServerCall], ownExtension: String) -> [CallRecord] {
         var records = local
-        let known = Set(records.compactMap(\.serverId))
-        for call in server where !known.contains(call.id) {
+        var known: [String: Int] = [:]
+        for index in records.indices where records[index].lineID == nil {
+            if let id = records[index].serverId { known[id] = index }
+        }
+        for call in server {
             let incoming = CallRecord(server: call, ownExtension: ownExtension)
+            if let index = known[call.id] {
+                // A later import can add privacy but never remove it.
+                if incoming.callerWithheld == true { records[index].callerWithheld = true }
+                continue
+            }
             if let index = records.firstIndex(where: { $0.serverId == nil && $0.matches(server: incoming) }) {
                 records[index].serverId = call.id
+                known[call.id] = index
+                if incoming.callerWithheld == true { records[index].callerWithheld = true }
                 if records[index].callerVerification == nil {
                     records[index].callerVerification = incoming.callerVerification
                 }
             } else {
+                known[call.id] = records.count
                 records.append(incoming)
             }
         }

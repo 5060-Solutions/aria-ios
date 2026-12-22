@@ -132,10 +132,12 @@ struct HistoryView: View {
             .ariaListRow(background: isSelected ? AriaColor.surfaceContainerHigh : AriaColor.surface)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                Button { call(record) } label: {
-                    Label("Call Back", systemImage: "phone.fill")
+                if record.callbackURI != nil {
+                    Button { call(record) } label: {
+                        Label("Call Back", systemImage: "phone.fill")
+                    }
+                    .tint(AriaColor.answer)
                 }
-                .tint(AriaColor.answer)
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button(role: .destructive) { history.remove(id: record.id) } label: {
@@ -157,7 +159,11 @@ struct HistoryView: View {
     }
 
     private func call(_ record: CallRecord) {
-        switch callManager.startOutgoingCall(uri: record.remoteUri) {
+        guard let uri = record.callbackURI else { return }
+        // An extension can exist in two companies. Return an incoming call on
+        // its own line, without changing the dialer's selection for new calls.
+        let line = record.direction == .inbound ? record.lineID : PhoneLines.shared.snapshot.outboundID
+        switch callManager.startOutgoingCall(uri: uri, lineID: line) {
         case .placed: break
         case .emergencyHandoff:
             banner = .info(String(localized: "Emergency calls are placed by your phone, not over Aria."))
@@ -257,11 +263,12 @@ struct CallHistoryRow: View {
 
     var body: some View {
         AriaListRow(
-            title: Text(record.shownName ?? DialFormatter.format(record.remoteUri, country: defaultCountry.country)),
+            title: Text(record.shownName ?? DialFormatter.format(record.visibleNumber ?? "", country: defaultCountry.country)),
             subtitle: subtitle,
+            subtitleLineLimit: nil,
             titleColor: record.isMissed ? AriaColor.error : AriaColor.onSurface
         ) {
-            CallerAvatar(uri: record.lineID == nil ? record.remoteUri : "", name: record.shownName ?? "")
+            CallerAvatar(uri: record.lineID == nil ? (record.visibleNumber ?? "") : "", name: record.avatarName)
         } trailing: {
             HStack(spacing: Space.xxs) {
                 Text(record.startedAt, format: .dateTime.hour().minute())
@@ -280,10 +287,11 @@ struct CallHistoryRow: View {
             }
         }
         .contentShape(.rect)
-        .onTapGesture(perform: onCall)
+        .onTapGesture(perform: record.callbackURI == nil ? onInfo : onCall)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint(Text("Calls \(record.displayName)"))
+        .accessibilityIdentifier(record.callbackURI == nil ? "history.unavailable" : "history.callable")
+        .accessibilityHint(record.callbackURI == nil ? Text("Details") : Text("Calls \(record.displayName)"))
         .accessibilityAction(named: Text("Details"), onInfo)
     }
 
@@ -293,8 +301,10 @@ struct CallHistoryRow: View {
 
     private var subtitle: Text {
         let accounts = lines.snapshot
-        let line = accounts.multiple ? accounts.lines.first { $0.route == record.lineID } : nil
-        let suffix = line.map { " · " + accounts.shortLabel($0) } ?? ""
+        let label = record.direction == .inbound
+            ? accounts.incomingLabel(for: record.lineID)
+            : accounts.lines.first { accounts.multiple && $0.route == record.lineID }.map(accounts.shortLabel)
+        let suffix = label.map { " · " + $0 } ?? ""
         return Text("\(Image(systemName: record.directionSymbol)) \(record.summary)\(suffix)\(verificationSuffix)")
             .foregroundStyle(record.isMissed ? AriaColor.error : AriaColor.onSurfaceVariant)
     }
@@ -352,27 +362,32 @@ struct CallDetailView: View {
         ScrollView {
             VStack(spacing: Space.sectionGap) {
                 VStack(spacing: Space.s) {
-                    CallerAvatar(uri: record.lineID == nil ? record.remoteUri : "", name: record.shownName ?? "", size: ComponentSize.avatarCall)
-                    Text(record.shownName ?? record.remoteUri)
+                    CallerAvatar(uri: record.lineID == nil ? (record.visibleNumber ?? "") : "", name: record.avatarName, size: ComponentSize.avatarCall)
+                    Text(record.shownName ?? record.displayName)
                         .ariaFont(.headline)
                         .foregroundStyle(AriaColor.onSurface)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("history.detail.title")
-                    if record.shownName != nil {
-                        Text(DialFormatter.format(record.remoteUri, country: defaultCountry.country))
+                    if record.shownName != nil, let number = record.visibleNumber {
+                        Text(DialFormatter.format(number, country: defaultCountry.country))
                             .ariaFont(.bodySmall)
                             .foregroundStyle(AriaColor.onSurfaceVariant)
                     }
                 }
                 .padding(.top, Space.l)
 
-                AriaButton("Call", systemImage: "phone.fill", kind: .prominent, size: .primary,
-                           fullWidth: true, action: onCall)
+                if record.callbackURI != nil {
+                    AriaButton("Call", systemImage: "phone.fill", kind: .prominent, size: .primary,
+                               fullWidth: true, action: onCall)
+                        .accessibilityIdentifier("history.detail.call")
+                }
 
                 SectionCard(title: Text("Call")) {
-                    if let label = lines.snapshot.address(for: record.lineID) {
-                        Text("On \(label)")
+                    if let label = record.direction == .inbound
+                        ? lines.snapshot.incomingLabel(for: record.lineID)
+                        : lines.snapshot.outgoingLabel(for: record.lineID) {
+                        (record.direction == .outbound ? Text("From \(label)") : Text("On \(label)"))
                             .ariaFont(.bodySmall)
                             .foregroundStyle(AriaColor.onSurfaceVariant)
                             .padding(.vertical, Space.s)

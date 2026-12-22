@@ -35,6 +35,29 @@ final class RecentsTests: XCTestCase {
         XCTAssertEqual(recents[1].dialable, "alice")
     }
 
+    func testAnonymousAddressAndPrivateNamesOverrideOtherFields() {
+        let calls = [
+            call(direction: "inbound", fromUri: "sip:anonymous@office", fromNumber: "204", fromName: "Dana"),
+            call(direction: "inbound", fromUri: "sip:204@anonymous.invalid", fromNumber: "204", fromName: "Dana"),
+            call(direction: "inbound", fromUri: "Restricted <sip:204@office>", fromNumber: "204", fromName: "Dana"),
+            call(direction: "inbound", fromUri: "sip:204@office", fromNumber: "204", fromName: "Withheld"),
+            call(direction: "inbound", fromUri: "sip:204@office", fromNumber: "private", fromName: "Dana"),
+        ]
+        for recent in Recents.from(calls, ownExtension: "101") {
+            XCTAssertNil(recent.name)
+            XCTAssertEqual(recent.number, "")
+            XCTAssertNil(recent.dialable)
+        }
+    }
+
+    func testForwardedRecordKeepsExtensionButDropsTheProviderLabel() {
+        let record = call(direction: "inbound", fromUri: "Desk <SIPS:204@192.0.2.10:5061>", fromName: "office.example")
+        let recent = Recents.from([record], ownExtension: "101")[0]
+        XCTAssertNil(recent.name)
+        XCTAssertEqual(recent.number, "204")
+        XCTAssertEqual(recent.dialable, "204")
+    }
+
     func testAnonymousIsNotDialable() {
         let calls = [
             call(direction: "inbound", fromUri: "sip:anonymous@anonymous.invalid"),

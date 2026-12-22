@@ -234,6 +234,31 @@ final class ServerCallHistoryTests: XCTestCase {
         XCTAssertEqual(failed.outcome, .failed)
     }
 
+    func testRecordPrivacySurvivesFirstAndLaterSynchronizations() throws {
+        let row = local(.inbound, "sip:204@company", at: 1_000, outcome: .missed)
+        let clear = server("s1", from: "204", at: 1_000)
+        let hidden = PbxApiClient.ServerCall(
+            id: clear.id, direction: "inbound", fromUri: "sip:anonymous@pbx", toUri: clear.toUri,
+            fromNumber: "204", fromName: "Dana", toNumber: nil, toName: nil, disposition: "no_answer",
+            startedAt: clear.startedAt, answeredAt: nil, endedAt: nil, durationSecs: 0
+        )
+        let earlier = CallHistoryStore.merge(local: [row], server: [clear], ownExtension: "1001")
+        for existing in [[], [row], earlier] {
+            let merged = CallHistoryStore.merge(local: existing, server: [hidden], ownExtension: "1001")
+            XCTAssertEqual(merged.count, 1)
+            let item = try XCTUnwrap(merged.first)
+            if !existing.isEmpty { XCTAssertEqual(item.id, row.id) }
+            XCTAssertEqual(item.displayName, "Unknown caller")
+            XCTAssertNil(item.callbackURI)
+            XCTAssertNil(item.visibleNumber)
+            let saved = try JSONEncoder().encode(item)
+            let decoded = try JSONDecoder().decode(CallRecord.self, from: saved)
+            XCTAssertNil(decoded.callbackURI)
+            let repeated = CallHistoryStore.merge(local: [decoded], server: [clear], ownExtension: "1001")
+            XCTAssertEqual(repeated, [item])
+        }
+    }
+
     func testTheSameCallIsNotAddedTwice() {
         // The phone saw the call 20 s before the PBX stamped it, without the +1.
         let records = CallHistoryStore.merge(

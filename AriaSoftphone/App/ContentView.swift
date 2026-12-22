@@ -135,6 +135,10 @@ struct MainTabView: View {
             }
             .background(AriaColor.background)
             .tint(AriaColor.primary)
+            // The full-screen call covers the tabs. VoiceOver must not read
+            // the dialer's outgoing account or activate controls behind it.
+            .accessibilityHidden(callManager.activeCall != nil)
+            .allowsHitTesting(callManager.activeCall == nil)
             // A text notification was tapped: open its thread.
             // Settings is not a tab at compact width: a request for it (a
             // fixture scene, or a sidebar selection carried over when an iPad
@@ -163,6 +167,7 @@ struct MainTabView: View {
                     // A container element, so the controls keep their own
                     // identifiers.
                     .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(.isModal)
                     .accessibilityIdentifier("call.screen")
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom))
             }

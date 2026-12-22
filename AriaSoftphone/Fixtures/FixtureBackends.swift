@@ -36,6 +36,10 @@ enum FixtureBootstrap {
             calls[0].remoteUri = "sip:1002@office.example:5061;transport=tls"
             calls[0].remoteName = "1002@office.example"
         }
+        if scene == .incomingCall, ProcessInfo.processInfo.arguments.contains("-FixturePrivateCaller") {
+            calls[0].remoteUri = "sip:5550142@office.example"
+            calls[0].remoteName = "Private"
+        }
         let lines = PhoneLines.shared.snapshot
         if lines.multiple {
             for index in calls.indices {
