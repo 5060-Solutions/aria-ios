@@ -147,9 +147,9 @@ enum HoldReturnLabel {
     /// The push's name, else the caller's, else the number.
     static func name(holdReturnName: String?, callerName: String?, callerUri: String) -> String {
         for candidate in [holdReturnName, callerName] {
-            if let candidate, !candidate.isEmpty { return candidate }
+            if let name = IncomingCaller(callerUri, name: candidate).name { return name }
         }
-        return callerUri
+        return IncomingCaller(callerUri, name: callerName).title
     }
 
     static func callKitName(holdReturnName: String?, callerName: String?, callerUri: String) -> String {

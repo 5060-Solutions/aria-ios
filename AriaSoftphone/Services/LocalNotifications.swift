@@ -47,16 +47,12 @@ enum LocalNotifications {
     /// The content of a missed-call alert; `onAnotherCall` for a ring turned
     /// away as busy while the user was on a call.
     static func missedCallContent(
-        remoteUri: String, remoteName: String?, onAnotherCall: Bool = false
+        remoteUri: String, remoteName: String?, onAnotherCall: Bool = false, lineLabel: String? = nil
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = onAnotherCall ? String(localized: "Missed while on another call") : String(localized: "Missed call")
-        let name = remoteName.flatMap { $0.isEmpty ? nil : $0 }
-        if let name = name, name != remoteUri {
-            content.body = "\(name) (\(remoteUri))"
-        } else {
-            content.body = remoteUri
-        }
+        if let lineLabel { content.subtitle = String(localized: "On \(lineLabel)") }
+        content.body = IncomingCaller(remoteUri, name: remoteName).missedDescription
         content.sound = .default
         content.categoryIdentifier = missedCallCategory
         content.threadIdentifier = missedCallCategory
@@ -68,11 +64,12 @@ enum LocalNotifications {
     /// allowed notifications.
     static func postMissedCall(
         remoteUri: String, remoteName: String?, onAnotherCall: Bool = false,
-        center: UNUserNotificationCenter = .current()
+        lineLabel: String? = nil, center: UNUserNotificationCenter = .current()
     ) {
         let request = UNNotificationRequest(
             identifier: "missed-\(UUID().uuidString)",
-            content: missedCallContent(remoteUri: remoteUri, remoteName: remoteName, onAnotherCall: onAnotherCall),
+            content: missedCallContent(remoteUri: remoteUri, remoteName: remoteName,
+                                       onAnotherCall: onAnotherCall, lineLabel: lineLabel),
             trigger: nil
         )
         center.add(request) { error in

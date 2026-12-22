@@ -165,10 +165,14 @@ class CallManager: NSObject, ObservableObject {
     /// call to start or answer another) on a call that does not support it.
     /// Grouping is a merge into the core's local conference, ungrouping a
     /// split; CallKit offers them only while there is a second call.
-    static func callUpdate(remoteUri: String, remoteName: String?) -> CXCallUpdate {
+    static func callUpdate(remoteUri: String, remoteName: String?, incoming: Bool = true) -> CXCallUpdate {
         let update = CXCallUpdate()
+        // Recents hands the handle back to us to dial. Stripping the host
+        // from it could call a different person at the same extension.
         update.remoteHandle = CXHandle(type: .generic, value: remoteUri)
-        update.localizedCallerName = remoteName ?? remoteUri
+        update.localizedCallerName = incoming
+            ? IncomingCaller(remoteUri, name: remoteName).title
+            : (remoteName ?? remoteUri)
         update.hasVideo = false
         update.supportsGrouping = true
         update.supportsUngrouping = true
@@ -229,15 +233,22 @@ class CallManager: NSObject, ObservableObject {
         }
         // The address book's name for the number when the push has none:
         // an in-memory lookup, so the report stays synchronous.
-        let resolvedName = CallerNames.shared.resolve(uri: callerUri, current: pushedName, lineID: PhoneLines.shared.route(callToken))
+        let lineID = PhoneLines.shared.route(callToken)
+        let identity = IncomingCaller(callerUri, name: pushedName)
+        let resolvedName: String?
+        if let number = identity.number {
+            resolvedName = CallerNames.shared.resolve(uri: number, current: identity.name, lineID: lineID)
+        } else {
+            resolvedName = identity.title
+        }
         // The PBX's INVITE of a call moved to a device: one this phone asked
         // for is answered at once; any other rings, labelled with where the
         // call comes from.
-        let lineID = PhoneLines.shared.route(callToken)
         let accounts = PhoneLines.shared.snapshot
         let move = lineID == nil ? moveId.flatMap { PendingMoveStore.shared.consume(moveId: $0) } : nil
         let callerName: String? = (move == nil && moveId != nil)
-            ? CallMoveLabel.unrequested(name: resolvedName ?? callerUri, from: moveFrom)
+            ? CallMoveLabel.unrequested(name: resolvedName ?? identity.title,
+                                        from: IncomingCaller(callerUri, name: moveFrom).name)
             : resolvedName
         let comingBack = returning && holdReturnId == nil && moveId == nil
         let ringName: String?
@@ -250,9 +261,9 @@ class CallManager: NSObject, ObservableObject {
         } else if comingBack {
             // A call coming back after a failed move says so; the caller is
             // the far party, named as usual.
-            ringName = ReturningCallLabel.callKitName(name: callerName ?? callerUri)
+            ringName = ReturningCallLabel.callKitName(name: callerName ?? identity.title)
         } else {
-            ringName = callerName
+            ringName = callerName ?? identity.title
         }
         // The PBX's caller verification, when the user turned it on: CallKit
         // has one line for the caller, so the verdict follows the name.
@@ -260,7 +271,8 @@ class CallManager: NSObject, ObservableObject {
             ringName, uri: callerUri, verification: callerVerification,
             enabled: CallerVerificationSetting.isEnabled()
         )
-        let kitName = accounts.address(for: lineID).map { "\(verifiedName ?? callerUri) · \($0)" } ?? verifiedName
+        let kitName = IncomingCaller.notificationTitle(verifiedName ?? identity.title,
+                                                        line: accounts.incomingLabel(for: lineID))
         switch IncomingPushTriage.decide(
             callToken: callToken,
             calls: registry.calls,
@@ -328,7 +340,7 @@ class CallManager: NSObject, ObservableObject {
             incoming.callerVerification = callerVerification
             incoming.assignLine(lineID, accounts: accounts)
             registry.add(incoming)
-            if holdReturnId != nil, let kitName { holdReturnKitNames[uuid] = kitName }
+            if holdReturnId != nil { holdReturnKitNames[uuid] = kitName }
             reportIncomingCall(uuid: uuid, callerUri: callerUri, callerName: kitName) { [weak self] error in
                 guard let self = self else { return }
                 if let error = error {
@@ -371,7 +383,7 @@ class CallManager: NSObject, ObservableObject {
         let lineID = PhoneLines.shared.route(callToken)
         let accounts = PhoneLines.shared.snapshot
         let name = OriginateLabel.callKitName(to: destination, name: contactName)
-        let kitName = accounts.address(for: lineID).map { "\(name) · \($0)" } ?? name
+        let kitName = IncomingCaller.notificationTitle(name, line: accounts.incomingLabel(for: lineID))
         switch IncomingPushTriage.decide(callToken: callToken, calls: registry.calls, finishedTokens: finishedTokens) {
         case .duplicate:
             reportIncomingCall(uuid: uuid, callerUri: destination, callerName: kitName) { [weak self] error in
@@ -460,7 +472,7 @@ class CallManager: NSObject, ObservableObject {
            let call = registry[call.uuid], ReturningCallLabel.needsRelabel(call) {
             registry.modify(uuid: call.uuid) { $0.isReturning = true }
             let name = CallerVerificationSetting.callKitName(
-                ReturningCallLabel.callKitName(name: call.remoteName ?? call.remoteUri),
+                ReturningCallLabel.callKitName(name: IncomingCaller(call.remoteUri, name: call.remoteName).title),
                 uri: call.remoteUri, verification: call.callerVerification,
                 enabled: CallerVerificationSetting.isEnabled()
             )
@@ -1078,7 +1090,8 @@ class CallManager: NSObject, ObservableObject {
             RecordingsStore.shared.finish(callId: callId, path: nil)
         }
         if Self.notifiesMissedCall(call, outcome: outcome), !repeatRound {
-            LocalNotifications.postMissedCall(remoteUri: call.remoteUri, remoteName: call.remoteName)
+            LocalNotifications.postMissedCall(remoteUri: call.remoteUri, remoteName: named.remoteName,
+                                              lineLabel: call.lineLabel)
         }
         if let holdReturnId = call.holdReturnId, call.connectedAt == nil {
             onUnansweredHoldReturn(holdReturnId)
@@ -1128,7 +1141,9 @@ class CallManager: NSObject, ObservableObject {
     private func recordMissedCall(remoteUri: String, remoteName: String?, notify: Bool,
                                   onAnotherCall: Bool, lineID: String?) {
         if notify {
-            LocalNotifications.postMissedCall(remoteUri: remoteUri, remoteName: remoteName, onAnotherCall: onAnotherCall)
+            LocalNotifications.postMissedCall(remoteUri: remoteUri, remoteName: remoteName,
+                                              onAnotherCall: onAnotherCall,
+                                              lineLabel: PhoneLines.shared.snapshot.incomingLabel(for: lineID))
         }
         var record = CallRecord.missedCall(remoteUri: remoteUri, remoteName: remoteName, onAnotherCall: onAnotherCall)
         record.lineID = lineID
@@ -1291,7 +1306,8 @@ extension CallManager: CXProviderDelegate {
         // otherwise; without holding, it could not be held for a second call.
         provider.reportCall(
             with: action.callUUID,
-            updated: Self.callUpdate(remoteUri: action.handle.value, remoteName: call.namedForCallKit(call.remoteName))
+            updated: Self.callUpdate(remoteUri: action.handle.value, remoteName: call.namedForCallKit(call.remoteName),
+                                     incoming: false)
         )
         // Fulfil now: the engine's makeCall blocks until the far end answers,
         // which can outlast the action's timeout. A failure from here on is
@@ -1713,10 +1729,13 @@ struct ActiveCall: Identifiable {
 
     mutating func assignLine(_ id: String?, accounts: CallingAccounts) {
         lineID = id
-        lineLabel = accounts.address(for: id)
+        lineLabel = direction == .inbound ? accounts.incomingLabel(for: id) : accounts.address(for: id)
     }
 
     func namedForCallKit(_ name: String?) -> String? {
+        if direction == .inbound {
+            return IncomingCaller.notificationTitle(IncomingCaller(remoteUri, name: name).title, line: lineLabel)
+        }
         guard let lineLabel else { return name }
         return "\(name ?? remoteUri) · \(lineLabel)"
     }
@@ -1866,7 +1885,7 @@ struct ActiveCall: Identifiable {
     }
 
     var displayName: String {
-        remoteName ?? remoteUri
+        direction == .inbound ? IncomingCaller(remoteUri, name: remoteName).formattedTitle : (remoteName ?? remoteUri)
     }
 
     enum CallDirection {

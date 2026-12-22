@@ -303,6 +303,11 @@ extension ActiveCall {
     /// INVITE), else a personal contact's, else the company directory's,
     /// else the number.
     var shownName: String {
+        if direction == .inbound {
+            let caller = IncomingCaller(remoteUri, name: remoteName)
+            guard let number = caller.number else { return caller.title }
+            return CallerNames.shared.resolve(uri: number, current: caller.name, lineID: lineID) ?? caller.formattedTitle
+        }
         if let name = remoteName, !name.isEmpty { return name }
         return CallerNames.shared.resolve(uri: remoteUri, current: nil, lineID: lineID) ?? remoteUri
     }

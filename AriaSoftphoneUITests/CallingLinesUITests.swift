@@ -22,6 +22,22 @@ final class CallingLinesUITests: AriaUITestCase {
         XCTAssertTrue(app.sheets.buttons.count >= 3 || app.buttons["Enter Manually"].exists)
     }
 
+    func testIncomingCallHidesBothDomainsAndNamesOnlyTheReceivingLine() {
+        let flags = ["-FixtureCallerAddress", "-AppleLanguages", "(en)"]
+        launch("incoming-call", extra: flags)
+        XCTAssertTrue(element("call.name").waitForExistence(timeout: 6))
+        XCTAssertEqual(element("call.name").label, "1002")
+        XCTAssertFalse(element("call.line").exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '@'")).firstMatch.exists)
+        keep("incoming-one-line")
+        launch("incoming-call", extra: flags + ["-FixtureTwoAccounts"])
+        XCTAssertTrue(element("call.line").waitForExistence(timeout: 6))
+        XCTAssertEqual(element("call.name").label, "1002")
+        XCTAssertEqual(element("call.line").label, "On Support")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '@'")).firstMatch.exists)
+        keep("incoming-on-support")
+    }
+
     func testOutgoingPickerKeepsTheNumberAndPlacesOnChosenLine() {
         launch("dialer-number", extra: ["-FixtureTwoAccounts"])
         let picker = element("dialer.outgoing")
