@@ -55,7 +55,9 @@ To add a second line, open **Settings → Account → Add account** and sign in 
 
 With two or more accounts, tap **From** above the keypad to choose the line for new calls. Aria remembers your choice after restarting. With one account, the picker disappears automatically.
 
-When a call comes in, Aria shows the caller’s name or number. With several accounts, a short label such as **On Support** tells you which line is ringing. Aria keeps the full SIP address for callbacks, so returning a call to the same extension on another system still reaches the right person.
+Incoming calls show a name or number. With several accounts, **On Support** tells you which line rang. A private call has no number, contact photo or callback action.
+
+Returning a call from **History** uses the line that rang. If Sales and Support both have extension 204, returning a missed call on Support uses Support and keeps the SIP destination when available. Your **From** choice for the next new call stays the same.
 
 <table>
   <tr>

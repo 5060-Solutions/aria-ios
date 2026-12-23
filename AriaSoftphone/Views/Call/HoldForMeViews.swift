@@ -146,10 +146,9 @@ enum HoldReturnRules {
 enum HoldReturnLabel {
     /// The push's name, else the caller's, else the number.
     static func name(holdReturnName: String?, callerName: String?, callerUri: String) -> String {
-        for candidate in [holdReturnName, callerName] {
-            if let name = IncomingCaller(callerUri, name: candidate).name { return name }
-        }
-        return IncomingCaller(callerUri, name: callerName).title
+        let caller = IncomingCaller(callerUri, name: callerName)
+        guard !caller.isWithheld else { return caller.title }
+        return IncomingCaller(callerUri, name: holdReturnName).name ?? caller.title
     }
 
     static func callKitName(holdReturnName: String?, callerName: String?, callerUri: String) -> String {

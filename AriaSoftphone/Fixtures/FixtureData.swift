@@ -49,6 +49,22 @@ enum FixtureData {
     /// Newest first, spread over today, yesterday and earlier in the week.
     static func history(now: Date = Date()) -> [CallRecord] {
         func ago(minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
+        if ProcessInfo.processInfo.arguments.contains("-FixtureSupportCallback") {
+            var missed = CallRecord.missedCall(remoteUri: "sip:204@office.example", remoteName: "office.example",
+                                               onAnotherCall: false, at: ago(minutes: 1))
+            missed.lineID = "ext-fixture-2085"
+            return [missed]
+        }
+        if ProcessInfo.processInfo.arguments.contains("-FixturePrivateCaller") {
+            var hidden = CallRecord.missedCall(remoteUri: "sip:5550142@office.example", remoteName: "Private",
+                                               onAnotherCall: false, at: ago(minutes: 1))
+            hidden.lineID = "ext-fixture-2085"
+            return [
+                hidden,
+                .missedCall(remoteUri: "sip:204@192.0.2.10", remoteName: "office.example",
+                            onAnotherCall: true, at: ago(minutes: 3)),
+            ]
+        }
         return [
             CallRecord(direction: .inbound, remoteUri: "+14155550142", remoteName: "Priya Raman",
                        startedAt: ago(minutes: 12), duration: 0, outcome: .missed),

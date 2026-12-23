@@ -70,6 +70,22 @@ final class CallingAccountsTests: XCTestCase {
         XCTAssertTrue(call.namedForCallKit(nil)?.contains(second.address) == true)
     }
 
+    func testPublicCallbackKeepsDestinationButShowsTheExtensionAndShortLine() {
+        let lines = CallingAccounts(lines: [primary, other])
+        let target = "sip:204@office.example"
+        var call = ActiveCall(uuid: UUID(), callToken: nil, remoteUri: target, remoteName: "office.example",
+                              direction: .outbound, state: .connecting)
+        call.assignLine(other.id, accounts: lines)
+        XCTAssertEqual(call.callbackURI, target)
+        XCTAssertEqual(call.displayName, "204")
+        XCTAssertEqual(call.namedForCallKit(nil), "204 · Support · " + other.number)
+        let row = CallRecord(direction: .outbound, remoteUri: target, remoteName: "office.example",
+                             startedAt: Date(), duration: 0, outcome: .answered)
+        XCTAssertEqual(row.displayName, "204")
+        XCTAssertEqual(row.visibleNumber, "204")
+        XCTAssertEqual(row.callbackURI, target)
+    }
+
     func testIncomingCallUsesFriendlyLineNameEvenAfterTheOutgoingAccountChanges() {
         var lines = CallingAccounts(lines: [primary])
         XCTAssertNil(lines.incomingLabel(for: nil))

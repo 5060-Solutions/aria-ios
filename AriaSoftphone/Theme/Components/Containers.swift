@@ -9,6 +9,7 @@ import SwiftUI
 struct AriaListRow<Leading: View, Trailing: View>: View {
     let title: Text
     var subtitle: Text? = nil
+    var subtitleLineLimit: Int? = 1
     var titleColor: Color = AriaColor.onSurface
     var hasAvatar = true
     @ViewBuilder var leading: () -> Leading
@@ -33,7 +34,7 @@ struct AriaListRow<Leading: View, Trailing: View>: View {
                         subtitle
                             .ariaFont(.bodySmall)
                             .foregroundStyle(AriaColor.onSurfaceVariant)
-                            .lineLimit(isLarge ? nil : 1)
+                            .lineLimit(isLarge ? nil : subtitleLineLimit)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -299,12 +299,18 @@ final class SealedDirectoryPersistence: DirectoryPersistence, @unchecked Sendabl
 // MARK: - Names on screen
 
 extension ActiveCall {
+    /// An unknown caller has a generic silhouette, never a contact photo or
+    /// initials inferred from a translated placeholder.
+    var avatarName: String {
+        if direction == .inbound, IncomingCaller(remoteUri, name: remoteName).isWithheld { return "" }
+        return shownName
+    }
+
     /// The name the call screen shows: the call's own (from the push or the
     /// INVITE), else a personal contact's, else the company directory's,
     /// else the number.
     var shownName: String {
-        if direction == .inbound {
-            let caller = IncomingCaller(remoteUri, name: remoteName)
+        if let caller = displayParty {
             guard let number = caller.number else { return caller.title }
             return CallerNames.shared.resolve(uri: number, current: caller.name, lineID: lineID) ?? caller.formattedTitle
         }
@@ -314,9 +320,17 @@ extension ActiveCall {
 }
 
 extension CallRecord {
+    var avatarName: String {
+        incomingCaller?.isWithheld == true ? "" : (shownName ?? "")
+    }
+
     /// The name History shows: the one recorded with the call, else a
     /// personal contact's or the company directory's now.
     var shownName: String? {
+        if let caller = displayParty {
+            guard let number = caller.number else { return caller.title }
+            return CallerNames.shared.resolve(uri: number, current: caller.name, lineID: lineID)
+        }
         if let name = remoteName, !name.isEmpty { return name }
         return CallerNames.shared.resolve(uri: remoteUri, current: nil, lineID: lineID)
     }

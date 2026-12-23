@@ -118,8 +118,8 @@ public enum Recents {
             // record is another call, whatever the id says.
             let outcome = party.outbound ? nil : outcomes[call.id]
             return RecentCall(
-                id: call.id, name: party.name, number: party.remote,
-                dialable: dialable(party.remote, uri: rawUri),
+                id: call.id, name: party.name, number: party.isWithheld ? "" : party.remote,
+                dialable: party.isWithheld ? nil : dialable(party.remote, uri: rawUri),
                 outbound: party.outbound, missed: outcome?.missed ?? party.missed, startedAt: call.startedAt,
                 outcome: outcome)
         }

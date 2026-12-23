@@ -122,7 +122,8 @@ struct OtherCallCard: View {
 
     var body: some View {
         HStack(spacing: Space.s) {
-            CallerAvatar(uri: call.lineID == nil ? call.remoteUri : "", name: call.shownName, onGlass: true)
+            CallerAvatar(uri: call.lineID == nil ? (call.callbackURI ?? "") : "", name: call.avatarName, onGlass: true)
+                .id(call.uuid)
             VStack(alignment: .leading, spacing: Space.hairline) {
                 Text(call.shownName)
                     .ariaFont(.body)
@@ -134,7 +135,7 @@ struct OtherCallCard: View {
                     }
                     Text(status)
                     if let label = call.lineLabel {
-                        Text("On \(label)").lineLimit(1).truncationMode(.middle)
+                        (call.direction == .outbound ? Text("From \(label)") : Text("On \(label)")).lineLimit(1).truncationMode(.middle)
                     }
                 }
                 .ariaFont(.bodySmall)

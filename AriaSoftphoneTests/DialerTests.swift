@@ -23,6 +23,22 @@ final class DialerTests: XCTestCase {
         XCTAssertEqual(matcher.name(for: "1000"), "Front Desk")
     }
 
+    func testHistoryMatchesOnlyVisibleCallersOnTheOutgoingLine() {
+        let history = [
+            CallRecord.missedCall(remoteUri: "sip:5550142@office.example", remoteName: "Private", onAnotherCall: true),
+            CallRecord.missedCall(remoteUri: "sip:309@192.0.2.10", remoteName: "voice.example", onAnotherCall: false),
+            CallRecord.missedCall(remoteUri: "sip:204@a.example", remoteName: "Ana", onAnotherCall: false),
+        ]
+        var second = CallRecord.missedCall(remoteUri: "sip:204@b.example", remoteName: "Pat", onAnotherCall: false)
+        second.lineID = "b"
+        let primary = ContactMatcher(contacts: [], history: [second] + history)
+        XCTAssertNil(primary.name(for: "5550142"))
+        XCTAssertNil(primary.name(for: "309"))
+        XCTAssertEqual(primary.name(for: "204"), "Ana")
+        let other = ContactMatcher(contacts: [], history: history + [second], lineID: "b")
+        XCTAssertEqual(other.name(for: "204"), "Pat")
+    }
+
     func testHistoryNamesFillGaps() {
         let matcher = ContactMatcher(contacts: [], history: FixtureData.history())
         XCTAssertEqual(matcher.name(for: "1023"), "Sam Patel")

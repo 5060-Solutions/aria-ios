@@ -92,37 +92,9 @@ final class CallerNames {
     }
 }
 
-/// Presentation only. The original address stays on the call, in the callback
-/// handle and in history. This runs before CallKit is notified, with no I/O.
-struct IncomingCaller {
-    let name: String?
-    let number: String?
+typealias IncomingCaller = AriaKit.IncomingIdentity
 
-    private static let hidden = ["", "anonymous", "restricted", "private", "withheld",
-                                 "unknown", "unknown caller", "unavailable"]
-
-    init(_ uri: String, name raw: String? = nil) {
-        let address = uri.components(separatedBy: "<").last?.components(separatedBy: ">").first ?? uri
-        let user = String(ServerCallParty.userPart(address).prefix { !":?".contains($0) })
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let host = address.split(separator: "@", maxSplits: 1).dropFirst().first
-            .map { String($0.prefix { !";?".contains($0) }).lowercased() } ?? ""
-        let sent = (raw ?? "").prefix { $0 != "<" }
-            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"")))
-        let lower = sent.lowercased()
-        let hidden = Self.hidden.contains(user.lowercased()) || (!sent.isEmpty && Self.hidden.contains(lower))
-        number = hidden ? nil : user
-        let sameNumber = !sent.isEmpty && sent.allSatisfy { $0.isNumber || "+-. ()".contains($0) }
-            && sent.filter(\.isNumber) == user.filter(\.isNumber)
-        if Self.hidden.contains(lower) || sent.contains("@") || lower == host
-            || lower == String(host.prefix { $0 != ":" }) || sent == user || sameNumber
-            || ["sip:", "sips:", "tel:"].contains(where: lower.hasPrefix) {
-            name = nil
-        } else {
-            name = sent
-        }
-    }
-
+extension IncomingCaller {
     /// Keep the cold push path independent of phone-number metadata loading.
     var title: String { name ?? number ?? String(localized: "Unknown caller") }
 

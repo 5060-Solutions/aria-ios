@@ -36,11 +36,18 @@ struct ContactMatcher {
         }
     }
 
-    init(contacts: [ContactEntry], history: [CallRecord]) {
+    init(contacts: [ContactEntry], history: [CallRecord], lineID: String? = nil) {
         let fromContacts = contacts.flatMap { contact in
             contact.phoneNumbers.map { Entry(name: contact.name, number: $0) }
         }
         let fromHistory = history.compactMap { record -> Entry? in
+            // Do not learn a private number, a PBX host, or the name of the
+            // same extension at a different company from a previous call.
+            guard record.lineID == lineID else { return nil }
+            if let caller = record.incomingCaller {
+                guard let name = caller.name, let number = caller.number else { return nil }
+                return Entry(name: name, number: number)
+            }
             guard let name = record.remoteName, !name.isEmpty else { return nil }
             return Entry(name: name, number: record.remoteUri)
         }

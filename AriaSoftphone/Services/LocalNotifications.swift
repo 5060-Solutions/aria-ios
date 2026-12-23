@@ -52,11 +52,14 @@ enum LocalNotifications {
         let content = UNMutableNotificationContent()
         content.title = onAnotherCall ? String(localized: "Missed while on another call") : String(localized: "Missed call")
         if let lineLabel { content.subtitle = String(localized: "On \(lineLabel)") }
-        content.body = IncomingCaller(remoteUri, name: remoteName).missedDescription
+        let caller = IncomingCaller(remoteUri, name: remoteName)
+        content.body = caller.missedDescription
         content.sound = .default
-        content.categoryIdentifier = missedCallCategory
         content.threadIdentifier = missedCallCategory
-        content.userInfo = ["remoteUri": remoteUri]
+        if let uri = caller.callbackURI {
+            content.categoryIdentifier = missedCallCategory
+            content.userInfo = ["remoteUri": uri]
+        }
         return content
     }
 
@@ -79,11 +82,16 @@ enum LocalNotifications {
         }
     }
 
+    /// Private calls share the missed thread, but carry no callback category or payload.
+    static func isMissedCall(_ content: UNNotificationContent) -> Bool {
+        content.threadIdentifier == missedCallCategory || content.categoryIdentifier == missedCallCategory
+    }
+
     /// Missed-call alerts are stale once the user has opened History.
     static func clearMissedCalls(center: UNUserNotificationCenter = .current()) {
         center.getDeliveredNotifications { delivered in
             let ids = delivered
-                .filter { $0.request.content.categoryIdentifier == missedCallCategory }
+                .filter { isMissedCall($0.request.content) }
                 .map { $0.request.identifier }
             center.removeDeliveredNotifications(withIdentifiers: ids)
         }
