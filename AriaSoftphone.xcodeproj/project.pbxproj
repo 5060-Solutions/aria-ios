@@ -65,6 +65,7 @@
 		28D6781BE0E6B406D6798509 /* LocalNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD136F883471E79C252749B7 /* LocalNotifications.swift */; };
 		2906CFFEDD4015586AB9EAE3 /* CallerVerificationSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C13E81FE2FA8B600068F3C69 /* CallerVerificationSection.swift */; };
 		2924EFF77A2BC21A0062B547 /* SidebarShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC52B395D197201DC374821 /* SidebarShell.swift */; };
+		29DE73045BFEFED3E8FC927C /* OPUS-NOTICES.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5D265E3AD4735C0875E43E13 /* OPUS-NOTICES.txt */; };
 		29F6F424ED194C750707B6FE /* WatchPBX.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51880AD94356936A7A2E7B3 /* WatchPBX.swift */; };
 		2A5D9796A0DF921D4EE8A47D /* TransferTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A767DC4DFC564AC998BCDB13 /* TransferTests.swift */; };
 		2C4000FC04E3ADD765620774 /* ChatModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D8EFF6391C49191B5DB8B2 /* ChatModel.swift */; };
@@ -495,6 +496,7 @@
 		5C3F62CFC03DBD92BFBB2BF7 /* GlanceRefresherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlanceRefresherTests.swift; sourceTree = "<group>"; };
 		5C5FAF393D3478F53B48560B /* WatchPairingControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPairingControllerTests.swift; sourceTree = "<group>"; };
 		5D20E0730ED799897C30AB33 /* WatchSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSection.swift; sourceTree = "<group>"; };
+		5D265E3AD4735C0875E43E13 /* OPUS-NOTICES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OPUS-NOTICES.txt"; sourceTree = "<group>"; };
 		5D2B681CC713818FFF6DA338 /* CallingSettingsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallingSettingsCard.swift; sourceTree = "<group>"; };
 		5D6F5663F8C060330B74FD18 /* AppLockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockTests.swift; sourceTree = "<group>"; };
 		5D97BEA8D239AA9630121756 /* MessagesModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesModel.swift; sourceTree = "<group>"; };
@@ -756,6 +758,7 @@
 				31A81048D28AF4D85B189D2B /* Info.plist */,
 				9413BD30F0D5C2BCEB76CECC /* InfoPlist.xcstrings */,
 				1D6AD3DA7C63F7FF12B2275B /* Localizable.xcstrings */,
+				5D265E3AD4735C0875E43E13 /* OPUS-NOTICES.txt */,
 				E22D855711EEB598AE8EC939 /* PrivacyInfo.xcprivacy */,
 				9258BFF6212D06A5568AB3CF /* Fonts */,
 			);
@@ -1671,6 +1674,7 @@
 				289B3EDDD1262B0884CCAFAD /* Figtree-SemiBold.ttf in Resources */,
 				9EF0BB9E545BCDC56D8C0A26 /* InfoPlist.xcstrings in Resources */,
 				331670677B6B4185A536FEBC /* Localizable.xcstrings in Resources */,
+				29DE73045BFEFED3E8FC927C /* OPUS-NOTICES.txt in Resources */,
 				34FB3320BED1B942749D7E4E /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -48,7 +48,7 @@ if [ -n "$AI_FEATURES" ]; then
     echo "On-device AI enabled for device build: $AI_FEATURES"
 fi
 
-# Build the C dependencies (opus, and whisper.cpp with AI) for the app's
+# Build native dependencies (including whisper.cpp with AI) for the app's
 # deployment target. Unset, the cc crate targets the SDK version, so the
 # objects are newer than the app and the linker warns; whisper.cpp also emits
 # __chkstk_darwin, which does not exist on older targets. Keep in step with
